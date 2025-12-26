@@ -18,13 +18,13 @@ assignees:
 milestone: null
 parent: null
 issueFields: {}
-state: OPEN
-stateReason: null
+state: CLOSED
+stateReason: NOT_PLANNED
 duplicateOf: null
 createdAt: 2026-11-30T15:44:01Z
-updatedAt: 2026-12-01T12:46:43Z
+updatedAt: 2026-12-06T17:17:50Z
 lastEditedAt: 2026-12-01T12:46:43Z
-closedAt: null
+closedAt: 2026-12-06T17:17:50Z
 ---
 
 # publish: gate by an organization variable and publish the tool's record
@@ -97,3 +97,7 @@ The part of `tact-app/reminders/.github/card.json` that this action reads:
 - Creating the variables of today's publishers: the owner runs the seeding script of the hub contract.
 - The other hubs and their publishers: install-action, vanity-action and brew-action follow the same contract.
 - Changing how skills are read, checked or digested.
+
+<!-- 2026-12-06T17:17Z https://github.com/octomation/skills-action/issues/5#issuecomment-7461475565
+Superseded by v0.3.0 (https://github.com/octomation/skills-action/releases/tag/v0.3.0), which reaches the goal another way: one gate per hub, `PUB_SKILLS` = `{"<name>": <repository id>}`, instead of a variable per publisher; the record is built from the repository itself (description, website, topics, README, `docs/public/thumb.png`) instead of `.github/card.json`; `catalog.json` is not read. See https://skills-action.octolab.org/migrate/.
+-->
