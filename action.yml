@@ -1,7 +1,7 @@
 name: OctoLab skills
 description: >-
-  Publishes a tool's released agent skills to the octolab/skills catalog,
-  checks a catalog checkout, or reads the published record of one tool in it.
+  Publishes a tool's released agent skills to a catalog, by default
+  octolab/skills, checks a catalog checkout, or reads the published record of one tool in it.
   Run publish from the tool's release workflow after the GitHub release
   exists; run check and inspect from the catalog's CI.
 author: OctoLab

@@ -1,7 +1,7 @@
 {
   "name": "octomation-skills-action",
   "private": true,
-  "description": "Publish a tool's agent skill to the octolab/skills catalog and check the catalog",
+  "description": "Publishes the agent skills of a release, and checks a catalog",
   "license": "MIT",
   "type": "module",
   "engines": {
