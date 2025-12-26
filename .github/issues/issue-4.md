@@ -7,23 +7,23 @@ url: https://github.com/octomation/skills-action/issues/4
 title: "cd: the release check reads the attestation before GitHub issues it"
 issueType: Bug
 labels:
-  - "effort: easy"
-  - "impact: low"
-  - "scope: code"
-  - "severity: minor"
   - "type: bug"
+  - "severity: minor"
+  - "scope: code"
+  - "impact: low"
+  - "effort: easy"
 assignees:
   - kamilsk
 milestone: null
 parent: null
 issueFields: {}
-state: OPEN
-stateReason: null
+state: CLOSED
+stateReason: COMPLETED
 duplicateOf: null
 createdAt: 2026-11-26T17:17:08Z
-updatedAt: 2026-11-26T17:17:09Z
+updatedAt: 2026-12-01T12:50:21Z
 lastEditedAt: null
-closedAt: null
+closedAt: 2026-12-01T12:50:21Z
 ---
 
 # cd: the release check reads the attestation before GitHub issues it
