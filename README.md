@@ -1,64 +1,63 @@
 # 📚 Skills action
 
 A GitHub Action that keeps a tool's agent skills and its card in a skills hub,
-such as [octolab/skills](https://github.com/octolab/skills). The skills live
-and change in the tool's repository. Before the release tag, `check` shows the
-record the hub will hold and refuses what the release would be refused for;
-from the release, `publish` copies the skills into the hub with a record of the
-tool built from the repository itself, in one signed commit with its own tag;
-in the hub, `describe` rewrites the records from the repositories on a
-schedule, `vet` checks a hub checkout, and `discovery` checks what the skills
-CLI finds in it. Documentation:
-<https://skills-action.octolab.org/>.
+such as [octolab/skills](https://github.com/octolab/skills). Before the tag,
+`check` shows the record the hub will hold; from the release, `publish` copies
+the skills into the hub with a record built from the repository, in one signed
+commit with its own tag. Documentation: <https://skills-action.octolab.org/>.
 <!-- 📚 Publish OctoLab agent skills to a skills hub. -->
+
+The skills live and change in the tool's repository. `link` gives the other
+hubs the link to the tool's card; in the hub, `vet` checks a checkout against
+the schema of the records, `discovery` checks what the skills CLI finds in it,
+`inspect` reads one published tool, and `describe` fills a hub once, locally.
 
 ## 🚀 Publish from a tool
 
-One workflow checks the skills on pull requests and publishes them once the
-GitHub release exists:
+A publisher uses the layout every OctoLab hub shares, which the skill
+[`skills-action`](#-connect-a-repository) writes: the release workflow calls
+`.github/workflows/cd.hub.yml` from its job `hub`, and `cd.hub.yml` runs the
+job `links` and a publish job per hub. The job of this hub, for indexit:
 
 ```yaml
-name: Skills hub
-
-on:
-  pull_request:
-    paths: [ 'skills/**', 'README.md', 'docs/public/thumb.png' ]
-  release:
-    types: [ published ]
-
-permissions:
-  contents: read
-
-jobs:
-  check:
-    name: Checking the skills
-    if: github.event_name == 'pull_request'
+  # hub:publish:skills v1
+  skills:
+    name: Skills
+    needs: [ tag, links ]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
     runs-on: ubuntu-24.04
-
     steps:
-      - name: Checkout the repository
-        uses: actions/checkout@v7.0.1
-      - name: Check before the tag
-        uses: octomation/skills-action@v0.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          command: check
-          tool: indexit
-
-  publish:
-    name: Publishing the skills
-    if: github.event_name == 'release' && !github.event.release.prerelease
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Publish the release
-        uses: octomation/skills-action@v0.3.0
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+      - name: Mint the hub token
+        id: hub-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.OCTOLAB_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.OCTOLAB_RELEASER_KEY }}
+          owner: octolab
+          repositories: skills
+      - name: Publish skills
+        uses: octomation/skills-action@v0.3.0 # pin: sha after release
         with:
           command: publish
-          tool: indexit
+          tag: ${{ needs.tag.outputs.tag }}
+          links: ${{ needs.links.outputs.links }}
           catalog-repository: octolab/skills
-          token: ${{ secrets.SKILLS_HUB_TOKEN }}
-          source-tag: ${{ github.event.release.tag_name }}
+          token: ${{ steps.hub-token.outputs.token }}
+          tool: indexit
+          platforms: macos linux
+  # /hub:publish:skills
 ```
+
+The step `Link skills` of the job `links` and the step `Check skills` of the
+CI job `hub-check` carry the same inputs of the channel; the whole layout is on
+the [Publish](https://skills-action.octolab.org/publish/) page. Run `Hubs`
+(`cd.hub.yml`) by hand to publish again: an empty tag means the newest stable
+release, whose record is written anew; an older tag adds that version to the
+hub's history.
 
 Before the first release:
 
@@ -69,13 +68,13 @@ Before the first release:
 2. An owner of the hub's organization admits the tool and each extra skill in
    the hub's variable `PUB_SKILLS`, `{"<name>": <repository id>}`. Without it
    `publish` refuses and its message carries the command that admits them.
-3. The secret `SKILLS_HUB_TOKEN` holds a token with contents write on the hub
-   and read access to its Actions variables.
+3. The GitHub App of `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`
+   is installed on the hub with Contents: write and Variables: read.
 
-Pin the action to a release tag; Dependabot proposes the next one. Every
-version is an immutable GitHub release: while the release exists its tag
-can't be moved or deleted, and the tag name can never be reused. The action
-runs on the runner's own Node.js, with no setup step.
+Pin the action by the SHA of a release, `@<sha> # vX.Y.Z`; Dependabot
+proposes the next one. Every version is an immutable GitHub release: while the
+release exists its tag can't be moved or deleted, and the tag name can never
+be reused. The action runs on the runner's own Node.js, with no setup step.
 
 The card of the tool is never an input: its name for people, what it is, site,
 kind, theme, family, status, license, picture and slogan come from the
@@ -86,7 +85,7 @@ is specific to skills.
 
 | Input | Default | |
 |:------|:--------|:--|
-| `command` | `publish` | `publish` or `check` |
+| `command` | `publish` | `publish`, `check` or `link`; `vet`, `discovery`, `inspect` in the hub |
 | `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
@@ -96,8 +95,8 @@ is specific to skills.
 | `guide` | | https URL of the page about agents on the project's site |
 | `catalog-repository` | | the hub, `owner/name`; required by `publish`, no default. `check` with `token` also checks the gate |
 | `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
-| `source-tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`; `check`: the tag to come, ignored off a tag |
-| `source-sha` | `github.sha` | `publish`: the commit the workflow released |
+| `tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`, empty for the newest stable one; `check`: the tag to come, ignored off a tag |
+| `links` | | `publish`: the links of the neighbour hubs, as the job `links` merges them |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `path` | `.` | `check`: the working copy |
 
@@ -112,20 +111,15 @@ is specific to skills.
 | `warnings` | publish, check | JSON list of `{field, class, code, detail}` |
 | `payload-digest` | publish | `octolab-skill-sha256-v1` digest of the main skill |
 | `skills-digests` | publish | JSON object of every published skill and its digest, the main skill first |
+| `link` | link | JSON of the link the other hubs show |
 
 `publish` refuses on identity and the artifact: a name not admitted in
 `PUB_SKILLS` or admitted for another repository, a repository other than the
-workflow's, an unsigned or lightweight tag, a tag that doesn't point at
-`source-sha`, a missing, draft or prerelease GitHub release, a skill that
-breaks the contract or whose `metadata.version` is not the tag. A field of
-the card in a wrong form, or a bad input, is written as `null` with a
-warning. A published release is frozen: running it again writes nothing, and
-the same version with other files is refused.
-
-If the release is created by `GITHUB_TOKEN`, no `release` workflow starts:
-follow the workflow that creates it with `workflow_run`, and pass
-`source-tag: ${{ github.event.workflow_run.head_branch }}` and
-`source-sha: ${{ github.event.workflow_run.head_sha }}`.
+workflow's, an unsigned or lightweight tag, a missing or draft GitHub release,
+a skill that breaks the contract or whose `metadata.version` is not the tag.
+A pre-release is skipped and the step stays green. A field of the card in a
+wrong form, or a bad input, is written as `null` with a warning. Published
+skills are frozen: the same version with other files is refused.
 
 ## 🔍 Check before the tag
 
@@ -141,38 +135,26 @@ The repository comes from the `origin` of the working copy or
 `--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
 `--hub owner/name` with `CATALOG_TOKEN` checks the gate too.
 
-## 🔄 Describe in the hub
+## 🔗 Link for the other hubs
 
-The hub's workflow runs `describe` daily: it reads every tool's repository by
-its id and rewrites the records, `plugin.json` and the tool's entry of
-`marketplace.json`, then runs `vet` and pushes one commit with the trailer
-`Described-by: octomation/skills-action@vX.Y.Z`. A tool it can't read is left
-as it was and listed in `skipped`.
+`link` gives the link the neighbour hubs show of the tool: its card in this
+hub and the commands that install its skills, a JSON object in `link-file`
+and in the output `link`. It runs in the job `links` of `cd.hub.yml`, before
+any hub publishes. See [Link](https://skills-action.octolab.org/link/).
 
-```yaml
-- name: Describe the tools again
-  id: describe
-  uses: octomation/skills-action@v0.3.0
-  with:
-    command: describe
-    gate: ${{ vars.PUB_SKILLS }}
-    token: ${{ github.token }}
+## 🔄 Describe a hub, once
+
+No workflow of the hub writes records: only publications do. The hub's owner
+runs `describe` once, at a terminal, to write a derived record and the
+history of every tool already in the hub, then reviews and commits them:
+
+```bash
+node bin/octolab-skills.mjs describe ../skills \
+  --links brew=brew.links.json --links install=install.links.json \
+  --gate gate.json
 ```
 
-| Input | Default | |
-|:------|:--------|:--|
-| `token` | | the hub's `GITHUB_TOKEN` with contents write; required |
-| `gate` | | the value of `PUB_SKILLS`, for tools without a record of schema 2 |
-| `tool` | | only this tool |
-| `path` | `.` | hub checkout |
-| `catalog-repository` | `github.repository` | the hub to push to, when the workflow runs elsewhere |
-
-| Output | |
-|:-------|:--|
-| `changed` | whether this run pushed a commit |
-| `catalog-commit` | the commit it pushed |
-| `warnings` | JSON list of `{tool, field, class, code, detail}` |
-| `skipped` | JSON list of `{tool, reason}` |
+See [Describe](https://skills-action.octolab.org/describe/).
 
 ## 🩺 Vet a hub checkout
 
@@ -240,10 +222,11 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ## 🔌 Connect a repository
 
 The skill `skills-action` connects a tool repository to the hub: it adds the
-hub blocks to `AGENTS.md`, writes `.github/workflows/skills.yml` unless a
-workflow already uses the action, names what is left to people (the secret
-and the admission in `PUB_SKILLS`) and runs `check`. Install it from the hub
-once it carries the skill, or copy it from the release tag:
+hub blocks to `AGENTS.md`, writes `cd.hub.yml`, the job `hub` of the release
+workflow and the job `hub-check` of CI, names what is left to people (the
+GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
+`revoke.mjs` takes a tool off the hub. This repository publishes the skill
+itself; install it from the hub, or copy it from the release tag:
 
 ```bash
 mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.0/skills/skills-action
@@ -251,9 +234,11 @@ mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-act
 
 ## 🧭 Coming from v0.2
 
-`catalog-repository` is required, names are admitted in `PUB_SKILLS` instead
-of `catalog.json`, extra skills are an input, the input `discovery` is the command `discovery`, and the old
-catalog check is now `vet` and `octolab-skills claude-validate`. See
-[Migrating from v0.2](https://skills-action.octolab.org/migrate/).
+The workflow of its own becomes the layout `cd.hub.yml`; `tag` replaces
+`source-tag` and `source-sha`; a GitHub App token replaces the secret
+`SKILLS_HUB_TOKEN`; `catalog-repository` is required; names are admitted in
+`PUB_SKILLS` instead of `catalog.json`; extra skills are an input; the old
+catalog check is now `vet`, `discovery` and `octolab-skills claude-validate`.
+See [Migrating from v0.2](https://skills-action.octolab.org/migrate/).
 
 <p align="right">made with ❤️ for everyone by <a href="https://www.octolab.org/">OctoLab</a></p>
