@@ -38,3 +38,23 @@ test('a commit message goes as a headline and a body', () => {
   assert.deepEqual(commitMessage('chore(x): publish v1\n\nSource: a\nDigest: b'), { headline: 'chore(x): publish v1', body: 'Source: a\nDigest: b' })
   assert.deepEqual(commitMessage('one line'), { headline: 'one line' })
 })
+
+test('a source reads every page of the tags and of the releases', async () => {
+  const tags = Array.from({ length: 230 }, (_, i) => ({ name: `v0.0.${i}` }))
+  const releases = Array.from({ length: 200 }, (_, i) => ({ tag_name: `v0.0.${i}`, draft: i === 199, prerelease: false }))
+  const asked = []
+  const paged = async (method, path) => {
+    asked.push(path)
+    const m = /^\/repos\/acme\/tool\/(tags|releases)\?per_page=100&page=(\d+)$/.exec(path)
+    if (!m) throw new Error(`unexpected ${method} ${path}`)
+    return (m[1] === 'tags' ? tags : releases).slice((m[2] - 1) * 100, m[2] * 100)
+  }
+  const source = githubSource(paged, 'acme/tool')
+  assert.equal((await source.tags()).length, 230)
+  const rels = await source.releases()
+  assert.equal(rels.length, 200)
+  assert.deepEqual(rels.at(-1), { tag_name: 'v0.0.199', draft: true, prerelease: false })
+  // 230 tags: three pages; 200 releases: a third, empty page ends the list.
+  assert.equal(asked.filter((p) => p.includes('/tags?')).length, 3)
+  assert.equal(asked.filter((p) => p.includes('/releases?')).length, 3)
+})

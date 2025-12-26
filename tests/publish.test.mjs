@@ -139,7 +139,11 @@ function fakeGitHub({
       const t = source.tags[m[1]]
       return { object: { type: 'commit', sha: t.sha }, verification: { verified: t.signed, reason: t.signed ? 'valid' : 'unsigned' } }
     }
-    if (rest === '/tags?per_page=100') return Object.keys(source.tags).map((name) => ({ name }))
+    if ((m = rest.match(/^\/tags\?per_page=(\d+)&page=(\d+)$/))) return Object.keys(source.tags).map((name) => ({ name })).slice((m[2] - 1) * m[1], m[2] * m[1])
+    if ((m = rest.match(/^\/releases\?per_page=(\d+)&page=(\d+)$/))) {
+      const all = Object.entries(source.releases).filter(([, r]) => r).map(([tag_name, r]) => ({ ...r, tag_name }))
+      return all.slice((m[2] - 1) * m[1], m[2] * m[1])
+    }
     if ((m = rest.match(/^\/releases\/tags\/(.+)$/))) return source.releases[decodeURIComponent(m[1])] ?? null
     if ((m = rest.match(/^\/git\/trees\/([^?]+)\?recursive=1$/))) {
       const sha = decodeURIComponent(m[1])
@@ -1042,4 +1046,26 @@ test('an empty tag publishes the newest stable vX.Y.Z of the repository', async 
   gh.source.tags['v0.3.0-rc.1'] = gh.source.tags['v0.2.0']
   const out = await run(gh, { tag: '' })
   assert.equal(out['catalog-tag'], 'indexit--v0.2.0')
+})
+
+test('an empty tag is the newest stable release: a higher tag without a release, a draft or a pre-release is passed over; every page is read', async () => {
+  const gh = fakeGitHub()
+  const rel = gh.source.releases['v0.2.0']
+  // 150 old releases before: the newest stable one is on the second page.
+  for (let i = 0; i < 150; i++) gh.source.releases[`v0.0.${i}`] = { ...rel, tag_name: `v0.0.${i}` }
+  delete gh.source.releases['v0.2.0']
+  gh.source.releases['v0.2.0'] = rel
+  gh.source.tags['v0.3.0'] = gh.source.tags['v0.2.0'] // its release failed: none
+  gh.source.tags['v0.4.0'] = gh.source.tags['v0.2.0']
+  gh.source.releases['v0.4.0'] = { ...rel, tag_name: 'v0.4.0', draft: true }
+  gh.source.tags['v0.5.0'] = gh.source.tags['v0.2.0']
+  gh.source.releases['v0.5.0'] = { ...rel, tag_name: 'v0.5.0', prerelease: true }
+  const log = []
+  const out = await publish({ ...INPUTS, tag: '' }, { ...gh.deps(), log: (s) => log.push(s) })
+  assert.equal(out['catalog-tag'], 'indexit--v0.2.0')
+  assert.ok(log.includes('tag: v0.2.0, the newest stable release'))
+
+  const none = fakeGitHub()
+  none.source.releases['v0.2.0'] = { ...rel, prerelease: true }
+  await assert.rejects(run(none, { tag: '' }), /no stable vX\.Y\.Z release/)
 })

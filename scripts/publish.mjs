@@ -6,7 +6,7 @@
 //
 // The action runs it from the tool's release workflow. Environment:
 //   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
-//   SOURCE_TAG                  the released tag (input tag); empty: the newest stable vX.Y.Z
+//   SOURCE_TAG                  the released tag (input tag); empty: the newest stable release
 //   LINKS                       the links of the neighbours, JSON (input links)
 //   CALLER_REPOSITORY_ID        the id of the repository running the workflow
 //   CATALOG_REPOSITORY          the hub, owner/name
@@ -173,10 +173,10 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   let { tag } = inputs
   if (!tool) fail('tool is required')
   if (!tag) {
-    // A publication again by hand without a tag: the newest stable one.
+    // A publication again by hand without a tag: the newest stable release.
     tag = await latestTag(source)
-    if (!tag) fail('tag is empty and the repository has no stable vX.Y.Z tag')
-    log(`tag: ${tag}, the newest stable tag`)
+    if (!tag) fail('tag is empty and the repository has no stable vX.Y.Z release')
+    log(`tag: ${tag}, the newest stable release`)
   }
   const version = tag.replace(/^v/, '')
   const parsed = parseVersion(version)
@@ -390,10 +390,14 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
 const readJSONBytes = (bytes) => (bytes ? JSON.parse(bytes.toString('utf8')) : null)
 const utcNow = (now) => now().toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-// latestTag is the newest stable vX.Y.Z tag of the repository: the tag of a
-// publication again when the input tag is empty.
+// latestTag is the tag of the newest stable release of the repository: the
+// highest vX.Y.Z with a published GitHub release that is neither a draft nor
+// a pre-release; the tag of a publication again when the input tag is empty.
+// A tag without a release (its release failed) is passed over.
 export async function latestTag(source) {
-  const tags = (await source.tags()).filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
+  const tags = (await source.releases())
+    .filter((r) => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+$/.test(r.tag_name || ''))
+    .map((r) => r.tag_name)
   tags.sort((a, b) => compareVersions(a.slice(1), b.slice(1)))
   return tags.at(-1) || null
 }

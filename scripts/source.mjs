@@ -9,6 +9,7 @@
 //   resolveTag(tag)   { commit, annotated, verified, reason } or null
 //   release(tag)      the GitHub release of the tag, as the API answers, or null
 //   tags()            tag names, newest first as the API lists them
+//   releases()        the GitHub releases, every page: { tag_name, draft, prerelease }
 //   file(path, ref)   the bytes of a file at the ref, or null
 //   dir(path, ref)    Map of the files under a directory at the ref: rel → bytes
 
@@ -41,6 +42,15 @@ export function githubSource(rest, repository, raw = null) {
     if (!name) name = (await source.repo()).full_name
     return `/repos/${name}`
   }
+  // pages reads every page of a list of the API, 100 entries a page.
+  const pages = async (path) => {
+    const all = []
+    for (let page = 1; ; page++) {
+      const list = (await rest('GET', `${path}?per_page=100&page=${page}`)) || []
+      all.push(...list)
+      if (list.length < 100) return all
+    }
+  }
   const source = {
     async repo() {
       const r = await rest('GET', byId && !name ? `/repositories/${byId}` : `/repos/${name}`)
@@ -67,8 +77,10 @@ export function githubSource(rest, repository, raw = null) {
       return rest('GET', `${await repoPath()}/releases/tags/${encodeURIComponent(tag)}`)
     },
     async tags() {
-      const list = (await rest('GET', `${await repoPath()}/tags?per_page=100`)) || []
-      return list.map((t) => t.name)
+      return (await pages(`${await repoPath()}/tags`)).map((t) => t.name)
+    },
+    async releases() {
+      return (await pages(`${await repoPath()}/releases`)).map((r) => ({ tag_name: r.tag_name, draft: Boolean(r.draft), prerelease: Boolean(r.prerelease) }))
     },
     async file(path, ref) {
       const url = `${await repoPath()}/contents/${path}?ref=${encodeURIComponent(ref)}`
@@ -129,6 +141,7 @@ export function dirSource(root, api = null) {
     resolveTag: (tag) => need('tags').resolveTag(tag),
     release: (tag) => need('releases').release(tag),
     tags: () => need('tags').tags(),
+    releases: () => need('releases').releases(),
     async file(path) {
       const p = join(root, ...path.split('/'))
       return existsSync(p) && statSync(p).isFile() ? readFileSync(p) : null
@@ -203,6 +216,17 @@ export function snapshotSource(root, { skills = null, overlay = null, thumb = nu
     },
     async tags() {
       return existsSync(join(root, 'tags.json')) ? readJSONFile(join(root, 'tags.json')).names : []
+    },
+    // releases are the published releases the snapshot holds: its main one
+    // and those of tags/.
+    async releases() {
+      const list = []
+      for (const d of dirs) {
+        if (d === join(root, 'head') || !existsSync(join(d, 'release.json'))) continue
+        const rel = readJSONFile(join(d, 'release.json'))
+        if (rel?.tag_name && rel.published_at !== null && rel.published_at !== undefined) list.push({ tag_name: rel.tag_name, draft: false, prerelease: Boolean(rel.prerelease) })
+      }
+      return list
     },
     async file(path, ref) {
       if (path === 'docs/public/thumb.png' && thumb) return readFileSync(thumb)

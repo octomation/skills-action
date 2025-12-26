@@ -95,7 +95,7 @@ is specific to skills.
 | `guide` | | https URL of the page about agents on the project's site |
 | `catalog-repository` | | the hub, `owner/name`; required by `publish`, no default. `check` with `token` also checks the gate |
 | `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
-| `tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`, empty for the newest stable one; `check`: the tag to come, ignored off a tag |
+| `tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`, empty for the newest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release); `check`: the tag to come, ignored off a tag |
 | `links` | | `publish`: the links of the neighbour hubs, as the job `links` merges them |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `path` | `.` | `check`: the working copy |

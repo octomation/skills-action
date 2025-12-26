@@ -85,8 +85,9 @@ inputs:
     description: >-
       publish, link: the released tag of the tool, vX.Y.Z; publish checks
       out nothing and reads the files at the tag through the API. Empty for
-      publish: the newest stable vX.Y.Z of the repository (a publication
-      again by hand). check: the tag to come; off a tag the default (a branch
+      publish: the newest stable release of the repository, the highest
+      vX.Y.Z with a GitHub release that is neither a draft nor a pre-release
+      (a publication again by hand). check: the tag to come; off a tag the default (a branch
       name) is ignored. metadata.version must match it.
     required: false
     default: ${{ github.ref_name }}

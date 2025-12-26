@@ -16,7 +16,7 @@ already published stays readable.
 | v0.2 | v0.3.0 |
 | :-- | :-- |
 | a workflow of its own on `release` or `workflow_run` that calls `publish` | the [layout of the hubs](/publish/#the-workflow): the job `skills` of `.github/workflows/cd.hub.yml`, called by the job `hub` of the release workflow and run by hand with an input `tag` |
-| `source-tag` and `source-sha` | `tag`; the action reads the commit of the tag itself. An empty `tag` means the newest stable `vX.Y.Z` |
+| `source-tag` and `source-sha` | `tag`; the action reads the commit of the tag itself. An empty `tag` means the newest stable release |
 | a token in a secret, such as `SKILLS_HUB_TOKEN`, with contents write on the hub | a GitHub App token minted in the job from `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`, without `permission-*`: Contents: write and Variables: read on the hub, for the gate |
 | `catalog-repository` defaults to `octolab/skills` | required, no default |
 | the tool registered in the hub's `catalog.json`, with its repository and skill path | the tool and each extra skill admitted in the hub's variable `PUB_SKILLS` by an owner of its organization; `catalog.json` is not read |

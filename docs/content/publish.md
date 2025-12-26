@@ -99,10 +99,11 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           if [ -z "$TAG" ]; then
-            TAG=$(gh api "repos/$GITHUB_REPOSITORY/tags" --paginate --jq '.[].name' \
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq '.[] | select(.draft | not) | select(.prerelease | not) | .tag_name' \
               | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           fi
-          [ -n "$TAG" ] || { echo "::error::no stable vX.Y.Z tag"; exit 1; }
+          [ -n "$TAG" ] || { echo "::error::no stable vX.Y.Z release"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
   links:
     name: Links
@@ -176,8 +177,10 @@ jobs:
 ```
 
 - The job `tag` takes the tag from the release, or from the input of a run
-  by hand; an empty tag means the latest stable `vX.Y.Z`. Every job checks
-  out that tag.
+  by hand; an empty tag means the latest stable release: the highest
+  `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release,
+  so a tag whose release failed is passed over. Every job checks out that
+  tag.
 - The step `Link skills` writes [the link of this channel](/link/) to
   `.hub-links/skills.json`, and the job `links` merges the files of all
   channels into one JSON object, `{"<channel>": <link>}`. The step may fail
@@ -203,7 +206,7 @@ needed: the job `hub` runs in the release workflow, after the release.
 | `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
 | `catalog-repository` | | the hub, `owner/name`; required, there is no default |
 | `token` | | writes to the hub and reads its Actions variables, for the gate: [The token](#the-token); required |
-| `tag` | `github.ref_name` | the released tag of the tool, `vX.Y.Z`; empty: the newest stable `vX.Y.Z` of the repository |
+| `tag` | `github.ref_name` | the released tag of the tool, `vX.Y.Z`; empty: the newest stable release of the repository, the highest `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release |
 | `links` | | the links of the neighbour hubs, JSON `{"<channel>": <link>}`, the output `links` of the job `links`; empty or not JSON: no neighbours, a warning |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
@@ -280,7 +283,8 @@ repository is read with `github-token`, the workflow's token by default.
 
 ## What the action checks
 
-1. The tag looks like `vX.Y.Z`; an empty tag is the newest stable one. A
+1. The tag looks like `vX.Y.Z`; an empty tag is the newest stable release
+   (a GitHub release, neither a draft nor a pre-release). A
    pre-release tag is skipped. The inputs of the channel are valid enough to
    name the skills: no extra skill named after the tool, twice, or not a
    skill name.
@@ -330,7 +334,7 @@ A published release is frozen, and running the workflow again is safe. Run
 
 ```bash
 gh workflow run cd.hub.yml -f tag=v0.6.2
-gh workflow run cd.hub.yml   # the latest stable vX.Y.Z
+gh workflow run cd.hub.yml   # the latest stable release
 ```
 
 What `publish` does depends on the tag against the version of the tool in the
