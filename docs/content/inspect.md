@@ -18,7 +18,7 @@ It is meant for the hub's install check, run on each tag with the pin of its
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: inspect
     tool: ${{ matrix.tool }}

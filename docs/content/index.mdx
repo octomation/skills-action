@@ -8,7 +8,7 @@ import { Run } from '../components/run'
 import { Journey } from '../components/journey'
 import { Reveal } from '../components/reveal'
 
-export const publishStep = 'uses: octomation/skills-action@<sha> # v0.3.1\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
+export const publishStep = 'uses: octomation/skills-action@v0.3.1\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
 
 <div className="home sa-home">
   <section className="hero">

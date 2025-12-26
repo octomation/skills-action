@@ -12,7 +12,7 @@ on the checkout it has written.
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: vet
     mode: transition
@@ -122,7 +122,7 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: vet
 - name: Validate the plugins with Claude Code

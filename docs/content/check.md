@@ -38,7 +38,7 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@<sha> # v0.3.1
+        uses: octomation/skills-action@v0.3.1
         with:
           command: check
           tool: maintainer

@@ -40,7 +40,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@<sha> # v0.3.1
+        uses: octomation/skills-action@v0.3.1
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -164,7 +164,7 @@ and needs `cue` v0.18, which the action installs and verifies itself.
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: vet
     mode: transition # or strict, once every tool has a record of schema 2
@@ -185,7 +185,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -199,7 +199,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@<sha> # v0.3.1
+  uses: octomation/skills-action@v0.3.1
   with:
     command: inspect
     tool: maintainer

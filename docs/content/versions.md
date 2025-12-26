@@ -21,7 +21,8 @@ uses: octomation/skills-action@<sha> # v0.3.1
 ```
 
 The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.1
---jq .sha`; the pages here write `<sha>` in its place.
+--jq .sha`. The other pages name the action by its version, `@v0.3.1`,
+for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.
 
