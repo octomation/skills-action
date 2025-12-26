@@ -14,7 +14,8 @@
 // marketplace.json and every plugin.json follow it. It doesn't read
 // catalog.json at all.
 //
-// It needs cue on PATH and nothing else: it runs from a copy of this folder.
+// It needs cue v0.18.0 on PATH, or its path in CUE_BIN, and nothing else: it
+// runs from a copy of this folder.
 // It reads files only; it neither writes nor calls an API.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -49,8 +50,9 @@ function parseArgs(argv) {
 
 // cueVet returns the error text of cue vet, or '' when the file passes.
 function cueVet(definition, file) {
-  const res = spawnSync('cue', ['vet', '-c', '-d', definition, SCHEMA, file], { encoding: 'utf8' })
-  if (res.error) throw new Error(`vet: cue: ${res.error.message}; vet needs cue v0.18 on PATH`)
+  const bin = process.env.CUE_BIN
+  const res = spawnSync(bin || 'cue', ['vet', '-c', '-d', definition, SCHEMA, file], { encoding: 'utf8' })
+  if (res.error) throw new Error(`vet: cue: ${res.error.message}; vet needs cue v0.18 ${bin ? 'in CUE_BIN' : 'on PATH'}`)
   return res.status === 0 ? '' : (res.stderr || res.stdout).trim()
 }
 

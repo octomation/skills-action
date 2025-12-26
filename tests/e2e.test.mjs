@@ -8,12 +8,13 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { report, vet } from '../schema/vet.mjs'
 import { check } from '../scripts/check.mjs'
+import { cueDir, ensureCue } from '../scripts/cue.mjs'
 import { describe, run } from '../scripts/describe.mjs'
 import { localHub } from '../scripts/hub.mjs'
 import { publish } from '../scripts/publish.mjs'
@@ -24,7 +25,11 @@ const SNAPS = process.env.CORE_FIXTURES ? join(process.env.CORE_FIXTURES, 'snaps
 const E2E = join(F, 'e2e')
 const TOOLS = ['indexit', 'maintainer', 'reminders']
 const GATE = { indexit: 1230552290, maintainer: 325270885, review: 325270885, reminders: 1477481831, sync: 1477481831 }
-const HAS_CUE = spawnSync('cue', ['version']).status === 0
+// vet runs cue by name, as a hub does: the cue of ensureCue goes first on
+// PATH (the pinned download when PATH has another version), so no other cue
+// found by name runs.
+const CUE_DIR = cueDir(await ensureCue())
+if (CUE_DIR) process.env.PATH = `${CUE_DIR}${delimiter}${process.env.PATH}`
 const quiet = () => {}
 // A hub checkout without git: no hub tags to read.
 const noTags = { tags: () => [], show: () => null }
@@ -233,7 +238,7 @@ for (const tool of TOOLS) {
     const again = await publish({ tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
     assert.equal(again.changed, false)
     assert.equal(hub.commits.length, 1)
-    if (HAS_CUE) assert.ok(vet({ hub: root, mode: 'transition' }).ok)
+    assert.ok(vet({ hub: root, mode: 'transition' }).ok)
   })
 }
 
@@ -263,7 +268,7 @@ test('publish refuses a name the gate does not admit for the repository', async 
   }
 })
 
-test('the full migration: publish all three after describe, then vet strict', { skip: !HAS_CUE && 'cue is not on PATH' }, async () => {
+test('the full migration: publish all three after describe, then vet strict', async () => {
   const root = hubCopy()
   const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.ok(res.ok)
@@ -289,7 +294,7 @@ test('the full migration: publish all three after describe, then vet strict', { 
   assert.equal(after.changes.size, 0)
 })
 
-test('vet passes every stub state of the catalog in the transition mode', { skip: !HAS_CUE && 'cue is not on PATH' }, () => {
+test('vet passes every stub state of the catalog in the transition mode', () => {
   const states = readdirSync(join(E2E, 'hub', 'states'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
   assert.deepEqual(states.sort(), ['as-is', 'd3-1', 'd3-2', 'd3-3', 'd3-4', 'mixed', 'target'])
   const strictFails = []
@@ -477,7 +482,7 @@ test('check refuses skills of differing versions and warns on platforms off the 
   assert.match(again.refusals.join('\n'), /metadata\.tool-version-range: required/)
 })
 
-test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', { skip: !HAS_CUE && 'cue is not on PATH' }, async () => {
+test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', async () => {
   const { historyOf, formatRecord } = await import('../scripts/record.mjs')
   const fresh = () => {
     const root = hubCopy('target')

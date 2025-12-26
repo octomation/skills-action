@@ -3,11 +3,10 @@
 // of bin/octolab-skills.mjs and the environment they read.
 
 import { execFileSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
 import { delimiter, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { ensureCue } from './cue.mjs'
+import { cueDir, ensureCue } from './cue.mjs'
 
 // input reads an action input the way @actions/core does.
 const input = (name) => (process.env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] || '').trim()
@@ -23,10 +22,10 @@ const run = (args, env, cwd) => {
   }
 }
 
-// withCue puts cue on PATH for the commands that run vet.
+// withCue puts cue v0.18.0 first on PATH for the commands that run vet.
 const withCue = async () => {
   try {
-    const dir = await ensureCue(process.env.RUNNER_TEMP || tmpdir())
+    const dir = cueDir(await ensureCue({ env: process.env }))
     return dir ? { PATH: `${dir}${delimiter}${process.env.PATH}` } : {}
   } catch (err) {
     console.error(`::error::${err.message}`)

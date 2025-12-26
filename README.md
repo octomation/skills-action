@@ -160,7 +160,7 @@ See [Describe](https://skills-action.octolab.org/describe/).
 
 `vet` checks every record against `schema/record.cue`, and `provenance.json`,
 `plugin.json` and `marketplace.json` against the record. It reads files only
-and needs `cue` v0.18, which the action installs and verifies itself.
+and needs `cue` v0.18.0, which the action installs and verifies itself.
 
 ```yaml
 - name: Check the hub

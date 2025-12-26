@@ -51,8 +51,8 @@ jobs:
       - name: Set up cue for the checks of a hub
         run: |
           node --input-type=module -e "
-            const { ensureCue } = await import('./scripts/cue.mjs')
-            const dir = await ensureCue(process.env.RUNNER_TEMP)
+            const { cueDir, ensureCue } = await import('./scripts/cue.mjs')
+            const dir = cueDir(await ensureCue())
             if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
           "
 

@@ -18,9 +18,10 @@ on the checkout it has written.
     mode: transition
 ```
 
-It needs `cue` v0.18. When `cue` is not on `PATH`, the action downloads
-`cue` v0.18.0 from its release and checks the archive against the sha256
-pinned in the action, on Linux and macOS, x64 and arm64.
+It needs `cue` v0.18.0. `CUE_BIN` names the binary to use; without it, the
+action takes `cue` from `PATH` when that is exactly v0.18.0, and otherwise
+downloads `cue` v0.18.0 from its release and checks the archive against
+the sha256 pinned in the action, on Linux and macOS, x64 and arm64.
 
 ## Inputs
 
@@ -101,7 +102,8 @@ publishes again with v0.3.0: see
 
 ## Without the action
 
-`vet` runs from a copy of the folder `schema/` alone, with `cue` on `PATH`:
+`vet` runs from a copy of the folder `schema/` alone, with `cue` v0.18.0 on
+`PATH` or its path in `CUE_BIN`:
 
 ```bash
 node schema/vet.mjs ../skills --mode strict

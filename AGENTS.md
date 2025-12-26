@@ -22,7 +22,7 @@ scripts/link.mjs         link: the link of a tool for the other hubs; --hub for 
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
 scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
 scripts/github.mjs       REST and GraphQL over fetch
-scripts/cue.mjs          cue v0.18.0 for vet, pinned by digest
+scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same file in every hub action
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes a tool
@@ -39,7 +39,7 @@ docs/                    the site at skills-action.octolab.org; see docs/README.
 
 No npm dependencies and no build: the runner runs the sources on its own
 Node.js 24, so there is no `dist/` to keep in step. Only the documentation
-site in `docs/` has npm dependencies, which the action never loads. Node 22 or later locally. The skill contract, the digest and the
+site in `docs/` has npm dependencies, which the action never loads. Node 22 or later locally, with cue v0.18.0 on `PATH` (or `CUE_BIN` naming it); if it is missing, the tests download it like the action does. The skill contract, the digest and the
 catalog tags are defined in the catalog's `AGENTS.md`; `tests/lib.test.mjs`
 holds the digest's shared test vectors, one skill and a two-skill payload
 with a digest per folder, which tools that embed their skills compute too.
@@ -48,7 +48,7 @@ with a digest per folder, which tools that embed their skills compute too.
 
 ```sh
 npm test
-node bin/octolab-skills.mjs vet ../../octolab/skills     # needs cue v0.18 on PATH
+node bin/octolab-skills.mjs vet ../../octolab/skills     # needs cue v0.18.0 on PATH or in CUE_BIN
 ```
 
 `ci` runs actionlint, the tests and `vet` on the live catalog on every push
