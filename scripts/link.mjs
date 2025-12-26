@@ -10,9 +10,9 @@
 //               skills } }
 //
 // link reads no hub. Its network is the publisher's own repository through
-// the API: is it public, is the tag there, are the skills at the tag. The
-// url and the commands follow from the inputs by the rules below; they are
-// the public part of the contract of this channel.
+// the API: is it public, is the tag there and released, are the skills at
+// the tag. The url and the commands follow from the inputs by the rules
+// below; they are the public part of the contract of this channel.
 //
 // Environment of the action:
 //   TOOL, EXTRA_SKILLS, EMBEDDED, BINARY   inputs of the channel
@@ -62,7 +62,8 @@ export function linkOf({ hub, rule, tool, skills, surface }) {
 
 // link computes the link of one tool, or null when there is none to give:
 // a private repository, a tag that is not a release of this channel
-// (vX.Y.Z, no pre-release), a hub without an address rule. A tag or a skill
+// (vX.Y.Z, no pre-release, with a GitHub release that is neither a draft nor
+// marked a pre-release), a hub without an address rule. A tag or a skill
 // that is not there is an error: the inputs are wrong.
 export async function link(inputs, { source, hub, log = console.log }) {
   const { tool, tag } = inputs
@@ -95,6 +96,13 @@ export async function link(inputs, { source, hub, log = console.log }) {
   }
   const resolved = await source.resolveTag(tag)
   if (!resolved) throw new PublishError(`link: ${repo.full_name} has no tag ${tag}`)
+  // publish takes the files of a GitHub release only: no release, a draft
+  // or a pre-release is a tag the hub does not publish, so no link either.
+  const rel = await source.release(tag)
+  if (!rel || rel.draft || rel.prerelease) {
+    log(`no link: ${tag} has ${!rel ? 'no GitHub release' : rel.draft ? 'a draft release' : 'a release marked a pre-release'}; the skills hub publishes releases only`)
+    return null
+  }
   const names = [tool, ...ch.extra]
   for (const name of names) {
     const there = (await source.file(`skills/${name}/SKILL.md`, resolved.commit)) || (await source.dir(`skills/${name}`, resolved.commit)).has('SKILL.md')

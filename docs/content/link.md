@@ -69,13 +69,15 @@ repeated in the action so that `link` reads no hub.
 - a private repository;
 - a tag that is not `vX.Y.Z`, or a pre-release: the skills hub does not
   publish it;
+- a tag without a GitHub release, or whose release is a draft or marked a
+  pre-release: `publish` refuses or skips it, so there is no card to link;
 - a hub without a rule of addresses.
 
 A tag that does not exist, or a skill without `skills/<name>/SKILL.md` at the
 tag, is an error of the step: the inputs are wrong.
 
 Its network is the publisher's own repository only, through the API: is it
-public, is the tag there, are the skills at the tag. It reads no hub and
+public, is the tag there and released, are the skills at the tag. It reads no hub and
 needs no hub token.
 
 ## Inputs
