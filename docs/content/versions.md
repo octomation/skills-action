@@ -17,7 +17,7 @@ Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@<sha> # v0.3.2
+uses: octomation/skills-action@v0.3.2
 ```
 
 The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.2
@@ -64,4 +64,5 @@ follow one rule: a third-party action is pinned to a commit with its tag in a
 comment, `@<sha> # vX.Y.Z`, this action too. The skill knows its own version
 only and resolves it to the commit of the tag when it runs; a pin of that
 version already in the workflows is kept. Without network, it pins the tag
-`@vX.Y.Z` and says so; running it again pins the commit.
+`@vX.Y.Z # pin: sha after release`, the mark on the same line, and says so;
+running it again with network pins the commit.

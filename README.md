@@ -95,8 +95,9 @@ is specific to skills.
 | `guide` | | https URL of the page about agents on the project's site |
 | `catalog-repository` | | the hub, `owner/name`; required by `publish`, no default. `check` with `token` also checks the gate |
 | `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
-| `tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`, empty for the newest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release); `check`: the tag to come, ignored off a tag |
+| `tag` | | `publish`, `link`: the release tag, `vX.Y.Z`; empty: the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release), resolved through the API; `check`: the tag to come, empty: the pushed tag on a tag push |
 | `links` | | `publish`: the links of the neighbour hubs, as the job `links` merges them |
+| `dry-run` | `false` | `publish`: `true` reads and checks everything, prints what it would commit and tag, and writes nothing |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `path` | `.` | `check`: the working copy |
 
@@ -104,22 +105,24 @@ is specific to skills.
 
 | Output | Command | |
 |:-------|:--------|:--|
-| `changed` | publish | whether this run wrote anything |
-| `catalog-commit` | publish | hub commit that holds the release |
+| `decision` | every command | `check`, `vet`, `inspect`, `discovery`: `pass` or `refuse`; `link`: `link` or `none`; `publish`: `publish`, `unchanged`, `history` or `skip` |
+| `changed` | every command | whether this run wrote to the hub; `false` but for `publish` |
+| `catalog-commit` | publish | hub commit this run made; empty when it committed nothing |
 | `catalog-tag` | publish | hub tag of the release, `<tool>--vX.Y.Z` |
 | `record` | publish, check | JSON of the record as the hub gets it; for `check`, its preview |
-| `warnings` | publish, check | JSON list of `{field, class, code, detail}` |
 | `payload-digest` | publish | `octolab-skill-sha256-v1` digest of the main skill |
 | `skills-digests` | publish | JSON object of every published skill and its digest, the main skill first |
 | `link` | link | JSON of the link the other hubs show |
 
 `publish` refuses on identity and the artifact: a name not admitted in
 `PUB_SKILLS` or admitted for another repository, a repository other than the
-workflow's, an unsigned or lightweight tag, a missing or draft GitHub release,
-a skill that breaks the contract or whose `metadata.version` is not the tag.
-A pre-release is skipped and the step stays green. A field of the card in a
-wrong form, or a bad input, is written as `null` with a warning. Published
-skills are frozen: the same version with other files is refused.
+workflow's, an unsigned or lightweight tag, a missing GitHub release, a
+skill that breaks the contract or whose `metadata.version` is not the tag.
+A pre-release tag, a draft release or a release marked a pre-release is
+skipped (`decision: skip`) and the step stays green. A field of the card in
+a wrong form, or a bad input, is written as `null` with a warning; the
+warnings are `::warning::` lines of the log. Published skills are frozen:
+the same version with other files is refused.
 
 ## 🔍 Check before the tag
 
@@ -225,7 +228,7 @@ The skill `skills-action` connects a tool repository to the hub: it adds the
 hub blocks to `AGENTS.md`, writes `cd.hub.yml`, the job `hub` of the release
 workflow and the job `hub-check` of CI, names what is left to people (the
 GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
-`revoke.mjs` takes a tool off the hub. This repository publishes the skill
+`revoke.mjs` takes tools off the hub. This repository publishes the skill
 itself; install it from the hub, or copy it from the release tag:
 
 ```bash

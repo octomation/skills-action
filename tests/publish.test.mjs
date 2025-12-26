@@ -297,6 +297,7 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
   const gh = fakeGitHub()
   const out = await run(gh, { platforms: 'macos linux', embedded: 'true', mcp: 'false', guide: 'https://indexit.octolab.org/docs/' })
   assert.equal(out.changed, true)
+  assert.equal(out.decision, 'publish')
   assert.equal(out['catalog-tag'], 'indexit--v0.2.0')
   assert.equal(out['catalog-commit'], gh.head().oid)
   assert.equal(gh.tags['indexit--v0.2.0'], gh.head().oid)
@@ -408,7 +409,7 @@ test('bad inputs and bad skill metadata warn and write null, surface takes its d
   for (const f of ['platforms', 'guide', 'surface.embedded', 'surface.mcp', 'skills[0].summary', 'skills[0].platforms']) {
     assert.ok(fields.includes(f), `${f} is warned about: ${fields}`)
   }
-  assert.ok(logs.some((l) => /^warning: guide: form-error/.test(l)))
+  assert.ok(logs.some((l) => /^::warning::guide: form-error/.test(l)))
 })
 
 test('a bad binary falls back to the tool name', async () => {
@@ -491,7 +492,9 @@ test('a second run is a no-op', async () => {
   const first = await run(gh)
   const out = await run(gh)
   assert.equal(out.changed, false)
-  assert.equal(out['catalog-commit'], first['catalog-commit'])
+  assert.equal(out.decision, 'unchanged')
+  // Nothing committed: catalog-commit is empty.
+  assert.equal(out['catalog-commit'], '')
   assert.equal(out['payload-digest'], first['payload-digest'])
   assert.equal(out.record, first.record)
   assert.equal(gh.calls.graphql, 1)
@@ -505,7 +508,7 @@ test('recovers a missing tag on the publication commit', async () => {
   gh.commits.push({ oid: 'later', files: { ...gh.head().files, 'README.md': buf('later') } })
   const out = await run(gh)
   assert.equal(out.changed, false)
-  assert.equal(out['catalog-commit'], published)
+  assert.equal(out['catalog-commit'], '')
   assert.equal(gh.tags['indexit--v0.2.0'], published)
   assert.equal(gh.calls.graphql, 1)
 })
@@ -527,7 +530,7 @@ test('recovery tags the publication commit, not a newer release on main', async 
     return rest(method, path, body)
   }
   const out = await run(gh)
-  assert.equal(out['catalog-commit'], published)
+  assert.equal(out['catalog-commit'], '')
   assert.equal(gh.tags['indexit--v0.2.0'], published)
 })
 
@@ -588,12 +591,15 @@ test('an older tag writes its history file only: the record, the artifact and th
   const tags = { ...gh.tags }
   const out = await run(gh)
   assert.equal(out.changed, true)
+  assert.equal(out.decision, 'history')
+  assert.equal(out['catalog-commit'], gh.head().oid)
   assert.deepEqual(gh.json('catalog/indexit/index.json'), record)
   assert.equal(gh.json('history/indexit/v0.2.0.json').tag, 'v0.2.0')
   assert.equal(gh.json('history/indexit/v0.2.0.json').profile, 'published')
   assert.deepEqual(gh.tags, tags)
-  // Again: nothing to change.
-  assert.equal((await run(gh)).changed, false)
+  // Again: nothing to change, still a history decision.
+  const again = await run(gh)
+  assert.deepEqual([again.changed, again.decision, again['catalog-commit']], [false, 'history', ''])
   // Without the hub tag of that version the hub holds no artifact of it: refused.
   delete gh.tags['indexit--v0.2.0']
   delete gh.head().files['history/indexit/v0.2.0.json']
@@ -638,7 +644,8 @@ test('a concurrent run of the same release ends as a no-op', async () => {
   }
   const out = await run(gh)
   assert.equal(out.changed, false)
-  assert.equal(out['catalog-commit'], 'theirs')
+  assert.equal(out['catalog-commit'], '')
+  assert.equal(gh.tags['indexit--v0.2.0'], 'theirs')
 })
 
 test('accepts a tag another run created for the same publication', async () => {
@@ -752,14 +759,20 @@ test('refuses a missing tag and a tag at another commit', async () => {
   await assert.rejects(run(fakeGitHub(), { sha: SHA2 }), /the workflow released/)
 })
 
-test('skips a pre-release, refuses a draft and a version mismatch', async () => {
-  for (const [gh, inputs] of [[fakeGitHub({ release: { ...RELEASE, prerelease: true } }), {}], [fakeGitHub(), { tag: 'v0.2.0-rc.1' }]]) {
-    const out = await run(gh, inputs)
-    assert.deepEqual([out.changed, out.skipped], [false, true])
+test('skips a pre-release and a draft, green and with a notice; refuses a version mismatch', async () => {
+  for (const [gh, inputs, why] of [
+    [fakeGitHub({ release: { ...RELEASE, prerelease: true } }), {}, /marked a pre-release/],
+    [fakeGitHub({ release: { ...RELEASE, draft: true } }), {}, /is a draft/],
+    [fakeGitHub(), { tag: 'v0.2.0-rc.1' }, /is a pre-release/],
+  ]) {
+    const log = []
+    const out = await publish({ ...INPUTS, ...inputs }, { ...gh.deps(), log: (s) => log.push(s) })
+    assert.deepEqual([out.decision, out.changed, out['catalog-commit']], ['skip', false, ''])
+    assert.equal(out.skipped, undefined)
+    assert.ok(log.some((l) => l.startsWith('::notice::skip:') && why.test(l)), log.join('\n'))
     assert.equal(gh.commits.length, 1)
     assert.deepEqual(gh.tags, {})
   }
-  await assert.rejects(run(fakeGitHub({ release: { ...RELEASE, draft: true } })), /is a draft/)
   await assert.rejects(run(fakeGitHub(), { tag: 'release-1' }), /vX\.Y\.Z/)
   const other = skill({ version: '0.2.1', range: '>=0.2.1 <0.3.0' })
   await assert.rejects(run(fakeGitHub({ skillText: other })), /does not match v0\.2\.0/)
@@ -903,7 +916,8 @@ test('a new version drops a skill folder no longer published', async () => {
   // The older release is still frozen and recognised.
   const old = await run(gh, { extraSkills: 'review' })
   assert.equal(old.changed, false)
-  assert.equal(old['catalog-commit'], 'c1')
+  assert.equal(old.decision, 'history')
+  assert.equal(old['catalog-commit'], '')
 })
 
 test('the hub commit goes to GraphQL as a CommitMessage', async () => {
@@ -1038,6 +1052,31 @@ test('a history file of the tag at another commit is a refusal', async () => {
   await run(gh)
   gh.head().files['history/indexit/v0.2.0.json'] = buf(JSON.stringify({ ...gh.json('history/indexit/v0.2.0.json'), sha: 'f'.repeat(40) }))
   await assert.rejects(run(gh), /keeps its commit/)
+})
+
+test('dry run: reads and checks everything, prints the commit and the tag, writes nothing', async () => {
+  const gh = fakeGitHub()
+  const log = []
+  const out = await publish({ ...INPUTS, dryRun: true }, { ...gh.deps(), log: (s) => log.push(s) })
+  assert.deepEqual([out.decision, out.changed, out['catalog-commit'], out['catalog-tag']], ['publish', false, '', 'indexit--v0.2.0'])
+  assert.equal(gh.commits.length, 1)
+  assert.deepEqual(gh.tags, {})
+  assert.equal(gh.calls.graphql, 0)
+  const text = log.join('\n')
+  assert.match(text, /dry run: would commit to .*\n  \| chore\(indexit\): publish v0\.2\.0/)
+  assert.match(text, /  write catalog\/indexit\/index\.json/)
+  assert.match(text, /dry run: would tag the commit indexit--v0\.2\.0/)
+
+  // Published, then again with a change: the plan of the record only.
+  await run(gh)
+  gh.source.repo = { ...gh.source.repo, description: '📨 Telegram, exported.' }
+  const head = gh.head().oid
+  const again = await publish({ ...INPUTS, dryRun: 'true' }, { ...gh.deps(), log: () => {} })
+  assert.deepEqual([again.decision, again.changed, again['catalog-commit']], ['publish', false, ''])
+  assert.equal(gh.head().oid, head)
+  await run(gh)
+  const same = await publish({ ...INPUTS, dryRun: true }, { ...gh.deps(), log: () => {} })
+  assert.deepEqual([same.decision, same.changed, same['catalog-commit']], ['unchanged', false, ''])
 })
 
 test('an empty tag publishes the newest stable vX.Y.Z of the repository', async () => {

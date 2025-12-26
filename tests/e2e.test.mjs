@@ -483,7 +483,7 @@ test('check refuses skills of differing versions and warns on platforms off the 
 })
 
 test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', async () => {
-  const { historyOf, formatRecord } = await import('../scripts/record.mjs')
+  const { historyOf, formatRecord, notesOf } = await import('../scripts/record.mjs')
   const fresh = () => {
     const root = hubCopy('target')
     for (const tool of TOOLS) {
@@ -507,6 +507,21 @@ test('vet checks the history: the schema of a version file, its name and reposit
   assert.match(broken((h) => ({ ...h, tag: 'v0.4.1' })), /holds v0\.4\.1; the file of a version is <tag>\.json/)
   assert.match(broken((h) => ({ ...h, slogan: 'Something else' })), /history\/indexit\/v0\.4\.2\.json: slogan differ from catalog\/indexit\/index\.json/)
   assert.match(broken((h) => ({ ...h, repository_id: 1 })), /repository 1, the record 1230552290/)
+  // Every common field: the publisher and the notes, which follow the changelog neighbour.
+  assert.match(broken((h) => ({ ...h, publisher: 'octomation/skills-action@v0.0.1' })), /v0\.4\.2\.json: publisher differ from/)
+  assert.match(broken((h) => ({ ...h, notes: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/' } })), /v0\.4\.2\.json: notes differ from/)
+  assert.match(broken((h, root) => {
+    const path = join(root, 'catalog', 'indexit', 'index.json')
+    writeFileSync(path, formatRecord({ ...json(path), neighbors: { changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/', slogan: 'Telegram, exported' } } }))
+    return null
+  }), /v0\.4\.2\.json: notes differ from/)
+  const noted = fresh()
+  const recPath = join(noted, 'catalog', 'indexit', 'index.json')
+  const rec = { ...json(recPath), neighbors: { changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/', slogan: 'Telegram, exported' } } }
+  writeFileSync(recPath, formatRecord(rec))
+  writeFileSync(join(noted, 'history', 'indexit', 'v0.4.2.json'), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', notes: notesOf(rec) })))
+  const withNotes = vet({ hub: noted, mode: 'strict' })
+  assert.ok(withNotes.ok, withNotes.problems.join('\n'))
   assert.match(broken((h, root) => {
     writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify({ ...h, tag: 'v0.4.1', repository_id: 2 }))
     return null

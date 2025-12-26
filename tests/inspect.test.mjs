@@ -164,11 +164,13 @@ test('the action gives the record as step outputs', () => {
     'source-commit': COMMIT,
     'skills-paths': '{"indexit":"skills/indexit","review":"skills/review"}',
     'skills-digests': JSON.stringify({ indexit: digest('indexit'), review: digest('review') }),
+    decision: 'pass',
+    changed: 'false',
   })
   assert.equal(JSON.parse(res.stdout).skills.review.path, 'skills/review')
 })
 
-test('the action fails without the tool or on a refused record, and writes no outputs', () => {
+test('the action fails without the tool or on a refused record, and writes only its decision', () => {
   const root = published(['indexit'], (p) => (p.schema = 2))
   const none = runAction({ command: 'inspect', path: root })
   assert.equal(none.status, 2)
@@ -176,7 +178,7 @@ test('the action fails without the tool or on a refused record, and writes no ou
   const refused = runAction({ command: 'inspect', tool: 'indexit', path: root })
   assert.equal(refused.status, 1)
   assert.match(refused.stderr, /::error::plugins\/indexit\/provenance\.json: schema 2 is not 1/)
-  assert.deepEqual(refused.outputs, {})
+  assert.deepEqual(refused.outputs, { decision: 'refuse', changed: 'false' })
   const other = runAction({ command: 'nope' })
   assert.match(other.stderr, /command must be check, publish, link, vet, inspect or discovery/)
 })

@@ -2,14 +2,15 @@
 
 This repository is the tooling of the
 [octolab/skills](https://github.com/octolab/skills) catalog: the action that
-tools call to check and publish their skills and the hub calls to describe
-them, and the check of a hub checkout. The catalog itself holds only data. Read this
-before changing anything.
+tools call to check, link and publish their skills, the check of a hub
+checkout, and `describe`, the local command that fills a hub once with
+derived records. The catalog itself holds only data. Read this before
+changing anything.
 
 ## Layout
 
 ```text
-action.yml               node24 action: command check, publish, describe, vet or inspect
+action.yml               node24 action: command check, link, publish, vet, inspect or discovery
 scripts/action.mjs       the action's entry point: inputs to commands
 bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
@@ -17,7 +18,7 @@ scripts/core.mjs         the core of a record from the repository, shared by the
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
-scripts/describe.mjs     describe: the records and history of a hub checkout, locally
+scripts/describe.mjs     describe: the records and history of a hub checkout, locally, once
 scripts/link.mjs         link: the link of a tool for the other hubs; --hub for all
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
 scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
@@ -25,7 +26,7 @@ scripts/github.mjs       REST and GraphQL over fetch
 scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same file in every hub action
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
-skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes a tool
+skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
 schema/record.cue        the record of a tool in a hub and the files next to it, in CUE
 schema/vet.mjs           checks a hub checkout against record.cue: --mode transition|strict
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
@@ -33,7 +34,7 @@ tests/                   unit tests on a fake GitHub API, end to end on snapshot
 tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
 tests/fixtures/e2e/      the hub and the publishers offline; see tests/e2e.test.mjs
 docs/                    the site at skills-action.octolab.org; see docs/README.md
-.github/settings.json    the Pages site: domain, HTTPS, built by Actions
+.github/settings.json    the Pages site (domain, HTTPS, built by Actions) and SHA pins required
 .github/scripts/pages.mjs  Pages domain check, smoke test and doctor
 ```
 
@@ -75,8 +76,11 @@ requests; an empty secret skips the message.
 ## Versions
 
 A release is a signed tag `vX.Y.Z`, never moved or deleted. Consumers pin the
-tag and Dependabot proposes the next one, so tag every change that consumers
-should get, and only those. No floating major tag: nothing pins it.
+commit of the tag and Dependabot proposes the next one, so tag every change
+that consumers should get, and only those. No floating major tag: nothing
+pins it.
+
+Every `uses:` in the workflows and templates is pinned to a full commit SHA with the version in a comment (`@<sha> # vX.Y.Z`); `npx github:owner/repo#<sha>` likewise. Dependabot moves the `uses:` pins; the connection skill writes the publisher's pins on the action itself. The repository's own workflows call the action by `uses: ./`, the code of the commit they run on. `.github/settings.json` requires SHA pins for Actions (`actions.sha_pinning_required`); Dependabot runs weekly, as `.github/dependabot.yml` says.
 
 The version describes the contract for the workflows that call the action:
 its inputs, outputs and what it accepts. The series starts at `v0.1.0`: the

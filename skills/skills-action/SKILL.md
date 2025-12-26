@@ -66,7 +66,7 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
    - a line about `og.png` outside the hub blocks now names `thumb.png`, the
      picture the hubs and `og:image` read, and the note shows the change. Sizes or
      checks of the picture that it names are not changed: they are the user's;
-   - the action pinned by its tag, `@v<version>`, because the commit of the tag
+   - the action pinned by its tag, `@v<version> # pin: sha after release`, because the commit of the tag
      was not known (no network): run the script again with network to pin the
      commit;
    - the release job not found, or more than one: nothing is written there; add
@@ -111,26 +111,63 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 The hubs do not follow the repository between releases. To bring a card up to date
 without a release, run the workflow `Hubs` (`cd.hub.yml`) by hand: an empty tag
 means the latest stable release, whose card is written again from the repository
-(the published skills stay as they are); an older tag adds that version to the
-hub's history.
+(the published skills stay as they are; `decision: publish`, or `unchanged` when
+nothing changed); an older tag adds that version to the hub's history
+(`decision: history`). A pre-release tag, or a tag whose GitHub release is a draft
+or a pre-release: `publish` ends with `decision: skip`, a green step and nothing
+written, and `link` gives no link (`decision: none`).
 
-## Taking a tool off the hub
+## Promises and trade-offs
 
-`scripts/revoke.mjs` takes a tool off the hub: its names leave `PUB_SKILLS`, and one
-commit of the hub removes its record, plugin, marketplace entry and history, after
-the hub's own check. It is for an owner of the hub's organization (gh with the right
-to write the organization's variables); run it only when the user asks, and show
-them the plan first:
+Say them to the user when they matter:
+
+1. The hub does not follow the repository: a change of the description, topics,
+   website, archived flag, name or release text reaches the card only when the
+   project publishes again (the `Hubs` workflow by hand, empty tag = latest stable
+   release).
+2. What the record says about the neighbours is what the publisher passed at the
+   time of publishing; it may differ from the neighbour catalog (a publish failed
+   there, the neighbour was revoked). Publishing again fixes it.
+3. No data about a neighbour, no neighbour block: a missing link is not an error
+   for the record, the build or the publish.
+4. A revoked tool disappears from the catalog; skills already installed are revoked
+   by the means of their ecosystem: the marketplace no longer serves the plugin, and
+   an installed copy stays with the user.
+5. The App token of the publish step is minted without `permission-*` and gets all
+   the permissions of the App installation: it needs them to read the admission
+   variable `PUB_SKILLS`. The risk is accepted: every publisher is in the owner's
+   own organizations.
+
+## Revoke
+
+`scripts/revoke.mjs` takes tools off the hub: their names leave `PUB_SKILLS`, and one
+commit of the hub removes their records, plugins, marketplace entries and history,
+after the hub's own check. It is for an owner of the hub's organization (gh with the
+right to write the organization's variables); run it only when the user asks, and
+show them the plan first with `--dry-run`:
 
 ```sh
-node <this skill>/scripts/revoke.mjs --tool <name> --reason "<why>" [--extra-skills "a b"] [--repository <owner>/<name>] [--hub-path <checkout>]
+node <this skill>/scripts/revoke.mjs <name>... --reason <text> [--hub <dir>] [--dry-run] [--no-push]
 ```
 
-Without `--yes` it prints the plan and leaves the checkout as it is, even when it
-is behind `origin/main` (it says so); with it, it fast-forwards the checkout, plans
-and revokes. A `--hub-path` whose origin is not the `--hub` repository is refused
-before anything. A second run finishes an interrupted one. The hub's tags
-`<tool>--v*` stay.
+- the names are the tools, at least one; `--reason` is one line, it goes into the
+  commit;
+- `--hub <dir>`: a local clone of the hub, on `main`; without it the script clones
+  the hub into a temporary folder;
+- `--dry-run`: print the plan (the change of `PUB_SKILLS`, the files removed, the
+  commit message) and write nothing; without it the script acts: it fast-forwards
+  the clone, commits and pushes;
+- `--no-push`: commit locally, do not push; a run without it pushes that commit.
+
+Options of the skills channel: `--extra-skills "a b"` names extra skills of a tool
+the hub no longer records, `--repository <owner>/<name>` the tool's repository when
+the hub holds no record of it any more (both with one name only),
+`--hub-repository <owner/name>` the hub (`octolab/skills` by default), and
+`--action <dir>` a checkout of skills-action for the hub's check, which otherwise
+runs the version of this skill pinned to the commit of its tag
+(run with `npx`; it needs `cue` on `PATH`). A `--hub`
+whose origin is not the hub repository is refused before anything. A second run
+finishes an interrupted one. The hub's tags `<tool>--v*` stay.
 
 ## Rules
 

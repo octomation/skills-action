@@ -11,7 +11,7 @@ branding:
   icon: package
   color: purple
 
-# The contract of v0.3.0: https://skills-action.octolab.org/. Inputs carry the
+# The contract: https://skills-action.octolab.org/. Inputs carry the
 # specifics of the skills channel only. The core of the record (name for
 # people, what it is, site, kind, theme, family, status, license, picture,
 # slogan) comes from the repository, its release and the files at the tag,
@@ -84,21 +84,32 @@ inputs:
   tag:
     description: >-
       publish, link: the released tag of the tool, vX.Y.Z; publish checks
-      out nothing and reads the files at the tag through the API. Empty for
-      publish: the newest stable release of the repository, the highest
-      vX.Y.Z with a GitHub release that is neither a draft nor a pre-release
-      (a publication again by hand). check: the tag to come; off a tag the default (a branch
-      name) is ignored. metadata.version must match it.
+      out nothing and reads the files at the tag through the API. Empty: the
+      latest stable release of the repository, the highest vX.Y.Z with a
+      GitHub release that is neither a draft nor a pre-release, resolved
+      through the API (a publication again by hand). A pre-release tag, or
+      a release that is a draft or a pre-release, is skipped by publish and
+      gives no link. check: the tag to come, metadata.version must match it;
+      empty: the pushed tag on a tag push, else none.
     required: false
-    default: ${{ github.ref_name }}
+    default: ''
   links:
     description: >-
       publish. The links of the neighbour hubs, JSON {channel: link}, as the
       job links of cd.hub.yml merges them. The record keeps the neighbours
-      the skills catalog declares (brew, install, vanity, changelog) with
-      their declared fields; empty or not JSON: no neighbours, a warning.
+      the skills catalog declares (brew, install, vanity, changelog), each
+      cut to its declared fields. Empty, not JSON or not an object: no
+      neighbours, a warning. A link without an https url is dropped with a
+      warning; an install command of an unknown id is skipped, a bad one is
+      dropped with a warning; a bad fact is dropped alone with a warning.
     required: false
     default: ''
+  dry-run:
+    description: >-
+      publish. true: read and check everything, print what would be
+      committed and tagged in the hub, and write nothing.
+    required: false
+    default: 'false'
   link-file:
     description: link. Where to write the link, JSON; no link, no file.
     required: false
@@ -124,18 +135,24 @@ inputs:
     required: false
 
 outputs:
+  decision:
+    description: >-
+      Every command. check, vet, inspect, discovery: pass or refuse. link:
+      link or none. publish: publish (a new version, or the record changed
+      on a publication again), unchanged (a publication again that changed
+      nothing), history (a tag older than the hub's version: its history
+      file only) or skip (a tag this channel does not publish: a
+      pre-release or a draft; the step stays green).
   changed:
-    description: publish. Whether this run wrote anything.
+    description: Every command. Whether this run wrote to the hub; false but for publish.
   catalog-commit:
-    description: publish. Hub commit that holds the change, or the publication of the tag when nothing changed.
+    description: publish. Hub commit this run made; empty when it committed nothing.
   catalog-tag:
     description: publish. Hub tag of this release, <tool>--v<version>.
   record:
     description: >-
       publish: the record as the hub gets it, JSON. check: its preview, without
       profile, publisher, tag, sha, published_at, slogan and links.
-  warnings:
-    description: check, publish. JSON list of the warnings, {field, class, code, detail} each.
   payload-digest:
     description: publish. Digest of the main skill's directory.
   skills-digests:

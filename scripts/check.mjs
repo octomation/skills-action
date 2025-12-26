@@ -16,7 +16,9 @@
 //   CALLER_REPOSITORY       github.repository
 //   SOURCE_TOKEN            reads the repository (github.token)
 //   CATALOG_REPOSITORY, CATALOG_TOKEN  optional: check the gate too
-//   GITHUB_OUTPUT           step outputs: record (the preview), warnings
+//   GITHUB_OUTPUT           step outputs: decision (pass or refuse), changed
+//                           (false), record (the preview); the warnings go
+//                           to the log as ::warning:: lines
 
 import { execFileSync } from 'node:child_process'
 
@@ -24,7 +26,7 @@ import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
 import { client } from './github.mjs'
 import { githubHub } from './hub.mjs'
 import { checkSkill, isMain, parseVersion } from './lib.mjs'
-import { GATE, PublishError, parseGate, writeOutputs } from './publish.mjs'
+import { GATE, PublishError, escape, parseGate, writeOutputs } from './publish.mjs'
 import { parseInputs, skillMeta } from './record.mjs'
 import { dirSource, githubSource } from './source.mjs'
 
@@ -150,7 +152,7 @@ export function print(res, write = (s) => process.stdout.write(s)) {
   write(`preview:\n${JSON.stringify(res.preview, null, 2)}\n`)
   if (res.axes) write(`axes: ${AXES.map((a) => `${a}=${res.axes[a] ?? '-'}`).join(' ')}\n`)
   for (const o of res.outside || []) write(`info: project.${o.axis}: ${o.axis}--${o.value} is not in the values in use today (${DICTIONARIES[o.axis].join(', ')}); the hubs show it as is\n`)
-  for (const w of res.warnings) write(`warning: ${w.field}: ${w.class} (${w.code})${w.detail ? `: ${w.detail}` : ''}\n`)
+  for (const w of res.warnings) write(`::warning::${escape(`${w.field}: ${w.class} (${w.code})${w.detail ? `: ${w.detail}` : ''}`)}\n`)
   if (res.occupancy) {
     const o = res.occupancy
     write(`topics: ${o.used} of ${o.max} places taken; ${o.missing ? `${o.missing} missing to declare ${o.need} more ax${o.need === 1 ? 'is' : 'es'}` : 'room enough'}\n`)
@@ -220,10 +222,11 @@ async function main() {
       { source, hub },
     )
     print(res)
-    writeOutputs({ record: JSON.stringify(res.preview), warnings: JSON.stringify(res.warnings) })
+    writeOutputs({ decision: res.ok ? 'pass' : 'refuse', changed: false, record: JSON.stringify(res.preview) })
     if (!res.ok) process.exit(1)
   } catch (err) {
     console.error(`::error::${err.message}`)
+    writeOutputs({ decision: 'refuse', changed: false })
     process.exit(1)
   }
 }

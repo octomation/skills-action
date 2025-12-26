@@ -8,11 +8,17 @@
 //   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
 //   SOURCE_TAG                  the released tag (input tag); empty: the newest stable release
 //   LINKS                       the links of the neighbours, JSON (input links)
+//   DRY_RUN                     true: everything but the writes to the hub
 //   CALLER_REPOSITORY_ID        the id of the repository running the workflow
 //   CATALOG_REPOSITORY          the hub, owner/name
 //   CATALOG_TOKEN               contents write on the hub and variables read
 //   SOURCE_TOKEN                reads the tool repository (github.token)
 //   GITHUB_OUTPUT               step outputs
+//
+// The output decision: publish (a new version, or the record changed on a
+// publication again), unchanged (a publication again that changed nothing),
+// history (a tag older than the hub's version: its history file only), skip
+// (a tag this channel does not publish: a pre-release or a draft).
 //
 // publish() takes a source and a hub (scripts/source.mjs, scripts/hub.mjs),
 // so the tests run it without network (tests/e2e.test.mjs).
@@ -38,7 +44,7 @@ import {
   provenanceSkills,
   recordedSkills,
 } from './lib.mjs'
-import { assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
+import { assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
 import { githubSource } from './source.mjs'
 
 const ATTEMPTS = 5
@@ -165,11 +171,20 @@ async function createTag(hub, ctag, oid, release) {
   return existing
 }
 
+// escape writes a message as one workflow command line.
+export const escape = (m) => String(m).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+
+// SKIP is the result of a tag this channel does not publish: the step stays
+// green and the hub as it was.
+const SKIP = Object.freeze({ decision: 'skip', changed: false, 'catalog-tag': '', 'catalog-commit': '', record: '', warnings: '[]', 'payload-digest': '', 'skills-digests': '' })
+
 // publish runs one publication. inputs: { tool, extraSkills, platforms,
-// embedded, binary, mcp, guide, tag, sha, callerId }; source reads the
-// tool repository, hub the hub.
+// embedded, binary, mcp, guide, tag, sha, callerId, dryRun }; source reads
+// the tool repository, hub the hub. With dryRun it reads all and checks
+// all, prints what it would commit and tag, and writes nothing.
 export async function publish(inputs, { source, hub, log = console.log, wait = sleep, publisher = PUBLISHER, now = () => new Date() } = {}) {
   const { tool } = inputs
+  const dryRun = inputs.dryRun === true || inputs.dryRun === 'true'
   let { tag } = inputs
   if (!tool) fail('tool is required')
   if (!tag) {
@@ -184,8 +199,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   // A pre-release tag goes through the job hub too: the skills
   // channel does not publish it, and that is a skip, not a refusal.
   if (parsed.pre.length) {
-    log(`skip: ${tag} is a pre-release; the skills hub publishes releases only, nothing changes`)
-    return { changed: false, skipped: true, 'catalog-tag': '', 'catalog-commit': '', record: '', warnings: '[]', 'payload-digest': '', 'skills-digests': '' }
+    log(`::notice::skip: ${tag} is a pre-release; the skills hub publishes stable releases only, nothing changes`)
+    return { ...SKIP }
   }
 
   const ch = parseInputs(tool, inputs)
@@ -216,10 +231,9 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   if (inputs.sha && inputs.sha !== commit) fail(`${tag} points at ${commit}, but the workflow released ${inputs.sha}`)
   const rel = await source.release(tag)
   if (!rel) fail(`${repo.full_name}: no GitHub release for ${tag}; a skills hub publishes the files of a release`)
-  if (rel.draft) fail(`${tag}: the release is a draft`)
-  if (rel.prerelease) {
-    log(`skip: the release ${tag} is marked a pre-release; the skills hub publishes releases only, nothing changes`)
-    return { changed: false, skipped: true, 'catalog-tag': '', 'catalog-commit': '', record: '', warnings: '[]', 'payload-digest': '', 'skills-digests': '' }
+  if (rel.draft || rel.prerelease) {
+    log(`::notice::skip: the release ${tag} is ${rel.draft ? 'a draft' : 'marked a pre-release'}; the skills hub publishes stable releases only, nothing changes`)
+    return { ...SKIP }
   }
 
   // The artifact: every skill at the commit, checked by the skill contract.
@@ -259,12 +273,12 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const nb = neighborsOf(inputs.links)
   if (nb.neighbors) record.neighbors = nb.neighbors
   warnings.push(...nb.warnings)
-  for (const w of warnings) log(`warning: ${w.field}: ${w.class}${w.detail ? `: ${w.detail}` : ` (${w.code})`}`)
+  for (const w of warnings) log(`::warning::${escape(`${w.field}: ${w.class}${w.detail ? `: ${w.detail}` : ` (${w.code})`}`)}`)
 
   const ctag = catalogTag(tool, version)
   const base = { tool, version, repository: repo.full_name, tag, commit }
   const release = { ...base, skills, repositoryId: repo.id }
-  const notes = record.neighbors?.changelog ? { url: record.neighbors.changelog.url, ...(record.neighbors.changelog.slogan ? { slogan: record.neighbors.changelog.slogan } : {}) } : null
+  const notes = notesOf(record)
   const outputs = {
     'catalog-tag': ctag,
     record: JSON.stringify(record),
@@ -285,14 +299,28 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     return Buffer.from(formatRecord(historyOf(record, { listedAt: listed, notes })))
   }
   const sameBytes = (a, b) => (a === null && b === null) || (a !== null && b !== null && a.equals(b))
+  // DRY is the commit a dry run would make: it names none.
+  const DRY = 'dry-run'
+  // plan prints what a dry run would commit: the message and the files.
+  const plan = (message, changes) => {
+    log(`dry run: would commit to ${hub.repository || 'the hub'}:\n${message.replace(/^/gm, '  | ')}`)
+    for (const [p, b] of changes) log(`  ${b === null ? 'delete' : 'write'} ${p}`)
+  }
   // commitIfChanged writes only what differs from main; none — no commit.
   const commitIfChanged = async (message, changes, state) => {
     for (const [p, b] of [...changes]) if (sameBytes(b, await hub.read(p))) changes.delete(p)
     if (!changes.size) return null
+    if (dryRun) {
+      plan(message, changes)
+      return DRY
+    }
     const created = await hub.commit(message, changes, state.oid)
     await requireVerified(hub, created.oid, wait)
     return created.oid
   }
+  // committed is the output catalog-commit: the commit this run made, or
+  // empty when it made none (nothing changed, or a dry run).
+  const committed = (oid) => (oid && oid !== DRY ? oid : '')
   // The files of the record a publication of the current version rewrites:
   // the record and its picture, plugin.json and the tool's entry of
   // marketplace.json after the rule, the history file. The artifact stays.
@@ -342,24 +370,26 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
         if (!tagged) fail(`${tool} ${version} is older than ${prov.version} on main and the hub has no ${ctag}: the hub holds no artifact of that version; a history file needs one`)
         const changes = new Map([[hpath, await historyFor(tagged ? null : utcNow(now))]])
         const oid = await commitIfChanged(`chore(${tool}): history ${tag}\n\n${sourceLine}\nPublished-by: ${publisher}`, changes, state)
-        log(oid ? `wrote ${hpath}; ${tool} ${prov.version} stays the current version` : `${hpath} is up to date`)
-        return { changed: Boolean(oid), ...outputs, 'catalog-commit': oid || tagged || '' }
+        log(oid ? `${oid === DRY ? 'would write' : 'wrote'} ${hpath}; ${tool} ${prov.version} stays the current version` : `${hpath} is up to date`)
+        return { decision: 'history', changed: Boolean(committed(oid)), ...outputs, 'catalog-commit': committed(oid) }
       }
       if (order === 0) {
         // The version on main: the same artifact, the record again.
         const problem = await verifyPublication(hub, state.oid, release)
         if (problem) fail(`${tool} ${version} is on main with different content: ${problem}; a published release is frozen, ship a new version`)
-        let tagOid = tagged
         if (!tagged) {
           const oid = (await hub.lastCommit(`${PLUGINS}/${tool}/provenance.json`, state.oid)) || state.oid
-          log(`${tool} ${version} is on main without ${ctag}; tagging ${oid}`)
-          await requireVerified(hub, oid, wait)
-          tagOid = await createTag(hub, ctag, oid, release)
+          if (dryRun) log(`dry run: ${tool} ${version} is on main without ${ctag}; would tag ${oid}`)
+          else {
+            log(`${tool} ${version} is on main without ${ctag}; tagging ${oid}`)
+            await requireVerified(hub, oid, wait)
+            await createTag(hub, ctag, oid, release)
+          }
         }
         const changes = await recordFiles(await readMarket(), state, tagged ? null : utcNow(now))
         const oid = await commitIfChanged(`chore(${tool}): publish ${tag} again\n\n${sourceLine}\nPublished-by: ${publisher}`, changes, state)
-        log(oid ? `${tool} ${tag}: the record is written again (${oid}); the artifact and ${ctag} stay` : `${ctag} is already published; the record is up to date`)
-        return { changed: Boolean(oid), ...outputs, 'catalog-commit': oid || tagOid }
+        log(oid ? `${tool} ${tag}: the record is ${oid === DRY ? 'to be written again' : `written again (${oid})`}; the artifact and ${ctag} stay` : `${ctag} is already published; the record is up to date`)
+        return { decision: oid ? 'publish' : 'unchanged', changed: Boolean(committed(oid)), ...outputs, 'catalog-commit': committed(oid) }
       }
       // A new version.
       if (tagged) fail(`${ctag} exists, but main holds ${tool} ${prov ? prov.version : 'nothing'}; the hub is not consistent`)
@@ -376,11 +406,16 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
       const message = `chore(${tool}): publish ${tag}\n\n${sourceLine}\n${
         skills.length > 1 ? skills.map((k) => `Digest: ${k.digest} (${k.name})`).join('\n') : `Digest: ${skills[0].digest}`
       }\nPublished-by: ${publisher}`
+      if (dryRun) {
+        plan(message, changes)
+        log(`dry run: would tag the commit ${ctag}`)
+        return { decision: 'publish', changed: false, ...outputs, 'catalog-commit': '' }
+      }
       const created = await hub.commit(message, changes, state.oid)
       await requireVerified(hub, created.oid, wait)
       const oid = await createTag(hub, ctag, created.oid, release)
       log(`published ${tool} ${tag} as ${ctag} (${oid})`)
-      return { changed: true, ...outputs, 'catalog-commit': oid }
+      return { decision: 'publish', changed: true, ...outputs, 'catalog-commit': oid }
     } catch (err) {
       retry(err, attempt)
     }
@@ -414,8 +449,13 @@ export function inputsFromEnv(env) {
     tag: env.SOURCE_TAG,
     links: env.LINKS,
     callerId: env.CALLER_REPOSITORY_ID,
+    dryRun: env.DRY_RUN === 'true',
   }
 }
+
+// OUTPUTS are the outputs of publish that action.yml declares; the warnings
+// go to the log as ::warning:: lines, not to an output.
+export const OUTPUTS = ['decision', 'changed', 'catalog-commit', 'catalog-tag', 'record', 'payload-digest', 'skills-digests']
 
 export function writeOutputs(out) {
   if (!process.env.GITHUB_OUTPUT) return
@@ -440,7 +480,7 @@ async function main() {
       source: githubSource(srcApi.rest, inputs.callerId || env.CALLER_REPOSITORY, srcApi.raw),
       hub: githubHub(hubApi, env.CATALOG_REPOSITORY),
     })
-    writeOutputs(out)
+    writeOutputs(Object.fromEntries(OUTPUTS.map((k) => [k, out[k] ?? ''])))
   } catch (err) {
     console.error(`::error::${err.message}`)
     process.exit(1)

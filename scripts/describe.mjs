@@ -37,7 +37,7 @@ import { client } from './github.mjs'
 import { localHub } from './hub.mjs'
 import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, provenanceSkills } from './lib.mjs'
 import { parseGate, releaseOf } from './publish.mjs'
-import { SCHEMA, assemble, formatRecord, historyOf, historyPath, neighborsOf, skillMeta } from './record.mjs'
+import { SCHEMA, assemble, formatRecord, historyOf, historyPath, neighborsOf, notesOf, skillMeta } from './record.mjs'
 import { githubSource, readTree, snapshotIndex, snapshotSource } from './source.mjs'
 
 class Skip extends Error {}
@@ -237,7 +237,7 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
     let file = null
     if (version.tag === record.tag) {
       // The current version: the record itself, the listing from its hub tag.
-      file = historyOf(record, { listedAt: version.date })
+      file = historyOf(record, { listedAt: version.date, notes: notesOf(record) })
     } else if (version.ref) {
       file = await historyOfVersion({ tool, version, record, source, git, publisher, warnings })
     }

@@ -182,8 +182,18 @@ function checkTags(hub, versions, problems, warnings, mode) {
   return tags.length
 }
 
-// The fields a history file shares with the record of its version.
-const HISTORY_FIELDS = ['repository_id', 'tag', 'sha', 'published_at', 'slogan', 'links', 'profile', 'skills', 'tool_version_range']
+// The fields a history file shares with the record of its version: the
+// common ones of every hub, then the fields of the channel. notes is the
+// changelog neighbour of the record, { url, slogan }.
+const HISTORY_FIELDS = ['repository_id', 'tag', 'sha', 'published_at', 'slogan', 'links', 'notes', 'profile', 'publisher', 'skills', 'tool_version_range']
+
+// notesOf is the notes of the history file a record gives: the url and the
+// slogan of its changelog neighbour, or null when it has none.
+function notesOf(rec) {
+  const c = rec.neighbors?.changelog
+  if (!c) return null
+  return { url: c.url, ...(c.slogan === undefined ? {} : { slogan: c.slogan }) }
+}
 
 // checkHistory checks history/<tool>/<tag>.json: each
 // file against #History, named by its tag, of the repository of the record;
@@ -228,6 +238,7 @@ function checkHistory(hub, records, plugins, problems, warnings) {
     const want = {
       ...Object.fromEntries(HISTORY_FIELDS.map((k) => [k, rec[k]])),
       links: { release: rec.links.release },
+      notes: notesOf(rec),
       skills: rec.skills.map((s) => s.name),
     }
     const differ = HISTORY_FIELDS.filter((k) => JSON.stringify(file[k] ?? null) !== JSON.stringify(want[k] ?? null))

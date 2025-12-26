@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // The action's entry point: maps the inputs from action.yml to the commands
-// of bin/octolab-skills.mjs and the environment they read.
+// of bin/octolab-skills.mjs and the environment they read. Every command
+// sets the outputs decision and changed: publish, link and check write
+// their own; vet, inspect and discovery pass or refuse and change nothing.
 
+import { appendFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { delimiter, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,11 +16,20 @@ const input = (name) => (process.env[`INPUT_${name.replace(/ /g, '_').toUpperCas
 
 const cli = fileURLToPath(new URL('../bin/octolab-skills.mjs', import.meta.url))
 
-const run = (args, env, cwd) => {
+// verdict writes the outputs of a command that only checks.
+const verdict = (ok) => {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `decision=${ok ? 'pass' : 'refuse'}\nchanged=false\n`)
+}
+
+// run runs a command of the CLI; checks is set for the commands that write
+// no decision of their own.
+const run = (args, env, cwd, { checks = false } = {}) => {
   try {
     execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit', env: { ...process.env, ...env }, cwd })
+    if (checks) verdict(true)
   } catch (err) {
     // the command has already reported the problem
+    if (checks) verdict(false)
     process.exit(err.status || 1)
   }
 }
@@ -65,10 +77,12 @@ switch (command) {
       LINKS: input('links'),
       CATALOG_REPOSITORY: input('catalog-repository'),
       CATALOG_TOKEN: input('token'),
+      DRY_RUN: input('dry-run') === 'true' ? 'true' : '',
     })
     break
   case 'link':
-    need('tool', 'catalog-repository', 'tag')
+    // An empty tag is the newest stable release, as for publish.
+    need('tool', 'catalog-repository')
     run(['link'], {
       ...channel(),
       SOURCE_TAG: input('tag'),
@@ -80,9 +94,9 @@ switch (command) {
     need('tool')
     run(['check'], {
       ...channel(),
-      // Off a tag, github.ref_name is a branch, not the tag to come: only a
-      // tag push or an explicit input that differs from the branch counts.
-      SOURCE_TAG: process.env.GITHUB_REF_TYPE === 'tag' || input('tag') !== process.env.GITHUB_REF_NAME ? input('tag') : '',
+      // The tag to come: the input, else the pushed tag on a tag push; off
+      // a tag, none.
+      SOURCE_TAG: input('tag') || (process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME || '' : ''),
       HUB_PATH: resolve(input('path') || '.'),
       CATALOG_REPOSITORY: input('catalog-repository'),
       CATALOG_TOKEN: input('token'),
@@ -93,14 +107,14 @@ switch (command) {
       console.error('::error::discovery: the input listing names the saved listing of the skills CLI')
       process.exit(1)
     }
-    run(['discovery', resolve(input('path') || '.'), resolve(input('listing'))])
+    run(['discovery', resolve(input('path') || '.'), resolve(input('listing'))], {}, undefined, { checks: true })
     break
   case 'vet':
-    run(['vet', resolve(input('path') || '.'), '--mode', input('mode') || 'transition'], await withCue())
+    run(['vet', resolve(input('path') || '.'), '--mode', input('mode') || 'transition'], await withCue(), undefined, { checks: true })
     break
   case 'inspect':
     need('tool')
-    run(['inspect', input('tool')], {}, resolve(input('path') || '.'))
+    run(['inspect', input('tool')], {}, resolve(input('path') || '.'), { checks: true })
     break
   default:
     console.error(`::error::command must be check, publish, link, vet, inspect or discovery, not ${command}`)

@@ -57,11 +57,12 @@ order:
 | `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/) |
 
 The areas call the action pinned to the commit of the skill's own version,
-`octomation/skills-action@<sha> # v0.3.2`: the skill names its version only
+v0.3.2, with the version in a comment: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
-Without network, or before the tag exists, it pins the tag `@v0.3.2` with a
-note, and the next run pins the commit. In the action's own repository the
+Without network, or before the tag exists, it pins the tag, marked on the
+same line, `@v0.3.2 # pin: sha after release`, with a note, and the next
+run with network pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
 An area of the same version and text is left as it is; another text of the
@@ -108,34 +109,46 @@ empty tag means the latest stable release, whose card is written again from
 the repository, and an older tag adds that version to the hub's history. See
 [Running it again](/publish/#running-it-again).
 
-## Taking a tool off the hub
+## Revoke
 
-`revoke.mjs` of the skill takes a tool off the hub. It is for an owner of the
+`revoke.mjs` of the skill takes tools off the hub. It is for an owner of the
 hub's organization, with `gh` allowed to write the organization's variables;
-there is no workflow for it:
+there is no workflow for it. The command line is the same in every hub
+action's skill:
 
 ```bash
-node ~/.claude/skills/skills-action/scripts/revoke.mjs --tool <name> --reason "<why>" \
-  [--extra-skills "a b"] [--hub-path <checkout>] [--yes]
+node ~/.claude/skills/skills-action/scripts/revoke.mjs <name>... --reason "<why>" \
+  [--hub <dir>] [--dry-run] [--no-push]
 ```
 
-Without `--yes` it only prints the plan and changes nothing, the checkout
-included: a checkout behind `origin/main` is said so and planned as it is.
-The hub checkout is `--hub-path`, a checkout next to the working directory,
-or a fresh clone; it must be clean and on `main`, and its origin must be the
-hub of `--hub` (`octolab/skills` by default): a checkout of another hub is
-refused before anything is read or changed. With `--yes` it fast-forwards
-the checkout to `origin/main` first, plans on the result, then:
+| Option | |
+|:-------|:--|
+| `<name>...` | the tools to take off, at least one |
+| `--reason` | one line that says why; it goes into the commit; required |
+| `--hub <dir>` | a local clone of the hub, clean and on `main`; without it the script clones the hub into a temporary folder |
+| `--dry-run` | print the plan (the change of `PUB_SKILLS`, the files removed, the commit message) and write nothing: no fetch, no commit, no variable |
+| `--no-push` | commit locally and do not push; a run without it pushes that commit |
+| `--extra-skills "a b"` | extra skills of a tool the hub no longer records; with one name only |
+| `--repository <owner/name>` | the tool's repository when the hub holds no record of it any more; with one name only |
+| `--hub-repository <owner/name>` | the hub, `octolab/skills` by default; the origin of `--hub` must be it, or nothing is read or changed |
+| `--action <dir>` | a checkout of skills-action for the hub's check |
+
+Without `--dry-run` it fast-forwards the clone to `origin/main`, plans on the
+result, then:
 
 1. it removes `catalog/<tool>/`, `plugins/<tool>/`, `history/<tool>/`, the
-   tool's entry of `marketplace.json` and of `tools` in `catalog.json`, and
-   checks the result with `vet` in the `transition` mode; a failed check
-   undoes the change, and neither the hub nor `PUB_SKILLS` changes;
-2. it removes from `PUB_SKILLS` the tool's names given to its repository:
+   tool's entry of `marketplace.json` and of `tools` in `catalog.json` for
+   every name, and checks the result with `vet` in the `transition` mode, the
+   version of the skill pinned to the commit of its tag
+   (run with `npx`, with `cue` on `PATH`), or the
+   checkout of `--action`; a failed check undoes the change, and neither the
+   hub nor `PUB_SKILLS` changes;
+2. it removes from `PUB_SKILLS` the names given to each tool's repository:
    the main skill, `--extra-skills` and the skills of the record; the value
    goes to `gh` through stdin and is never printed;
-3. it makes one commit, `chore(<tool>): revoke`, with `Reason:`, `Removed:`
-   and `Names off PUB_SKILLS:` in its body, and pushes it to `main`.
+3. it makes one commit, `chore(<tool>, ...): revoke`, with `Reason:`,
+   `Removed:` and `Names off PUB_SKILLS:` in its body, and pushes it to
+   `main` unless `--no-push`.
 
 A second run finishes an interrupted one and does nothing when all is done.
 The hub tags `<tool>--v*` stay, as a trace of what was published.

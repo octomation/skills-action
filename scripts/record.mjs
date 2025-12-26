@@ -211,6 +211,15 @@ export function historyOf(record, { listedAt = null, notes = null } = {}) {
   }
 }
 
+// notesOf is the notes of a history file from its record: the url and the
+// slogan of the changelog neighbour, or null when the record has none. The
+// hub's check (schema/vet.mjs) compares them the same way.
+export function notesOf(record) {
+  const c = record.neighbors?.changelog
+  if (!c) return null
+  return { url: c.url, ...(c.slogan === undefined ? {} : { slogan: c.slogan }) }
+}
+
 // The neighbours the skills catalog shows and the fields it takes from each
 // (#Neighbors in schema/record.cue). The order is the order of the record.
 export const NEIGHBORS = {
@@ -220,28 +229,59 @@ export const NEIGHBORS = {
   changelog: ['url', 'slogan'],
 }
 
-const COMMAND_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
-const OS_ARCH = /^[a-z0-9]+\/[a-z0-9_]+$/
+// The ids of ready commands in the open list every hub shares; an element
+// of install[] with another id is skipped without a word.
+export const COMMAND_IDS = ['brew', 'curl', 'go-install', 'go-get', 'claude', 'codex', 'skills', 'binary']
 
-// FACTS check one field of a neighbour's link; a check returns the
-// value to keep, or undefined to drop it.
+// a stable tag without leading zeros
+const STABLE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+const OS_ARCH = /^[a-z0-9]+\/[a-z0-9_]+$/
+const PACKAGE = /^[a-z0-9]+([.@+-][a-z0-9]+)*$/
+const distinct = (list) => new Set(list).size === list.length
+const isSlogan = (v) => isLine(v) && runes(v) <= 48 && !/(^|[^.])\.$/.test(v)
+
+// FACTS check one fact of a neighbour's link, the same rules in every hub:
+// true keeps the value, false drops it alone with a warning.
 const FACTS = {
-  install: (v) => {
-    if (!Array.isArray(v)) return undefined
-    const list = v.filter((c) => c && typeof c === 'object' && !Array.isArray(c) && COMMAND_ID.test(c.id ?? '') && isLine(c.command)).map((c) => ({ id: c.id, command: c.command }))
-    return list.length === v.length && list.length ? list : undefined
-  },
-  service: (v) => (typeof v === 'boolean' ? v : undefined),
-  service_url: (v) => (isLine(v) ? v : undefined),
-  since: (v) => (typeof v === 'string' && /^\S+$/.test(v) ? v : undefined),
-  platforms: (v) => (Array.isArray(v) && v.length && v.every((p) => typeof p === 'string' && OS_ARCH.test(p)) ? [...v] : undefined),
-  slogan: (v) => (isLine(v) && runes(v) <= 48 ? v : undefined),
+  since: (v) => typeof v === 'string' && STABLE_TAG.test(v),
+  platforms: (v) => Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === 'string' && OS_ARCH.test(p)) && distinct(v),
+  skills: (v) => Array.isArray(v) && v.length > 0 && v.every((k) => typeof k === 'string' && NAME.test(k) && k.length <= 64) && distinct(v),
+  name: (v) => typeof v === 'string' && PACKAGE.test(v),
+  service: (v) => typeof v === 'boolean',
+  service_url: (v) => isLine(v) && runes(v) <= 512,
+  slogan: isSlogan,
 }
 
-// neighborsOf reads the input links, { <channel>: <link> }: the declared neighbours only (the own link and unknown channels are
-// dropped silently), the declared fields only, a link without a valid url
-// dropped whole with a warning, a bad fact dropped alone with a warning.
-// Returns { neighbors (null when none), warnings }.
+// commandsOf keeps the elements of install[] with a known id and a good
+// command, in their order: an element without a string id is dropped with
+// a warning, an unknown id is skipped without a word, a bad command of a
+// known id is dropped with a warning. null when none is left.
+function commandsOf(list, warn, at) {
+  const kept = []
+  for (const c of list) {
+    const id = c && typeof c === 'object' && !Array.isArray(c) ? c.id : undefined
+    if (typeof id !== 'string') {
+      warn(at, 'an element without an id: dropped')
+      continue
+    }
+    if (!COMMAND_IDS.includes(id)) continue
+    if (!isLine(c.command) || runes(c.command) > 512) {
+      warn(at, `the ${id} command is not one line of at most 512 characters: dropped`)
+      continue
+    }
+    kept.push({ id, command: c.command })
+  }
+  return kept.length ? kept : null
+}
+
+// neighborsOf reads the input links, { <channel>: <link> }, by the rules
+// every hub shares: the declared neighbours only (the own link and unknown
+// channels are dropped silently); a link without a good url (https, one
+// line, at most 2048 characters) is dropped whole with a warning; install[]
+// keeps its good elements; a bad fact is dropped alone with a warning; an
+// unknown field goes silently; then the link is cut to the fields this
+// catalog declares for that neighbour. Returns { neighbors (null when
+// none), warnings }.
 export function neighborsOf(raw) {
   const warnings = []
   const warn = (field, detail) => warnings.push({ field, class: 'warning', code: 'neighbors', detail })
@@ -267,17 +307,25 @@ export function neighborsOf(raw) {
     if (!Object.hasOwn(links, channel)) continue
     const l = links[channel]
     const field = `neighbors.${channel}`
-    if (!l || typeof l !== 'object' || Array.isArray(l) || !isHttpsURL(l.url)) {
+    if (!l || typeof l !== 'object' || Array.isArray(l) || !isHttpsURL(l.url) || l.url.length > 2048) {
       warn(field, 'the link has no valid https url: dropped')
       continue
     }
-    const kept = { url: l.url }
-    for (const name of fields.slice(1)) {
-      if (!Object.hasOwn(l, name)) continue
-      const v = FACTS[name](l[name])
-      if (v === undefined) warn(`${field}.${name}`, 'not of the form of the link: dropped')
-      else kept[name] = v
+    const checked = { url: l.url }
+    if (Object.hasOwn(l, 'install')) {
+      if (!Array.isArray(l.install)) warn(`${field}.install`, 'not a list: dropped')
+      else {
+        const list = commandsOf(l.install, warn, `${field}.install`)
+        if (list) checked.install = list
+      }
     }
+    for (const [name, ok] of Object.entries(FACTS)) {
+      if (!Object.hasOwn(l, name)) continue
+      if (ok(l[name])) checked[name] = Array.isArray(l[name]) ? [...l[name]] : l[name]
+      else warn(`${field}.${name}`, 'not of the form of the link: dropped')
+    }
+    const kept = {}
+    for (const name of fields) if (Object.hasOwn(checked, name)) kept[name] = checked[name]
     neighbors[channel] = kept
   }
   return { neighbors: Object.keys(neighbors).length ? neighbors : null, warnings }

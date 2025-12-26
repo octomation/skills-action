@@ -68,7 +68,9 @@ OK 3 records (schema 2: 0, 0 published, 0 derived; schema 1: 3), 3 plugins, 3 sk
   by its `tag`, its `repository_id` is the record's, and the file of the
   record's version equals the record in the fields they share
   (`repository_id`, `tag`, `sha`, `published_at`, `slogan`, `links`,
-  `profile`, the names of the skills and `tool_version_range`). A history
+  `notes` against the record's `neighbors.changelog` `{url, slogan}`,
+  `profile`, `publisher`, the names of the skills and
+  `tool_version_range`). A history
   without `plugins/<tool>/` is an error: a revoked tool takes its history
   with it. A record without the file of its version is a warning: a
   publisher on an old pin writes none.
@@ -136,6 +138,8 @@ and the hashing of the payloads are separate commands of the same package:
       npx --yes github:octomation/skills-action#v0.3.2 inspect "$(basename "${dir}")"
     done
 ```
+
+`<sha>` is the commit of the release tag, the same in every line.
 
 `claude-validate` runs `claude plugin validate --json` on the hub and on
 every published plugin and fails on any error or warning; it needs `claude`

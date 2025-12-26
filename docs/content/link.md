@@ -64,13 +64,15 @@ repeated in the action so that `link` reads no hub.
 
 ## No link
 
-`link` gives no link, an empty output and no file, with a note, for:
+`link` gives no link, an empty output, `decision: none` and no file, with a
+note, for:
 
 - a private repository;
 - a tag that is not `vX.Y.Z`, or a pre-release: the skills hub does not
   publish it;
 - a tag without a GitHub release, or whose release is a draft or marked a
   pre-release: `publish` refuses or skips it, so there is no card to link;
+- an empty tag in a repository without a stable `vX.Y.Z` release;
 - a hub without a rule of addresses.
 
 A tag that does not exist, or a skill without `skills/<name>/SKILL.md` at the
@@ -86,7 +88,7 @@ needs no hub token.
 | :-- | :-- | :-- |
 | `command` | `publish` | `link` |
 | `tool` | | the tool, as for [`publish`](/publish/#inputs); required |
-| `tag` | `github.ref_name` | the released tag, `vX.Y.Z`; required |
+| `tag` | | the released tag, `vX.Y.Z`; empty: the latest stable release, as for `publish` |
 | `catalog-repository` | | the hub, `owner/name`; its rule of addresses; required |
 | `extra-skills` | | the other skills of the tool, as for `publish` |
 | `embedded`, `binary` | `false`, the tool | the binary command, when it installs the skills itself |
@@ -97,6 +99,8 @@ needs no hub token.
 
 | Output | |
 | :-- | :-- |
+| `decision` | `link` when the link is written, `none` when there is none |
+| `changed` | `false`: `link` writes to no hub |
 | `link` | the link, JSON `{url, install, skills}`; empty when there is none |
 
 ## Every tool of a hub
@@ -128,5 +132,7 @@ The links come from the records `catalog/<tool>/index.json` of schema 2, at
 the tag of each record; the `binary` command follows the record's `surface`,
 so a derived record, whose `surface` is `null`, has none. A record without
 `repository_id`, a hand-written one of schema 1, is skipped with a note on
-stderr. The hub is the `origin` of the checkout, `--repository owner/name`
+stderr. Several tools of one repository give one link, of the main tool: the
+one whose name is the name of the repository (case aside), else the one of
+the newest tag, a tie by name order; a notice names the others. The hub is the `origin` of the checkout, `--repository owner/name`
 or `octolab/skills` by default.

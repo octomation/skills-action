@@ -7,7 +7,8 @@
 //               link-file and in the output link; no link, no file
 //   link --hub  every tool of a hub checkout, from its records: a JSON
 //               object { "<repository_id>": { repository, url, install,
-//               skills } }
+//               skills } }; several tools of one repository give the link
+//               of the main one (see linksOfHub), with a notice
 //
 // link reads no hub. Its network is the publisher's own repository through
 // the API: is it public, is the tag there and released, are the skills at
@@ -16,17 +17,19 @@
 //
 // Environment of the action:
 //   TOOL, EXTRA_SKILLS, EMBEDDED, BINARY   inputs of the channel
-//   SOURCE_TAG                             the tag (input tag)
+//   SOURCE_TAG                             the tag (input tag); empty: the newest stable release
 //   CATALOG_REPOSITORY                     the hub, owner/name
 //   CALLER_REPOSITORY_ID, CALLER_REPOSITORY, SOURCE_TOKEN
 //   LINK_FILE                              where to write the link
+//
+// The output decision is link (the file is written) or none (no link).
 
 import { mkdirSync, readdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import { client } from './github.mjs'
-import { isMain, parseVersion } from './lib.mjs'
-import { PublishError, writeOutputs } from './publish.mjs'
+import { compareVersions, isMain, parseVersion } from './lib.mjs'
+import { PublishError, escape, latestTag, writeOutputs } from './publish.mjs'
 import { parseInputs } from './record.mjs'
 import { githubSource } from './source.mjs'
 
@@ -66,12 +69,22 @@ export function linkOf({ hub, rule, tool, skills, surface }) {
 // marked a pre-release), a hub without an address rule. A tag or a skill
 // that is not there is an error: the inputs are wrong.
 export async function link(inputs, { source, hub, log = console.log }) {
-  const { tool, tag } = inputs
-  if (!tool || !tag) throw new PublishError('link: tool and tag are required')
+  const { tool } = inputs
+  let { tag } = inputs
+  if (!tool) throw new PublishError('link: tool is required')
   const rule = hubRule(hub)
   if (!rule) {
     log(`no link: no address rule for the hub ${hub || '(none)'}; known: ${Object.keys(HUBS).join(', ')}`)
     return null
+  }
+  if (!tag) {
+    // An empty tag is the newest stable release, as for publish.
+    tag = await latestTag(source)
+    if (!tag) {
+      log('no link: the repository has no stable vX.Y.Z release')
+      return null
+    }
+    log(`tag: ${tag}, the newest stable release`)
   }
   const parsed = /^v/.test(tag) ? parseVersion(tag.slice(1)) : null
   if (!parsed || parsed.pre.length) {
@@ -113,15 +126,34 @@ export async function link(inputs, { source, hub, log = console.log }) {
   return linkOf({ hub, rule, tool, skills: names, surface: ch.surface })
 }
 
+// mainOf picks the main entity of a repository with several tools: the one
+// whose name equals the repository's name (case aside), else the one of the
+// newest tag, a tie by name order.
+export function mainOf(entries) {
+  const named = entries.filter((e) => e.tool.toLowerCase() === (e.repository || '').split('/')[1]?.toLowerCase())
+  if (named.length) return [...named].sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0))[0]
+  const version = (e) => (typeof e.tag === 'string' && /^v/.test(e.tag) ? parseVersion(e.tag.slice(1)) : null)
+  return [...entries].sort((a, b) => {
+    const va = version(a)
+    const vb = version(b)
+    if (va && vb) {
+      const c = compareVersions(b.tag.slice(1), a.tag.slice(1))
+      if (c) return c
+    } else if (va || vb) return va ? -1 : 1
+    return a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0
+  })[0]
+}
+
 // linksOfHub reads every record of a hub checkout and gives the links file
 // of `link --hub`. A record without repository_id (hub-kit, schema 1) gives none:
-// the neighbours match by id; it is named in skipped.
+// the neighbours match by id; it is named in skipped. Several tools of one
+// repository give the link of the main one (mainOf); notes name the others.
 export function linksOfHub(root, hub) {
   const rule = hubRule(hub)
   if (!rule) throw new PublishError(`link --hub: no address rule for the hub ${hub}; known: ${Object.keys(HUBS).join(', ')}`)
   const dir = join(root, 'catalog')
   if (!existsSync(dir)) throw new PublishError(`link --hub: ${root} has no catalog/`)
-  const links = {}
+  const by = new Map()
   const skipped = []
   for (const tool of readdirSync(dir).sort()) {
     const path = join(dir, tool, 'index.json')
@@ -135,12 +167,24 @@ export function linksOfHub(root, hub) {
       continue
     }
     const skills = (record.skills || []).map((s) => s.name)
-    links[String(record.repository_id)] = {
+    const id = String(record.repository_id)
+    if (!by.has(id)) by.set(id, [])
+    by.get(id).push({
+      tool: record.project.name,
+      tag: record.tag,
       repository: record.repository,
-      ...linkOf({ hub, rule, tool: record.project.name, skills, surface: record.surface }),
-    }
+      link: { repository: record.repository, ...linkOf({ hub, rule, tool: record.project.name, skills, surface: record.surface }) },
+    })
   }
-  return { links, skipped }
+  const links = {}
+  const notes = []
+  for (const [id, entries] of [...by].sort(([a], [b]) => Number(a) - Number(b))) {
+    const main = mainOf(entries)
+    links[id] = main.link
+    const others = entries.filter((e) => e !== main).map((e) => e.tool)
+    if (others.length) notes.push(`${main.repository}: ${[main.tool, ...others].join(', ')} share the repository; the link is ${main.tool}'s`)
+  }
+  return { links, skipped, notes }
 }
 
 // hubOf reads owner/name of a hub checkout from its remote origin.
@@ -162,8 +206,9 @@ async function main() {
       const root = resolve(args[at + 1] || env.HUB_PATH || '.')
       const named = args.indexOf('--repository')
       const hub = named >= 0 ? args[named + 1] : env.CATALOG_REPOSITORY || hubOf(root) || 'octolab/skills'
-      const { links, skipped } = linksOfHub(root, hub)
+      const { links, skipped, notes } = linksOfHub(root, hub)
       for (const s of skipped) console.error(`skipped: ${s.tool}: ${s.reason}`)
+      for (const n of notes) console.error(`::notice::${escape(n)}`)
       process.stdout.write(JSON.stringify(links, null, 2) + '\n')
       return
     }
@@ -174,7 +219,7 @@ async function main() {
       { source, hub: env.CATALOG_REPOSITORY, log: (s) => console.error(s) },
     )
     if (!result) {
-      writeOutputs({ link: '' })
+      writeOutputs({ decision: 'none', changed: false, link: '' })
       return
     }
     const text = JSON.stringify(result)
@@ -183,7 +228,7 @@ async function main() {
       writeFileSync(env.LINK_FILE, text + '\n')
     }
     process.stdout.write(text + '\n')
-    writeOutputs({ link: text })
+    writeOutputs({ decision: 'link', changed: false, link: text })
   } catch (err) {
     console.error(`::error::${err.message}`)
     process.exit(1)

@@ -113,8 +113,10 @@ export function commitOf(listing, version) {
 // pinOf gives the reference after the action's name: the pin of the same
 // version the workflows hold already in a step (uses: at the start of a line,
 // this action by its exact name), else the commit of the tag, else the tag
-// itself with a note. Two different commits for one version are a refusal:
-// neither is overwritten.
+// itself marked on the same line, `# pin: sha after release`, with a note:
+// the next run with the network pins the commit. Two different commits for
+// one version are a refusal: neither is overwritten.
+export const PIN_MARK = '# pin: sha after release'
 export function pinOf(texts, version, list = lsRemote) {
   const esc = version.replaceAll('.', '\\.')
   const step = new RegExp(`^\\s*(?:-\\s+)?uses:\\s*${ACTION}@([0-9a-f]{40})\\s+#\\s*v${esc}\\s*$`, 'gm')
@@ -124,8 +126,8 @@ export function pinOf(texts, version, list = lsRemote) {
   const sha = commitOf(list(version), version)
   if (sha) return { pin: `@${sha} # v${version}` }
   return {
-    pin: `@v${version}`,
-    note: `${ACTION}@v${version}: the commit of its tag is not known (no network, or no tag yet); pinned by the tag. Run this again to pin it by the commit`,
+    pin: `@v${version} ${PIN_MARK}`,
+    note: `${ACTION}@v${version}: the commit of its tag is not known (no network, or no tag yet); pinned by the tag, marked ${PIN_MARK}. Run this again with the network to pin it by the commit`,
   }
 }
 
@@ -140,7 +142,7 @@ export const isSelf = (repo, repository) => existsSync(join(repo, 'action.yml'))
 
 // areas are the texts of the skills channel for cd.hub.yml and CI; in the
 // action's own repository (self) they call it by ./.
-export function areas(inputs, hub = HUB, { self = false, pin = `@v${VERSION}` } = {}) {
+export function areas(inputs, hub = HUB, { self = false, pin = `@v${VERSION} ${PIN_MARK}` } = {}) {
   const [owner, name] = hub.split('/')
   const fill = (t) => {
     t = t.replaceAll('__HUB__', hub).replaceAll('__HUB_OWNER__', owner).replaceAll('__HUB_NAME__', name)

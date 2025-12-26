@@ -402,7 +402,7 @@ test('the pin of the action: the commit of an annotated or a lightweight tag, no
   assert.equal(commitOf(`${commit}\trefs/tags/v${v}.1\n`, v), null)
   assert.deepEqual(pinOf([], v, () => `${tagObject}\trefs/tags/v${v}\n${commit}\trefs/tags/v${v}^{}\n`), { pin: `@${commit} # v${v}` })
   const offline = pinOf([], v, () => null)
-  assert.equal(offline.pin, `@v${v}`)
+  assert.equal(offline.pin, `@v${v} # pin: sha after release`)
   assert.match(offline.note, /pinned by the tag/)
 })
 
@@ -452,7 +452,8 @@ test('connect pins by the commit, keeps a SHA set by hand, and offline pins the 
   const fresh = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/ci.yml': CI })
   const out = connectOnce(fresh, { lsRemote: () => null })
   assert.match(out, /pinned by the tag/)
-  assert.match(wfText(fresh, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@v${VERSION.replaceAll('.', '\\.')}\\n`))
+  assert.match(wfText(fresh, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@v${VERSION.replaceAll('.', '\\.')} # pin: sha after release\\n`))
+  assert.doesNotMatch(wfText(fresh, 'cd.hub.yml'), new RegExp(`skills-action@v${VERSION.replaceAll('.', '\\.')}\\n`), 'never a bare tag')
   connectOnce(fresh)
   assert.match(wfText(fresh, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@${SHA} # v${VERSION}\\n`))
   assert.match(connectOnce(fresh), /nothing to change/)

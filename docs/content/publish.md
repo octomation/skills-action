@@ -210,8 +210,9 @@ needed: the job `hub` runs in the release workflow, after the release.
 | `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
 | `catalog-repository` | | the hub, `owner/name`; required, there is no default |
 | `token` | | writes to the hub and reads its Actions variables, for the gate: [The token](#the-token); required |
-| `tag` | `github.ref_name` | the released tag of the tool, `vX.Y.Z`; empty: the newest stable release of the repository, the highest `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release |
-| `links` | | the links of the neighbour hubs, JSON `{"<channel>": <link>}`, the output `links` of the job `links`; empty or not JSON: no neighbours, a warning |
+| `tag` | | the released tag of the tool, `vX.Y.Z`; empty: the latest stable release of the repository, the highest `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release, resolved through the API |
+| `links` | | the links of the neighbour hubs, JSON `{"<channel>": <link>}`, the output `links` of the job `links`; empty, not JSON or not an object: no neighbours, a warning. See [The neighbours](#the-neighbours) |
+| `dry-run` | `false` | `true`: read and check everything, print the commit (message and files) and the tag it would make, and write nothing |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
 | `platforms` | | platforms of the tool, from `macos`, `linux` and `windows`, separated by spaces; empty: not declared |
@@ -229,15 +230,16 @@ release and the files at the tag.
 
 | Output | |
 | :-- | :-- |
+| `decision` | `publish`: a new version, or the record changed on a publication again; `unchanged`: a publication again that changed nothing; `history`: a tag older than the hub's version, its history file only; `skip`: a tag the channel does not publish (a pre-release, a draft) |
 | `changed` | whether this run wrote anything to the hub |
-| `catalog-commit` | the hub commit that holds the change, or the publication of the tag when nothing changed |
+| `catalog-commit` | the hub commit this run made; empty when it committed nothing |
 | `catalog-tag` | hub tag of the release, `<tool>--vX.Y.Z` |
 | `record` | JSON of the record as the hub gets it, `catalog/<tool>/index.json` |
-| `warnings` | JSON list of the warnings, `{field, class, code, detail}` each |
 | `payload-digest` | `octolab-skill-sha256-v1` digest of the main skill |
 | `skills-digests` | JSON object of every published skill and its digest, the main skill first, e.g. `{"indexit":"sha256:…"}` |
 
-A skipped pre-release leaves every output but `changed` empty. A tool that
+A skip leaves every output but `decision` and `changed` empty. The
+warnings are `::warning::` lines of the log, one per field. A tool that
 embeds its skills computes the same digest in `<tool> skill info`, so a
 release can compare the copy in its binary with the one it published.
 
@@ -287,7 +289,7 @@ repository is read with `github-token`, the workflow's token by default.
 
 ## What the action checks
 
-1. The tag looks like `vX.Y.Z`; an empty tag is the newest stable release
+1. The tag looks like `vX.Y.Z`; an empty tag is the latest stable release
    (a GitHub release, neither a draft nor a pre-release). A
    pre-release tag is skipped. The inputs of the channel are valid enough to
    name the skills: no extra skill named after the tool, twice, or not a
@@ -295,14 +297,14 @@ repository is read with `github-token`, the workflow's token by default.
 2. The repository is the one running the workflow, by id.
 3. Every name is admitted in `PUB_SKILLS` for that id.
 4. The tag is annotated, signed and verified by GitHub, and has a GitHub
-   release. A draft is refused; a release marked as a pre-release is skipped.
+   release. A draft release or one marked as a pre-release is skipped.
 5. Every skill folder at the tag passes the skill contract, and its
    `metadata.version` equals the tag.
 6. It builds the record from the repository, the release and the files at the
    tag, and its `neighbors` from `links`. A field of the card in a wrong form,
    an invalid `metadata.summary` or `metadata.platforms`, or an invalid
    `platforms`, `guide`, `embedded`, `binary` or `mcp` is written as `null`
-   (`surface` with its defaults) and reported in `warnings`, not refused.
+   (`surface` with its defaults) and reported as a warning, not refused.
 7. It writes one `createCommitOnBranch` commit to the hub's `main`,
    `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
    per skill and the trailer `Published-by: octomation/skills-action@v0.3.2`.
@@ -314,22 +316,41 @@ files are published as regular files: executable bits are not kept.
 
 ### Skip
 
-A pre-release is never published to the skills hub, and it is not an error
-either: for a tag `vX.Y.Z-…`, or a release marked as a pre-release, `publish`
-prints a `skip:` note, the step stays green and the hub does not change.
-`link` gives no link for it.
+A pre-release or a draft is never published to the skills hub, and it is
+not an error either: for a tag `vX.Y.Z-…`, a draft release or a release
+marked as a pre-release, `publish` prints a `skip:` notice and sets
+`decision: skip`, the step stays green and the hub does not change. `link`
+gives no link for it (`decision: none`).
 
 ### The neighbours
 
-`links` carries what the other hubs show of the tool. The record keeps the
-neighbours the skills hub declares, each with its declared fields: `brew`
-(`url`, `install`, `service`, `service_url`), `install` (`url`, `install`,
-`since`, `platforms`), `vanity` (`url`, `install`) and `changelog` (`url`,
-`slogan`). The tool's own `skills` link, other channels and other fields are
-dropped silently. A link without a valid https `url` is dropped whole, and a
-fact in a wrong form alone, each with a warning. An empty or invalid `links`
-leaves the record without `neighbors`, with a warning. A missing neighbour is
-no error: it is simply not shown.
+`links` carries what the other hubs show of the tool. Every hub reads it by
+the same rules. The record keeps the neighbours the skills hub declares:
+`brew`, `install`, `vanity` and `changelog`. The tool's own `skills` link,
+other channels and unknown fields are dropped silently. Then:
+
+- `url` is required: an `https://` URL on one line, at most 2048
+  characters. Without it the whole link is dropped with a warning.
+- `install` is a list of `{id, command}`. An element whose `id` is not one
+  of `brew`, `curl`, `go-install`, `go-get`, `claude`, `codex`, `skills`,
+  `binary` is skipped silently; an element of a known `id` whose `command`
+  is not one line of at most 512 characters is dropped with a warning; the
+  others stay. Nothing left: no `install`. Not a list: `install` is dropped
+  with a warning.
+- The facts, each optional, are checked alone; a bad one is dropped with a
+  warning: `since` a stable tag `vX.Y.Z`; `platforms` a non-empty list of
+  `os/arch` without repeats; `skills` a non-empty list of skill names
+  without repeats; `name` a package name of the tap; `service` a boolean;
+  `service_url` one line of at most 512 characters; `slogan` one line of
+  1 to 48 characters that does not end in a single `.`.
+- Last, each link is cut to the fields the skills hub declares for it:
+  `brew` (`url`, `install`, `service`, `service_url`), `install` (`url`,
+  `install`, `since`, `platforms`), `vanity` (`url`, `install`) and
+  `changelog` (`url`, `slogan`).
+
+An empty `links`, or one that is not a JSON object, leaves the record
+without `neighbors`, with a warning. A missing neighbour is no error: it is
+simply not shown.
 
 ## Running it again
 
@@ -349,8 +370,7 @@ hub, `version` of `plugins/<tool>/provenance.json`:
 | newer than the hub's version | the first publication of the version: the plugin, the record and the tag `<tool>--vX.Y.Z` |
 | the hub's version | a publication again: see below |
 | older than the hub's version | only its history file, `history/<tool>/<tag>.json`; the record, the plugin and the hub tags stay; commit `chore(<tool>): history vX.Y.Z` |
-| a pre-release, or a release marked so | skip: a green step, the hub unchanged |
-| a draft release | refused |
+| a pre-release, a draft release, or a release marked a pre-release | `skip`: a green step, the hub unchanged |
 
 A publication again of the hub's version checks the artifact first: the
 skills at the tag must hash to the published ones, or the run fails, since
@@ -362,7 +382,9 @@ history file keeps its `listed_at`. The skill folders, `provenance.json` and
 the hub tag stay. A version that an old pin published without its tag gets
 the tag on the commit that published it, after checking it and only if
 GitHub shows it verified. The commit is `chore(<tool>): publish vX.Y.Z
-again`; when nothing differs, there is no commit and `changed` is `false`.
+again` and `decision` is `publish`; when nothing differs, there is no
+commit, `changed` is `false` and `decision` is `unchanged`. An older tag
+ends with `decision: history`, written or not.
 
 The hub does not follow the repository between releases: a new description,
 website or topics, a renamed repository or an edited release reach the card

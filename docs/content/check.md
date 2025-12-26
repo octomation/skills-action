@@ -61,7 +61,7 @@ runs it even when the check of another hub failed first.
 | `tool` | | the tool, as for `publish`; required |
 | `extra-skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
 | `path` | `.` | the working copy |
-| `tag` | `github.ref_name` | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Off a tag the default is a branch name, and it is ignored |
+| `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 | `github-token` | `github.token` | reads the repository's settings |
 | `catalog-repository` | | the hub, `owner/name`; with `token`, `check` also checks the gate |
 | `token` | | a token that reads the hub's Actions variables; optional |
@@ -70,10 +70,12 @@ runs it even when the check of another hub failed first.
 
 | Output | |
 | :-- | :-- |
+| `decision` | `pass`, or `refuse` when `check` refuses |
+| `changed` | `false`: `check` writes nothing |
 | `record` | JSON of the preview |
-| `warnings` | JSON list of the warnings, `{field, class, code, detail}` each |
 
-Both are written even when `check` refuses.
+They are written even when `check` refuses. The warnings are `::warning::`
+lines of the log, one per field.
 
 ## The preview
 
@@ -99,9 +101,9 @@ preview:
   …
 }
 axes: kind=- theme=dev-workflow family=octolab status=active
-warning: project.kind: warning (no-declaration)
-warning: thumb: warning (no-file)
-warning: skills[0].summary: warning (no-summary): SKILL.md has no metadata.summary
+::warning::project.kind: warning (no-declaration)
+::warning::thumb: warning (no-file)
+::warning::skills[0].summary: warning (no-summary): SKILL.md has no metadata.summary
 check: OK
 ```
 
