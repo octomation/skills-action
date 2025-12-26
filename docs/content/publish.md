@@ -119,7 +119,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.0 # pin: sha after release
+        uses: octomation/skills-action@<sha> # v0.3.1
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -160,7 +160,7 @@ jobs:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.0 # pin: sha after release
+        uses: octomation/skills-action@<sha> # v0.3.1
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -187,9 +187,9 @@ jobs:
   The checkout is not what it publishes.
 - Pass the same channel inputs to `link`, `check` and `publish`. Every
   action, this one included, is pinned to the commit of its release with the
-  tag in a comment, `@<sha> # vX.Y.Z`, and Dependabot moves both. Only a
-  version not released yet is written `@v0.3.0 # pin: sha after release`
-  until its tag exists. See [Versions and pinning](/versions/).
+  tag in a comment, `@<sha> # vX.Y.Z`, and Dependabot moves both; the skill
+  writes the commit of its own version itself. See
+  [Versions and pinning](/versions/).
 
 The release workflow calls `cd.hub.yml` for a pre-release tag too: `publish`
 skips it, and the job stays green. No `release` or `workflow_run` trigger is
@@ -297,7 +297,7 @@ repository is read with `github-token`, the workflow's token by default.
    (`surface` with its defaults) and reported in `warnings`, not refused.
 7. It writes one `createCommitOnBranch` commit to the hub's `main`,
    `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-   per skill and the trailer `Published-by: octomation/skills-action@v0.3.0`.
+   per skill and the trailer `Published-by: octomation/skills-action@v0.3.1`.
    If another tool published first, it reads `main` again and retries.
 8. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it verified.
 

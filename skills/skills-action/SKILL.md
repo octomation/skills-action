@@ -12,9 +12,9 @@ license: MIT
 compatibility: Needs Node.js 22 or later and git; gh for the steps left to people.
 metadata:
   author: octomation
-  version: "0.3.0"
+  version: "0.3.1"
   tool: skills-action
-  tool-version-range: ">=0.3.0 <0.4.0"
+  tool-version-range: ">=0.3.1 <0.4.0"
   platforms: "macos linux windows"
   summary: "Connects a repository to the OctoLab skills hub: AGENTS.md blocks, the hub workflows, and a check of what the project lacks."
 ---
@@ -65,6 +65,9 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
    - a line about `og.png` outside the hub blocks now names `thumb.png`, the
      picture the hubs and `og:image` read, and the note shows the change. Sizes or
      checks of the picture that it names are not changed: they are the user's;
+   - the action pinned by its tag, `@v<version>`, because the commit of the tag
+     was not known (no network): run the script again with network to pin the
+     commit;
    - the release job not found, or more than one: nothing is written there; add
      the job `hub` of `assets/hub.job.yml` after it with the user;
    - a workflow that calls `octomation/skills-action` outside `cd.hub.yml` and
@@ -80,8 +83,8 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 4. Run `check` on the working copy and show the user what the project lacks:
 
    ```sh
-   d="${TMPDIR:-/tmp}/skills-action-0.3.0"
-   [ -d "$d" ] || git clone --depth 1 --branch v0.3.0 https://github.com/octomation/skills-action "$d"
+   d="${TMPDIR:-/tmp}/skills-action-0.3.1"
+   [ -d "$d" ] || git clone --depth 1 --branch v0.3.1 https://github.com/octomation/skills-action "$d"
    node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
    ```
 

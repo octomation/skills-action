@@ -1,7 +1,7 @@
 {
   "name": "octomation-skills-action",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Publishes the agent skills of a release, and checks a catalog",
   "license": "MIT",
   "type": "module",

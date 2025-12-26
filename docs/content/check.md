@@ -38,7 +38,7 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.3.0 # pin: sha after release
+        uses: octomation/skills-action@<sha> # v0.3.1
         with:
           command: check
           tool: maintainer
@@ -175,8 +175,8 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.0"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.0 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.3.1"
+[ -d "$d" ] || git clone --depth 1 --branch v0.3.1 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" check --tool indexit --path . --tag v0.4.3
 ```
 

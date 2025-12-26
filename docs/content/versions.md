@@ -10,20 +10,18 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.3.0 -R octomation/skills-action
+gh release verify v0.3.1 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@<sha of v0.3.0> # v0.3.0
+uses: octomation/skills-action@<sha> # v0.3.1
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.0
---jq .sha`. Until v0.3.0 is released, the workflows of this stage carry
-`octomation/skills-action@v0.3.0 # pin: sha after release` instead; replace it
-once the tag exists.
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.1
+--jq .sha`; the pages here write `<sha>` in its place.
 
 There is no floating major tag such as `v0`: nothing would pin it.
 
@@ -62,6 +60,7 @@ hub's workflows pin exactly one version of the action.
 
 The pins in the workflows that the [skills-action skill](/connect/) writes
 follow one rule: a third-party action is pinned to a commit with its tag in a
-comment, `@<sha> # vX.Y.Z`; this action stays
-`octomation/skills-action@v0.3.0 # pin: sha after release` until its release
-exists, and then becomes `@<sha> # v0.3.0` as well.
+comment, `@<sha> # vX.Y.Z`, this action too. The skill knows its own version
+only and resolves it to the commit of the tag when it runs; a pin of that
+version already in the workflows is kept. Without network, it pins the tag
+`@vX.Y.Z` and says so; running it again pins the commit.

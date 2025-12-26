@@ -202,9 +202,9 @@ used again; our own rule is stricter: releases and tags stay.
    `gh workflow run cd.yml -f tag=vX.Y.Z`, with `-f dry-run=true` to check
    the announcement of a released tag without writing it. A release is announced once: a
    second run finds its record and changes nothing.
-7. Update the pins on the action in the skill's templates
-   (`# pin: sha after release`) to `@<sha> # vX.Y.Z` in a patch of the
-   skill, and in the tools, or let Dependabot do it.
+7. Nothing pins the release inside this repository: the skill's templates
+   name the version only, and the skill pins the commit of its tag when it
+   runs. Update the pins in the hub and the tools, or let Dependabot do it.
 
 Until `cd` publishes the release, the tag is not locked: if `cd` fails, fix
 the cause and dispatch it again, or delete the tag before anyone pins it.

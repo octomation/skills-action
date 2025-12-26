@@ -40,6 +40,10 @@ test('every pin of the action in docs, workflows and the skill names this versio
     for (const [pin] of text.matchAll(/octomation\/skills-action@v\d+\.\d+\.\d+/g)) {
       if (pin !== `octomation/skills-action@v${VERSION}`) wrong.push(`${relative(ROOT, f)}: ${pin}`)
     }
+    // A pin by commit names its version in the comment; no page names a commit.
+    for (const [pin, ref, version] of text.matchAll(/octomation\/skills-action@(\S+) # (v\d+\.\d+\.\d+)/g)) {
+      if (ref !== '<sha>' || version !== `v${VERSION}`) wrong.push(`${relative(ROOT, f)}: ${pin}`)
+    }
   }
   assert.deepEqual(wrong, [])
 })

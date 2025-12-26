@@ -103,7 +103,7 @@ jobs:
       - name: Check the note and the picture
         id: note
         if: steps.tag.outputs.released != 'true'
-        uses: octomation/changelog-action@55e012d70b1c8d088c921a470dceb123a5375aaf # v0.1.2
+        uses: octomation/changelog-action@caf2f3b171d9517b8d4cfdfc749d859c2c2f3d9e # v0.2.0
         with:
           command: check
           source-tag: ${{ inputs.tag || github.ref_name }}
@@ -178,7 +178,7 @@ jobs:
           repositories: kamil.samigullin.info
       - name: Announce the release
         if: steps.preflight.outputs.ready == 'true'
-        uses: octomation/changelog-action@55e012d70b1c8d088c921a470dceb123a5375aaf # v0.1.2
+        uses: octomation/changelog-action@caf2f3b171d9517b8d4cfdfc749d859c2c2f3d9e # v0.2.0
         with:
           token: ${{ steps.changelog.outputs.token }}
           catalog-repository: octopot/kamil.samigullin.info

@@ -29,6 +29,11 @@ const quiet = () => {}
 // A hub checkout without git: no hub tags to read.
 const noTags = { tags: () => [], show: () => null }
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
+// The examples name the version of the action that wrote them, v0.3.0; a
+// record written now names the version of package.json. The comparisons
+// below read both with the version of the publisher set aside.
+const anyVersion = (text) => String(text).replace(/("publisher": "octomation\/skills-action@)v\d+\.\d+\.\d+"/g, '$1vX.Y.Z"')
+const sameRecord = (a, b) => assert.deepEqual(JSON.parse(anyVersion(JSON.stringify(a, null, 2))), JSON.parse(anyVersion(JSON.stringify(b, null, 2))))
 
 const hubCopy = (state = null) => {
   const root = mkdtempSync(join(tmpdir(), 'skills-e2e-'))
@@ -94,7 +99,9 @@ test('describe over the hub as it is gives the records of the catalog stub as-is
   assert.deepEqual(manifests(root), before)
   for (const rel of STATE_FILES('as-is')) {
     if (rel.endsWith('.txt') || !rel.startsWith('catalog')) continue
-    assert.ok(readFileSync(join(root, rel)).equals(readFileSync(join(E2E, 'hub', 'states', 'as-is', rel))), `${rel}: bytes`)
+    const [got, want] = [readFileSync(join(root, rel)), readFileSync(join(E2E, 'hub', 'states', 'as-is', rel))]
+    if (rel.endsWith('.json')) assert.equal(anyVersion(got), anyVersion(want), `${rel}: bytes`)
+    else assert.ok(got.equals(want), `${rel}: bytes`)
   }
   // The hand-written pictures of the old records go; a derived record
   // without docs/public/thumb.png in the repository has none.
@@ -169,7 +176,10 @@ test('describe over the stub states: a derived record is written again, a publis
     }
     // In as-is nothing changed in the repositories since the records were
     // written: describe writes them again as they are.
-    if (state === 'as-is') for (const [p, bytes] of res.changes) if (p.startsWith('catalog/')) assert.deepEqual(JSON.parse(bytes), json(join(root, p)), `${state}: ${p}`)
+    if (state === 'as-is') for (const [p, bytes] of res.changes) if (p.startsWith('catalog/')) {
+      if (p.endsWith('.json')) assert.equal(anyVersion(bytes), anyVersion(readFileSync(join(root, p))), `${state}: ${p}`)
+      else assert.ok(Buffer.from(bytes).equals(readFileSync(join(root, p))), `${state}: ${p}`)
+    }
   }
 })
 
@@ -207,9 +217,9 @@ for (const tool of TOOLS) {
     const out = await publish({ tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: p.source, hub, log: quiet, wait: async () => {} })
     assert.equal(out.changed, true)
     assert.equal(out['catalog-tag'], `${tool}--${p.tag}`)
-    assert.ok(readFileSync(join(root, 'catalog', tool, 'index.json')).equals(readFileSync(join(p.P, 'expected.json'))))
+    assert.equal(anyVersion(readFileSync(join(root, 'catalog', tool, 'index.json'))), anyVersion(readFileSync(join(p.P, 'expected.json'))))
     assert.ok(readFileSync(join(root, 'catalog', tool, 'thumb.png')).equals(readFileSync(join(p.P, 'thumb.png'))))
-    assert.deepEqual(JSON.parse(out.record), json(join(p.P, 'expected.json')))
+    sameRecord(JSON.parse(out.record), json(join(p.P, 'expected.json')))
     assert.equal(hub.tags()[`${tool}--${p.tag}`], out['catalog-commit'])
     assert.equal(hub.commits.length, 1)
     assert.match(hub.commits[0].message, new RegExp(`^chore\\(${tool}\\): publish ${p.tag}\\n`))
@@ -268,7 +278,9 @@ test('the full migration: publish all three after describe, then vet strict', { 
   // model whose bytes, and so digests, the contract does not fix.
   for (const rel of STATE_FILES('target')) {
     if (rel.endsWith('.txt') || rel.endsWith('provenance.json') || rel.includes('/skills/')) continue
-    assert.ok(readFileSync(join(root, rel)).equals(readFileSync(join(E2E, 'hub', 'states', 'target', rel))), `${rel}: bytes`)
+    const [got, want] = [readFileSync(join(root, rel)), readFileSync(join(E2E, 'hub', 'states', 'target', rel))]
+    if (rel.endsWith('.json')) assert.equal(anyVersion(got), anyVersion(want), `${rel}: bytes`)
+    else assert.ok(got.equals(want), `${rel}: bytes`)
   }
   const strict = vet({ hub: root, mode: 'strict' })
   assert.ok(strict.ok, strict.problems.join('\n'))

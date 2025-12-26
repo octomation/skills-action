@@ -11,6 +11,9 @@
 //      Check skills in its area, or ci.hub.yml when there is none;
 //   5. what is left to people: the secrets of the App token and the admission
 //      of the names in the hub's gate PUB_SKILLS.
+// The templates name this action by its version only; connect pins it by the
+// commit of that version's tag, @<sha> # vX.Y.Z, and keeps a pin of the same
+// version that the workflows hold already. No SHA is written in the skill.
 // A refusal (a broken marker, a pair not closed, an area twice) writes no
 // file. Text outside the markers stays, but for the og.png step (rule 8) and
 // the job added at the end of jobs:.
@@ -19,6 +22,7 @@
 //     [--platforms "<macos linux>"] [--embedded true] [--binary <name>]
 //     [--mcp true] [--guide <https URL>] [--hub owner/name] [--dry-run]
 
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,6 +83,51 @@ export function renderInputs(inputs, names, indent) {
     .join('')
 }
 
+// VERSION is the version of this skill, which is the version of the action it
+// pins: metadata.version of its SKILL.md.
+export const VERSION = /^\s+version:\s*"?(\d+\.\d+\.\d+)"?\s*$/m.exec(readFileSync(join(ASSETS, '..', 'SKILL.md'), 'utf8'))[1]
+const ACTION_URL = `https://github.com/${ACTION}`
+
+// lsRemote lists the refs of the tag of a version and the commit it peels to,
+// as git ls-remote prints them; null without network or git.
+export function lsRemote(version) {
+  try {
+    return execFileSync('git', ['ls-remote', ACTION_URL, `refs/tags/v${version}`, `refs/tags/v${version}^{}`], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    })
+  } catch {
+    return null
+  }
+}
+
+// commitOf reads the commit of the tag vX.Y.Z from the output of lsRemote: the
+// peeled line of an annotated tag, else the line of a lightweight one; null
+// when the tag is not there.
+export function commitOf(listing, version) {
+  if (!listing) return null
+  const refs = Object.fromEntries(listing.split('\n').map((l) => l.split('\t')).filter((p) => p.length === 2 && /^[0-9a-f]{40}$/.test(p[0])).map(([sha, ref]) => [ref.trim(), sha]))
+  return refs[`refs/tags/v${version}^{}`] || refs[`refs/tags/v${version}`] || null
+}
+
+// pinOf gives the reference after the action's name: the pin of the same
+// version the workflows hold already in a step (uses: at the start of a line,
+// this action by its exact name), else the commit of the tag, else the tag
+// itself with a note. Two different commits for one version are a refusal:
+// neither is overwritten.
+export function pinOf(texts, version, list = lsRemote) {
+  const esc = version.replaceAll('.', '\\.')
+  const step = new RegExp(`^\\s*(?:-\\s+)?uses:\\s*${ACTION}@([0-9a-f]{40})\\s+#\\s*v${esc}\\s*$`, 'gm')
+  const held = [...new Set(texts.flatMap((t) => [...t.matchAll(step)].map((m) => m[1])))]
+  if (held.length > 1) throw new Refusal(`the workflows pin ${ACTION} v${version} to more than one commit (${held.join(', ')}); leave one of them`)
+  if (held.length === 1) return { pin: `@${held[0]} # v${version}` }
+  const sha = commitOf(list(version), version)
+  if (sha) return { pin: `@${sha} # v${version}` }
+  return {
+    pin: `@v${version}`,
+    note: `${ACTION}@v${version}: the commit of its tag is not known (no network, or no tag yet); pinned by the tag. Run this again to pin it by the commit`,
+  }
+}
+
 // SELF_USES is the reference of this action in the areas of its own
 // repository: the code of the commit being released (Д14.6). A pin by SHA
 // cannot name the commit it is written in.
@@ -90,11 +139,11 @@ export const isSelf = (repo, repository) => existsSync(join(repo, 'action.yml'))
 
 // areas are the texts of the skills channel for cd.hub.yml and CI; in the
 // action's own repository (self) they call it by ./.
-export function areas(inputs, hub = HUB, { self = false } = {}) {
+export function areas(inputs, hub = HUB, { self = false, pin = `@v${VERSION}` } = {}) {
   const [owner, name] = hub.split('/')
   const fill = (t) => {
     t = t.replaceAll('__HUB__', hub).replaceAll('__HUB_OWNER__', owner).replaceAll('__HUB_NAME__', name)
-    return self ? t.replace(new RegExp(`uses: ${ACTION}@[^\\n]*`, 'g'), SELF_USES) : t
+    return t.replace(new RegExp(`uses: ${ACTION}@v${VERSION.replaceAll('.', '\\.')}$`, 'gm'), self ? SELF_USES : `uses: ${ACTION}${pin}`)
   }
   return {
     link: fill(asset('link.region.yml')).replace('__LINK_INPUTS__', renderInputs(inputs, LINK_INPUTS, 10)),
@@ -130,8 +179,15 @@ const onTags = (w) => w.wf.on.includes('push') && /^\s+tags(-ignore)?:/m.test(w.
 
 // plan computes every file to write, or throws: nothing is written before
 // all of them are known. Returns { files: [{ path, text, before }], notes }.
-export function plan(repo, inputs, hub = HUB, { self = false } = {}) {
+export function plan(repo, inputs, hub = HUB, { self = false, list = lsRemote } = {}) {
   const notes = []
+  const all = workflowsOf(repo).map((w) => ({ ...w, wf: parseWorkflow(w.text) }))
+  let pin
+  if (!self) {
+    const p = pinOf(all.map((w) => w.text), VERSION, list)
+    pin = p.pin
+    if (p.note) notes.push(p.note)
+  }
   if (self) notes.push(`the repository of ${ACTION} itself: its areas call the action by ./, the code of the commit being released; the areas of other channels pin their actions by SHA as usual`)
   // One planned text per path: a workflow that both releases and runs on
   // pull requests gets the job hub and the job hub-check, one after the other.
@@ -141,8 +197,7 @@ export function plan(repo, inputs, hub = HUB, { self = false } = {}) {
     planned.set(path, { path, text, before: first === undefined ? before : first })
   }
   const textOf = (w) => planned.get(w.path)?.text ?? w.text
-  const a = areas(inputs, hub, { self })
-  const all = workflowsOf(repo).map((w) => ({ ...w, wf: parseWorkflow(w.text) }))
+  const a = areas(inputs, hub, { self, pin })
   const dir = join(repo, '.github', 'workflows')
 
   // 1. cd.hub.yml.
@@ -287,7 +342,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
   const { text, notes } = connect(before, common, channel)
   let wf
   try {
-    wf = plan(repo, inputs, opts.hub, { self: isSelf(repo, repository) })
+    wf = plan(repo, inputs, opts.hub, { self: isSelf(repo, repository), list: opts.lsRemote || lsRemote })
   } catch (err) {
     if (err instanceof Refusal) throw new Error(`${err.message}; nothing written`)
     throw err

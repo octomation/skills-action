@@ -18,7 +18,7 @@ It is meant for the hub's install check, run on each tag with the pin of its
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.3.0 # pin: sha after release
+  uses: octomation/skills-action@<sha> # v0.3.1
   with:
     command: inspect
     tool: ${{ matrix.tool }}
@@ -71,7 +71,7 @@ It reads both forms of the record, with `skills` and without.
 In a checkout of the hub it prints the same as JSON:
 
 ```bash
-npx --yes github:octomation/skills-action#v0.3.0 inspect maintainer
+npx --yes github:octomation/skills-action#v0.3.1 inspect maintainer
 ```
 
 ```json

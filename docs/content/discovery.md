@@ -49,7 +49,7 @@ later and is installed outside the checkout, without install scripts:
     " "${RUNNER_TEMP}/skills-cli/node_modules/skills/dist/index.mjs" "${GITHUB_WORKSPACE}" >"${RUNNER_TEMP}/skills-listing.json"
 
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.3.0 # pin: sha after release
+  uses: octomation/skills-action@<sha> # v0.3.1
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json

@@ -10,7 +10,13 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { connect, insert, parseBlock, render } from '../skills/skills-action/scripts/agents.mjs'
-import { blocks, run } from '../skills/skills-action/scripts/connect.mjs'
+import { VERSION, blocks, commitOf, pinOf, run as connectRun } from '../skills/skills-action/scripts/connect.mjs'
+
+// The tests run offline: git ls-remote of the action's tag is a fake. SHA is
+// the commit the fake gives for the tag of the skill's version.
+const SHA = 'c'.repeat(40)
+const TAG_LISTING = `${'a'.repeat(40)}\trefs/tags/v${VERSION}\n${SHA}\trefs/tags/v${VERSION}^{}\n`
+const run = (opts, write) => connectRun({ lsRemote: () => TAG_LISTING, ...opts }, write)
 import { Refusal, areasOf, cdHub, checkJob, hubJob } from '../skills/skills-action/scripts/hubfiles.mjs'
 import { parseWorkflow } from '../skills/skills-action/scripts/workflows.mjs'
 
@@ -369,10 +375,84 @@ test('the repository of the action itself calls it by ./ in its areas, by its wo
   // Without action.yml, or under another name, the pin stays.
   const other = repoWith({ 'AGENTS.md': '# G\n', 'action.yml': 'name: x\n' })
   connectOnce(other, { repository: 'acme/skills-action' })
-  assert.match(wfText(other, 'cd.hub.yml'), /uses: octomation\/skills-action@v\d+\.\d+\.\d+ # pin: sha after release/)
+  assert.match(wfText(other, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@${SHA} # v${VERSION}\\n`))
   const fork = repoWith({ 'AGENTS.md': '# G\n' })
   connectOnce(fork, { repository: 'octomation/skills-action' })
   assert.doesNotMatch(wfText(fork, 'cd.hub.yml'), /uses: \.\//)
+})
+
+test('the pin of the action: the commit of an annotated or a lightweight tag, none without the tag', () => {
+  const v = '1.2.3'
+  const tagObject = 'a'.repeat(40)
+  const commit = 'b'.repeat(40)
+  assert.equal(commitOf(`${tagObject}\trefs/tags/v${v}\n${commit}\trefs/tags/v${v}^{}\n`, v), commit)
+  assert.equal(commitOf(`${commit}\trefs/tags/v${v}\n`, v), commit)
+  assert.equal(commitOf('', v), null)
+  assert.equal(commitOf(null, v), null)
+  assert.equal(commitOf(`${commit}\trefs/tags/v${v}.1\n`, v), null)
+  assert.deepEqual(pinOf([], v, () => `${tagObject}\trefs/tags/v${v}\n${commit}\trefs/tags/v${v}^{}\n`), { pin: `@${commit} # v${v}` })
+  const offline = pinOf([], v, () => null)
+  assert.equal(offline.pin, `@v${v}`)
+  assert.match(offline.note, /pinned by the tag/)
+})
+
+test('a pin of the same version in the workflows is kept and nothing is asked; another version is resolved', () => {
+  const held = 'd'.repeat(40)
+  let asked = 0
+  const list = () => { asked++; return TAG_LISTING }
+  const text = `      - uses: octomation/skills-action@${held} # v${VERSION}\n`
+  assert.deepEqual(pinOf([text], VERSION, list), { pin: `@${held} # v${VERSION}` })
+  assert.equal(asked, 0)
+  assert.deepEqual(pinOf([`      - uses: octomation/skills-action@${held} # v0.0.1\n`], VERSION, list), { pin: `@${SHA} # v${VERSION}` })
+  assert.equal(asked, 1)
+  // Two different commits for one version: a refusal, neither is overwritten.
+  assert.throws(() => pinOf([text, text.replace(held, 'e'.repeat(40))], VERSION, list), /more than one commit/)
+  // Only a step of this action counts: not a fork, not a comment.
+  const other = [`      - uses: my-octomation/skills-action@${held} # v${VERSION}\n`, `      # uses: octomation/skills-action@${held} # v${VERSION}\n`]
+  assert.deepEqual(pinOf(other, VERSION, list), { pin: `@${SHA} # v${VERSION}` })
+  assert.deepEqual(pinOf([`    uses: octomation/skills-action@${held} # v${VERSION}\n`], VERSION, list), { pin: `@${held} # v${VERSION}` })
+})
+
+test('two commits for one version in the workflows: a refusal, no file written', () => {
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
+  connectOnce(repo)
+  const ci = wfText(repo, 'ci.yml').replaceAll(SHA, 'e'.repeat(40))
+  writeFileSync(join(repo, '.github', 'workflows', 'ci.yml'), ci)
+  const before = ['cd.hub.yml', 'ci.yml', 'cd.yml'].map((f) => wfText(repo, f))
+  assert.throws(() => connectOnce(repo, { lsRemote: () => null }), /more than one commit.*nothing written/)
+  assert.deepEqual(['cd.hub.yml', 'ci.yml', 'cd.yml'].map((f) => wfText(repo, f)), before)
+})
+
+test('connect pins by the commit, keeps a SHA set by hand, and offline pins the tag until run again', () => {
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
+  connectOnce(repo)
+  const files = ['cd.hub.yml', 'ci.yml']
+  for (const f of files) {
+    assert.doesNotMatch(wfText(repo, f), /octomation\/skills-action@v\d/)
+    assert.match(wfText(repo, f), new RegExp(`uses: octomation/skills-action@${SHA} # v${VERSION}\\n`))
+  }
+  assert.equal(wfText(repo, 'cd.hub.yml').split(`@${SHA} # v${VERSION}`).length - 1, 2)
+  // A SHA of the same version set by hand stays, with no network.
+  const hand = 'f'.repeat(40)
+  for (const f of files) writeFileSync(join(repo, '.github', 'workflows', f), wfText(repo, f).replaceAll(SHA, hand))
+  const before = files.map((f) => wfText(repo, f))
+  assert.match(connectOnce(repo, { lsRemote: () => { throw new Error('no network expected') } }), /nothing to change/)
+  assert.deepEqual(files.map((f) => wfText(repo, f)), before)
+  // Offline on a fresh repository: the tag, a note; the next run with network pins the commit.
+  const fresh = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/ci.yml': CI })
+  const out = connectOnce(fresh, { lsRemote: () => null })
+  assert.match(out, /pinned by the tag/)
+  assert.match(wfText(fresh, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@v${VERSION.replaceAll('.', '\\.')}\\n`))
+  connectOnce(fresh)
+  assert.match(wfText(fresh, 'cd.hub.yml'), new RegExp(`uses: octomation/skills-action@${SHA} # v${VERSION}\\n`))
+  assert.match(connectOnce(fresh), /nothing to change/)
+})
+
+test('no SHA is written in the skill: its templates name the version only', () => {
+  const dir = new URL('../skills/skills-action/', import.meta.url)
+  const texts = ['assets/link.region.yml', 'assets/publish.region.yml', 'assets/check.region.yml', 'scripts/connect.mjs', 'scripts/revoke.mjs', 'SKILL.md'].map((f) => readFileSync(new URL(f, dir), 'utf8'))
+  for (const t of texts) assert.doesNotMatch(t, /octomation\/skills-action@[0-9a-f]{7,}/)
+  for (const f of ['link', 'publish', 'check']) assert.match(ASSETS(`${f}.region.yml`), new RegExp(`uses: octomation/skills-action@v${VERSION.replaceAll('.', '\\.')}\\n`))
 })
 
 test('the inputs of the channel go into the files only as plain values', () => {

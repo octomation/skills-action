@@ -50,6 +50,14 @@ order:
 | `# hub:publish:skills v1` | between `# hub:publish begin` and `end` of `cd.hub.yml` | the job `skills`: the App token and [`publish`](/publish/) |
 | `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/) |
 
+The areas call the action pinned to the commit of the skill's own version,
+`octomation/skills-action@<sha> # v0.3.1`: the skill names its version only
+and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
+same version already in the workflows is kept, a SHA set by hand included.
+Without network, or before the tag exists, it pins the tag `@v0.3.1` with a
+note, and the next run pins the commit. In the action's own repository the
+areas call it by `./`, the code of the commit being released.
+
 An area of the same version and text is left as it is; another text of the
 same version, or an older version, is replaced whole and the diff printed; a
 newer version stays, with a note. Text outside the markers does not change,
@@ -131,7 +139,7 @@ release. Until the hub carries it, or without the hub, copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.1/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its

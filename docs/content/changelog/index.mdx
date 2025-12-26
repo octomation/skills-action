@@ -11,8 +11,16 @@ What changes for the workflows that call the action, release by release. Each
 version is an immutable GitHub release; pin its tag and let Dependabot propose
 the next one.
 
+<Link href="/changelog/v0.3.1/" className="release-entry">
+  <span className="release-label">v0.3.1 · LATEST</span>
+  <h2>The skill pins the action by its commit.</h2>
+  <p>The skill skills-action resolves its own version to the commit of the tag when it runs, and keeps a pin of the same version, a SHA set by hand included.</p>
+  <p>Workflows that call the action change nothing; reconnect a repository to replace the pins of v0.3.0.</p>
+  <span className="card-link">Read the release <span aria-hidden="true">→</span></span>
+</Link>
+
 <Link href="/changelog/v0.3.0/" className="release-entry">
-  <span className="release-label">v0.3.0 · LATEST</span>
+  <span className="release-label">v0.3.0 · STABLE</span>
   <h2>One layout for every hub.</h2>
   <p>The hub builds a record of each tool from its repository, a gate of names replaces catalog.json, and a publisher calls the action from cd.hub.yml, the layout every OctoLab hub shares.</p>
   <p>Callers change their workflows: tag instead of source-tag and source-sha, a GitHub App token instead of SKILLS_HUB_TOKEN, and vet for the hub’s own check.</p>

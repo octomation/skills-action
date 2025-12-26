@@ -28,10 +28,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { isRepository, isSkillName } from './connect.mjs'
+import { VERSION as ACTION_VERSION, isRepository, isSkillName } from './connect.mjs'
 
 export const HUB = 'octolab/skills'
-const ACTION_VERSION = '0.3.0'
 
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], ...opts })
 
