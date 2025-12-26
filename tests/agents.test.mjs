@@ -1,6 +1,7 @@
 // The connection skill skills/skills-action: the blocks of AGENTS.md after
-// the shared algorithm (presentation-block.md, revision 2) and the files it
-// writes. The neighbours' blocks are data (tests/fixtures/agents/).
+// the algorithm the hubs share (the common block is
+// assets/presentation-block.md) and the
+// files it writes. The neighbours' blocks are data (tests/fixtures/agents/).
 
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -100,7 +101,7 @@ test('a block left where a person moved it stays there', () => {
   assert.equal(connect(moved, common, channel).text, moved)
 })
 
-test('rule 8 (Д10): og.png outside the hub blocks becomes thumb.png, code included, with a diff; sizes are named, not changed', () => {
+test('og.png outside the hub blocks becomes thumb.png, code included, with a diff; sizes are named, not changed', () => {
   const before = '## Release\n\n- Update docs/public/og.png before the tag.\n\n```py\nb = Image.open("docs/public/og.png")\nassert b.size == (1200, 630)\n```\n\nblog.png and my-og.png.\n'
   const { text, notes } = connect(before, common, channel)
   assert.match(text, /- Update docs\/public\/thumb\.png before the tag\.\n/)
@@ -119,7 +120,7 @@ test('the file keeps its last newline as it was', () => {
   assert.ok(connect('## Release\n\ntext\n', common, channel).text.endsWith('text\n'))
 })
 
-test('rule 10 of presentation-block.md rev. 4: refusals that write nothing, with the line', () => {
+test('refusals that write nothing, with the line', () => {
   const refused = (src, re) => assert.throws(() => connect(src, common, channel), re)
   refused('## Release\r\n\r\ntext\r\n', /line 1: a carriage return \(U\+000D\)/)
   refused('# G\n\ntext\n\n```sh\nmake\n', /line 5: a code fence ``` that is not closed/)
@@ -200,7 +201,7 @@ test('connect refuses names and repositories that could break the printed comman
   assert.throws(() => run({ ...base, repo: odd, tool: null }, () => {}), /not a skill name.*--tool/)
 })
 
-test('rule 1 of presentation-block.md rev. 3: blank lines at the end are kept, one is added only when there is none', () => {
+test('blank lines at the end are kept, one is added only when there is none', () => {
   const { common, channel } = blocks()
   const head = (src) => connect(src, common, channel).text.split('## Before a release')[0]
   assert.equal(head('# G\n\nNo section.\n\n\n'), '# G\n\nNo section.\n\n\n')
@@ -212,10 +213,9 @@ test('rule 1 of presentation-block.md rev. 3: blank lines at the end are kept, o
   assert.equal(head('# G\n\nNo section.\n   \n'), '# G\n\nNo section.\n   \n\n')
 })
 
-// The workflows of the hub layout (stage 7 delta, Д14).
+// The workflows of the hub layout.
 
 const ASSETS = (name) => readFileSync(new URL(`../skills/skills-action/assets/${name}`, import.meta.url), 'utf8')
-const DELTA = '/Users/kamilsk/Sandbox/octolab/hub-redesign/shared/stage-7/delta.md'
 
 const repoWith = (files) => {
   const repo = mkdtempSync(join(tmpdir(), 'connect-'))
@@ -235,14 +235,6 @@ const connectOnce = (repo, extra = {}) => {
 const RELEASE = 'name: CD\non:\n  push:\n    tags: [ \'v*\' ]\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: goreleaser/goreleaser-action@v7\n  notify:\n    needs: release\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo done\n'
 const CI = 'name: CI\non:\n  pull_request:\n  push:\n    branches: [ main ]\njobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: make test\n\n'
 
-test('the skeletons of the skill are the texts of the delta, byte for byte (Д14.1, Д14.3, Д14.5)', { skip: !existsSync(DELTA) && 'no delta in this checkout' }, () => {
-  const delta = readFileSync(DELTA, 'utf8')
-  const blocks = [...delta.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1])
-  for (const name of ['cd.hub.yml', 'ci.hub.yml', 'cd.yml', 'hub-check.job.yml']) assert.ok(blocks.includes(ASSETS(name)), name)
-  const job = ASSETS('hub.job.yml').replaceAll('__JOB__', '<job>').replace('needs: [ <job> ]', 'needs: [ <job, который выпускает релиз> ]')
-  assert.ok(blocks.includes(job), 'hub.job.yml')
-})
-
 test('connect writes cd.hub.yml from the skeleton, the job hub after the release job and hub-check at the end of CI', () => {
   const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
   mkdirSync(join(repo, 'skills', 'mytool'), { recursive: true })
@@ -257,7 +249,7 @@ test('connect writes cd.hub.yml from the skeleton, the job hub after the release
   assert.match(wfText(repo, 'cd.yml'), /needs\.release\.result == 'success' && startsWith\(github\.ref, 'refs\/tags\/'\)/)
   // hub-check after the last job, the blank line at the end kept.
   const ci = wfText(repo, 'ci.yml')
-  // At the end of jobs:, one empty line before it; the file ends with one line feed (Д14.5).
+  // At the end of jobs:, one empty line before it; the file ends with one line feed.
   assert.ok(ci.startsWith(CI.trimEnd() + '\n\n  hub-check:\n'))
   assert.ok(ci.endsWith('      # /hub:check:skills\n      # hub:check end\n'))
   assert.ok(!ci.endsWith('\n\n'))
@@ -321,7 +313,7 @@ test('a broken pair or an area twice is a refusal, and no file is written', () =
   assert.equal(areasOf(['a'], 'links', 'f'), null)
 })
 
-test('a key after jobs: gets one empty line after the added job (Д14.5)', () => {
+test('a key after jobs: gets one empty line after the added job', () => {
   const r = checkJob('on: push\njobs:\n  a:\n    runs-on: x\n\n\nenv:\n  A: 1\n', '      # hub:check:skills v1\n      # /hub:check:skills\n', 'ci.yml')
   assert.match(r.text, /^on: push\njobs:\n  a:\n    runs-on: x\n\n  hub-check:\n[\s\S]*      # hub:check end\n\nenv:\n  A: 1\n$/)
 })
@@ -354,7 +346,7 @@ test('a workflow of the old layout that calls the action is named, not changed',
   assert.ok(wfText(repo, 'cd.yml').startsWith(old))
 })
 
-test('the repository of the action itself calls it by ./ in its areas, by its worktree origin too (Д14.6)', () => {
+test('the repository of the action itself calls it by ./ in its areas, by its worktree origin too', () => {
   const repo = repoWith({ 'AGENTS.md': '# G\n', 'action.yml': 'name: x\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
   // A worktree: .git is a file, the origin is in the config of the common dir.
   const common = mkdtempSync(join(tmpdir(), 'connect-git-'))

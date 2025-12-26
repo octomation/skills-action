@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Connects a tool repository to the OctoLab skills hub (stage 7 delta, Д14):
+// Connects a tool repository to the OctoLab skills hub:
 //   1. AGENTS.md: the common block hub:presentation v2 and the block
 //      hub:skills v2 after the shared algorithm of the four hub skills, and a
 //      step about og.png turned into thumb.png (agents.mjs);
-//   2. .github/workflows/cd.hub.yml: the skeleton of Д14.1 when it is not
+//   2. .github/workflows/cd.hub.yml: the skeleton (assets/cd.hub.yml) when it is not
 //      there, the step Link skills and the job skills in their areas;
 //   3. the release workflow (on a push of tags): the job hub after the job
 //      that makes the release, or a minimal cd.yml when there is none;
@@ -15,7 +15,7 @@
 // commit of that version's tag, @<sha> # vX.Y.Z, and keeps a pin of the same
 // version that the workflows hold already. No SHA is written in the skill.
 // A refusal (a broken marker, a pair not closed, an area twice) writes no
-// file. Text outside the markers stays, but for the og.png step (rule 8) and
+// file. Text outside the markers stays, but for the og.png step and
 // the job added at the end of jobs:.
 //
 //   node connect.mjs [--repo <dir>] [--tool <name>] [--extra-skills "<a b>"]
@@ -129,7 +129,7 @@ export function pinOf(texts, version, list = lsRemote) {
 }
 
 // SELF_USES is the reference of this action in the areas of its own
-// repository: the code of the commit being released (Д14.6). A pin by SHA
+// repository: the code of the commit being released. A pin by SHA
 // cannot name the commit it is written in.
 const SELF_USES = 'uses: ./'
 

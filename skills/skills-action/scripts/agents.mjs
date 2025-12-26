@@ -1,9 +1,8 @@
 // The blocks of the OctoLab hubs in a publisher's AGENTS.md: the common block
 // hub:presentation and one block per channel (brew, install, skills,
 // vanity). The insertion is the exact algorithm the four connection skills
-// share (presentation-block.md, revision 5: rule 1 on trailing blank lines,
-// rule 10 on refusals that write nothing and exit 1), so that any order of the skills
-// gives the same bytes. No dependencies; Node 22 or later.
+// share (trailing blank lines are kept; a refusal writes nothing and exits
+// 1), so that any order of the skills gives the same bytes. No dependencies; Node 22 or later.
 
 export const CHANNELS = ['brew', 'install', 'skills', 'vanity']
 const OPEN = /^<!-- hub:([a-z]+) v(\d+) -->$/
@@ -149,9 +148,9 @@ export function insert(text, block) {
   return { text: lines.join('\n') + (trailing ? '\n' : ''), notes }
 }
 
-// refusal is rule 10 of presentation-block.md (revision 4): the reason and the
-// line why the skill writes nothing, or null. A carriage return; a code fence
-// left open (a section added at the end would land inside it); a hub marker
+// refusal is the reason and the line why the skill writes nothing, or null.
+// A carriage return; a code fence left open (a section added at the end
+// would land inside it); a hub marker
 // that opens without closing or closes without opening; a block twice.
 // Markers inside code blocks are text, as in scan.
 export function refusal(text) {
@@ -192,8 +191,8 @@ export function refusal(text) {
 }
 
 // connect inserts the common block and then the block of the channel, and
-// turns a step about og.png into thumb.png (rule 8 of edition 7); a refusal
-// of rule 10 throws, and nothing is written.
+// turns a step about og.png into thumb.png; a refusal throws, and nothing
+// is written.
 export function connect(text, common, channel) {
   const why = refusal(text)
   if (why) throw new Error(`AGENTS.md: ${why}; nothing written`)
@@ -204,8 +203,8 @@ export function connect(text, common, channel) {
 }
 
 // ogSteps changes a line about og.png outside the hub blocks into one about
-// docs/public/thumb.png, the picture of the hubs and of og:image (rule 8 of
-// edition 7, owner's decision 9: the only change outside the markers), and
+// docs/public/thumb.png, the picture of the hubs and of og:image (the only
+// change outside the markers), and
 // shows each change.
 const OG = /\bog\.png\b/
 // Lines that may contradict thumb.png: a size or a check of the geometry of
@@ -224,7 +223,7 @@ export function ogSteps(text) {
     return next
   })
   // Once a line names thumb.png, the sizes and checks of the picture near
-  // it are named for the owner (rule 8): the skill does not change them.
+  // it are named for the owner: the skill does not change them.
   if (notes.length || out.some((l, i) => !inside(i) && /\bthumb\.png\b/.test(l))) {
     out.forEach((l, i) => {
       if (!inside(i) && GEOMETRY.test(l)) notes.push(`AGENTS.md:${i + 1}: check against thumb.png (a size or a check of the picture; not changed, the owner's work): ${l.trim()}`)

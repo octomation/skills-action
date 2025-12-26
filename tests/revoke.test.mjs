@@ -1,6 +1,5 @@
-// revoke.mjs of the skill skills-action (stage 7 delta, Д7): on a local hub
-// with a bare origin, gh faked; the hub's check is a stub here (the trial run
-// of stage 7 runs the real vet).
+// revoke.mjs of the skill skills-action: on a local hub with a bare origin,
+// gh faked; the hub's check is a stub here (vet is tested in e2e.test.mjs).
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

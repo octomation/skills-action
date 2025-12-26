@@ -1,7 +1,7 @@
-// The workflows of the hub layout at a publisher (stage 7 delta, Д14):
-// .github/workflows/cd.hub.yml (the skeleton of Д14.1 and the areas of the
-// channels), the job hub of the release workflow (Д14.3) and the job
-// hub-check of CI (Д14.4–Д14.5). The four hub skills insert their areas the
+// The workflows of the hub layout at a publisher:
+// .github/workflows/cd.hub.yml (the skeleton and the areas of the
+// channels), the job hub of the release workflow and the job
+// hub-check of CI. The four hub skills insert their areas the
 // same way, so that any order of them gives one file byte for byte; text
 // outside the markers is never changed. Text in, text out, no dependencies.
 
@@ -55,7 +55,7 @@ export function diff(a, b) {
 }
 
 // putArea puts the area of a channel (its text: lines, the markers included)
-// between the pair, after the rules of Д14.2: the same version and text — left
+// between the pair: the same version and text — left
 // as it is; another text of the same version or an older version — replaced
 // whole, with a diff; a newer version — left, with a note; a new area — after
 // the area before it in the order of the channels, or else right after begin.
@@ -110,7 +110,7 @@ export const hasJob = (lines, id) => {
   return false
 }
 
-// appendJob puts a job at the end of jobs: (Д14.5): exactly one empty line
+// appendJob puts a job at the end of jobs: exactly one empty line
 // before it, and one between it and a top-level key that follows jobs:; the
 // empty lines at the end of the file are not multiplied, and a file that
 // ends with the job ends with one line feed.

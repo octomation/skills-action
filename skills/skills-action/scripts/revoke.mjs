@@ -1,4 +1,4 @@
-// Takes a tool off the OctoLab skills hub (stage 7 delta, Д7). Not a
+// Takes a tool off the OctoLab skills hub. Not a
 // workflow: an owner of the hub's organization asks an agent, and this
 // script works through gh and git under the owner's account.
 //
@@ -197,7 +197,7 @@ export function revoke(opts, { gh = realGH, gitFor = realGit, vetHub, log = cons
   }
 
   // The hub's change is made and checked first, so that a refused check
-  // leaves the gate as it was; then the gate, then the commit (Д7 order).
+  // leaves the gate as it was; then the gate, then the commit.
   // Any failure before the commit takes back the hub's change, so that the
   // next run starts from a clean checkout and finishes the revoke.
   try {
