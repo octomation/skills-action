@@ -1,7 +1,6 @@
-# Набор проектов этапа 3: объединение 24 публичных репозиториев vanity
-# (vanity/stage-2/action/data/meta.txt) и 11 репозиториев тапа
-# (homebrew-tap/stage-2, repos.tsv) без дублей — 29 репозиториев.
-# Столбцы: репозиторий, хабы-источники списка.
+# The projects of the snapshots: the 24 public repositories of the vanity
+# hub and the 11 repositories of the Homebrew tap, without duplicates: 29
+# repositories. Columns: the repository, the hubs whose lists name it.
 octomation/maintainer	vanity,homebrew-tap
 octopot/indexit	vanity,homebrew-tap
 tact-app/reminders	vanity,homebrew-tap
