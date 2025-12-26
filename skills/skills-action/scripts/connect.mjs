@@ -6,7 +6,8 @@
 //   2. .github/workflows/cd.hub.yml: the skeleton (assets/cd.hub.yml) when it is not
 //      there, the step Link skills and the job skills in their areas;
 //   3. the release workflow (on a push of tags): the job hub after the job
-//      that makes the release, or a minimal cd.yml when there is none;
+//      that makes the release, or a minimal cd.yml when there is none: the
+//      job release (gh release create from the tag) and the job hub after it;
 //   4. the CI workflow (on pull_request): the job hub-check and the step
 //      Check skills in its area, or ci.hub.yml when there is none;
 //   5. what is left to people: the secrets of the App token and the admission
@@ -218,7 +219,7 @@ export function plan(repo, inputs, hub = HUB, { self = false, list = lsRemote } 
     if (existsSync(path)) notes.push(`.github/workflows/cd.yml exists but does not run on tags; nothing written: call cd.hub.yml from the release workflow by hand (assets/hub.job.yml)`)
     else {
       add(path, asset('cd.yml'), null)
-      notes.push('.github/workflows/cd.yml: no release workflow; written: on a push of v* tags, the job hub alone')
+      notes.push('.github/workflows/cd.yml: no release workflow; written: on a push of v* tags, the job release makes the GitHub release from the tag and its annotation (gh release create --notes-from-tag; one that is there already stays), then the job hub publishes it')
     }
   } else {
     const found = releasing.flatMap((w) => w.wf.jobs.filter((j) => j.steps.some(makesRelease)).map((j) => ({ w, j })))
@@ -271,6 +272,27 @@ export function leftover({ tool, extra, hub, repository }) {
     `  ${admission(hub, names, repository)}`,
     '  Until it is done, publish is refused with this same command in its message; then rerun the failed job.',
   ]
+}
+
+// checkCommand is the check of the working copy with the options of the
+// connection, the same inputs the areas carry. The values are checked
+// before: names, platforms and owner/name need no quoting beyond the
+// double quotes of a list; a guide URL goes in single quotes, which it
+// cannot hold.
+export function checkCommand({ repo, inputs, repository = null, hub = HUB }) {
+  const opt = {
+    'extra-skills': (v) => `"${v}"`,
+    platforms: (v) => `"${v}"`,
+    embedded: (v) => v,
+    binary: (v) => v,
+    mcp: (v) => v,
+    guide: (v) => `'${v}'`,
+  }
+  let cmd = `node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${inputs.tool}`
+  for (const [k, q] of Object.entries(opt)) if (inputs[k] !== undefined && inputs[k] !== '') cmd += ` --${k} ${q(inputs[k])}`
+  if (repository) cmd += ` --repository ${repository}`
+  if (hub && hub !== HUB) cmd += ` --hub ${hub}`
+  return cmd
 }
 
 const FLAGS = {
@@ -360,7 +382,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
 
   write('\nLeft to people:\n')
   for (const l of leftover({ tool, extra, hub: opts.hub, repository })) write(`${l}\n`)
-  write(`\nNow run check and fix what it refuses:\n  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${tool}${extra.length ? ` --extra-skills "${extra.join(' ')}"` : ''}\n`)
+  write(`\nNow run check and fix what it refuses:\n  ${checkCommand({ repo, inputs, repository, hub: opts.hub })}\n`)
   return { tool, text, notes: [...notes, ...wf.notes], files }
 }
 

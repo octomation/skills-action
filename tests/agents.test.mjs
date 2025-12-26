@@ -265,8 +265,26 @@ test('connect writes cd.hub.yml from the skeleton, the job hub after the release
 
 test('no release workflow: the minimal cd.yml; no CI on pull requests: ci.hub.yml', () => {
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
-  connectOnce(repo)
+  const out = connectOnce(repo)
   assert.equal(wfText(repo, 'cd.yml'), ASSETS('cd.yml'))
+  assert.match(out, /note: \.github\/workflows\/cd\.yml: no release workflow; written: on a push of v\* tags, the job release makes the GitHub release/)
+  // The job release makes the release, with the only write permission; hub runs after it.
+  const cd = parseWorkflow(wfText(repo, 'cd.yml'))
+  assert.deepEqual(cd.jobs.map((j) => j.id), ['release', 'hub'])
+  const text = wfText(repo, 'cd.yml')
+  assert.match(text, /^permissions:\n  contents: read\n/m)
+  assert.match(text, /  release:\n[\s\S]*    permissions:\n      contents: write\n[\s\S]*gh release create "\$TAG" --verify-tag --notes-from-tag\n/)
+  assert.match(text, /gh release view "\$TAG" >/)
+  // --notes-from-tag reads the local tag (gh refuses it with --repo): the job
+  // checks out the whole history, so the tag keeps its annotation
+  assert.doesNotMatch(text, /--repo/)
+  assert.match(text, /  release:\n[\s\S]*uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n[\s\S]*  hub:/)
+  assert.match(text, /  hub:\n    needs: \[ release \]\n    uses: \.\/\.github\/workflows\/cd\.hub\.yml\n/)
+  assert.doesNotMatch(/        run: \|\n((?: {10}.*\n)+)/.exec(text)[1], /\$\{\{/)
+  // A second connect knows it as the release workflow with its job hub: nothing changes.
+  const before = ['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f))
+  assert.match(connectOnce(repo), /nothing to change/)
+  assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f)), before)
   const ci = wfText(repo, 'ci.hub.yml')
   assert.ok(ci.startsWith(ASSETS('ci.hub.yml').split('      # hub:check end')[0]))
   assert.match(ci, /# hub:check:skills v1[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
@@ -460,4 +478,14 @@ test('the workflow reader: triggers in list form, quoted keys, run blocks', () =
   assert.deepEqual(parseWorkflow('"on": [push, pull_request]\njobs: {}\n').on, ['push', 'pull_request'])
   const w = parseWorkflow('on: push\njobs:\n  r:\n    runs-on: x\n    steps:\n      - run: |\n          gh release create "$T"\n')
   assert.match(w.jobs[0].steps[0].run, /gh release create/)
+})
+
+test('the check command connect prints carries the options of the connection', () => {
+  const repo = repoWith({ 'AGENTS.md': '# G\n' })
+  const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
+  const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
+  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool`)
+  // false is the default and is left out; --repository given wins over origin; another hub is named.
+  const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
+  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
 })

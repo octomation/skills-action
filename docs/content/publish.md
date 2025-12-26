@@ -64,8 +64,12 @@ GoReleaser or `gh release create`:
     secrets: inherit
 ```
 
-A repository without a release workflow gets a minimal `cd.yml` with the job
-`hub` alone, run by a push of `v*` tags.
+A repository without a release workflow gets a minimal `cd.yml`, run by a
+push of `v*` tags: the job `release` makes the GitHub release of the tag
+with `gh release create --verify-tag --notes-from-tag`, the tag's
+annotation as its notes, and leaves a release that is there already, so a
+rerun is safe; the job `hub` runs after it. Only that job may write
+contents.
 
 `cd.hub.yml` of maintainer, with its extra skill `review`:
 

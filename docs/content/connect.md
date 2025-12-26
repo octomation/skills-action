@@ -22,8 +22,11 @@ from the root of the tool's repository. The skill:
    `.github/workflows/cd.hub.yml` (the skeleton when there is none), the step
    `Link skills` in the job `links` and the job `skills` in their areas; the
    job `hub` of the release workflow, after the job that makes the release,
-   or a minimal `cd.yml` when there is no release workflow; the job
-   `hub-check` of CI with the step `Check skills` in its area, or
+   or a minimal `cd.yml` when there is no release workflow: its job
+   `release` makes the GitHub release of the pushed tag with
+   `gh release create --verify-tag --notes-from-tag` (a release that is
+   there already stays, so a rerun is safe), and the job `hub` runs after it;
+   the job `hub-check` of CI with the step `Check skills` in its area, or
    `ci.hub.yml` when there is no CI run by pull requests;
 4. names what is left to people: the GitHub App of the secrets
    `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`, installed on the
@@ -31,7 +34,10 @@ from the root of the tool's repository. The skill:
    name in the hub's gate `PUB_SKILLS` by an owner of the hub's organization,
    with the command to run;
 5. runs [`check`](/check/) on the working copy and explains what the project
-   lacks.
+   lacks: `connect.mjs` prints the command with every option of the
+   connection, `--extra-skills`, `--platforms`, `--embedded`, `--binary`,
+   `--mcp`, `--guide` and `--repository` (given, or read from the origin),
+   and `--hub` when it is not `octolab/skills`.
 
 It changes only `AGENTS.md`, the workflow files and the metadata of the
 skills, never reads or prints a secret or the value of `PUB_SKILLS`, and

@@ -50,7 +50,8 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
      `Link skills` and the job `skills` in their areas;
    - the release workflow (run by tags): the job `hub` after the job that makes the
      release (GoReleaser or `gh release create`); a minimal `cd.yml` when there is
-     no release workflow;
+     no release workflow: the job `release` makes the GitHub release of the tag
+     from its annotation, then the job `hub` runs;
    - CI (run by pull requests): the job `hub-check` at the end of `jobs:` and the
      step `Check skills` in its area; `ci.hub.yml` when there is no such workflow.
 
@@ -87,6 +88,11 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
    [ -d "$d" ] || git clone --depth 1 --branch v0.3.1 https://github.com/octomation/skills-action "$d"
    node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
    ```
+
+   `connect.mjs` prints this command at its end with every option of the
+   connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
+   `--guide`, `--repository`, and `--hub` when it is not the default): run that
+   line, with `<skills-action>` replaced by `$d`.
 
    It reads the repository (description, topics, release) from the GitHub API.
    Without network, do not build a stand-in for it: tell the user that `check`
