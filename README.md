@@ -40,7 +40,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.2
+        uses: octomation/skills-action@v0.3.3
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -167,7 +167,7 @@ and needs `cue` v0.18.0, which the action installs and verifies itself.
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@v0.3.2
+  uses: octomation/skills-action@v0.3.3
   with:
     command: vet
     mode: transition # or strict, once every tool has a record of schema 2
@@ -188,7 +188,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.3.2
+  uses: octomation/skills-action@v0.3.3
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -202,7 +202,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.3.2
+  uses: octomation/skills-action@v0.3.3
   with:
     command: inspect
     tool: maintainer
@@ -232,7 +232,7 @@ GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
 itself; install it from the hub, or copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.2.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.2/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.3.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.3/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.2

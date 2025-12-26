@@ -11,8 +11,16 @@ What changes for the workflows that call the action, release by release. Each
 version is an immutable GitHub release; pin its tag and let Dependabot propose
 the next one.
 
+<Link href="/changelog/v0.3.3/" className="release-entry">
+  <span className="release-label">v0.3.3 · LATEST</span>
+  <h2>One contract for every hub.</h2>
+  <p>The four hub actions share one surface: an empty tag means the latest stable release for publish and link, every command sets decision and changed, and the links of the neighbours follow the shared rules.</p>
+  <p>Breaking: tag has no default, warnings is gone, a draft is skipped, and revoke.mjs takes the shared command line; read the release before moving a pin.</p>
+  <span className="card-link">Read the release <span aria-hidden="true">→</span></span>
+</Link>
+
 <Link href="/changelog/v0.3.2/" className="release-entry">
-  <span className="release-label">v0.3.2 · LATEST</span>
+  <span className="release-label">v0.3.2 · STABLE</span>
   <h2>Safer revoke, honest links, a working cd.yml.</h2>
   <p>An empty tag publishes the latest stable release, link skips a release publish would skip, and revoke can no longer touch another hub or change the checkout in its plan.</p>
   <p>The skill’s cd.yml makes the GitHub release before the hub job, and its printed check keeps every option; workflows that call the action change nothing.</p>

@@ -93,9 +93,6 @@ separate decision.
 | something new; existing calls work as before | patch | minor | a new optional input or output |
 | callers must change their workflow, or a release that passed before is now refused | minor | major | an input renamed, removed or made required, a new token permission, a stricter skill contract |
 
-Before 1.0 this is the OctoLab rule the skills' compatibility ranges follow
-too: every `0.Y.*` release is compatible, a breaking change is the next minor.
-
 A change of the catalog layout or of `provenance.json` must keep reading
 what is already published: published releases are frozen. `inspect` is how
 the catalog's workflows are to read a record, so its outputs are part of the

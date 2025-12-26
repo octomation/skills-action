@@ -16,7 +16,7 @@ one input, `links`.
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.2
+        uses: octomation/skills-action@v0.3.3
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -112,8 +112,8 @@ their next release; [`describe`](/describe/) reads such files of the other
 hubs in the same way.
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.2"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.2 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.3.3"
+[ -d "$d" ] || git clone --depth 1 --branch v0.3.3 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" link --hub ../skills > skills.links.json
 ```
 

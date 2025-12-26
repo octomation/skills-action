@@ -1,7 +1,7 @@
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.3.2
+        uses: octomation/skills-action@v0.3.3
         with:
           command: check
 __INPUTS__      # /hub:check:skills

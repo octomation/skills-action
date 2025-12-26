@@ -10,18 +10,18 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.3.2 -R octomation/skills-action
+gh release verify v0.3.3 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@v0.3.2
+uses: octomation/skills-action@v0.3.3
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.2
---jq .sha`. The other pages name the action by its version, `@v0.3.2`,
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.3
+--jq .sha`. The other pages name the action by its version, `@v0.3.3`,
 for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.
@@ -37,9 +37,6 @@ the contract is not stable until it has been proven in practice.
 | a fix inside; callers change nothing | patch | patch | retry logic, an error message, a dependency bump of a step |
 | something new; existing calls work as before | patch | minor | a new optional input or output |
 | callers must change their workflow, or a release that passed before is now refused | minor | major | an input renamed, removed or made required, a new token permission, a stricter skill contract |
-
-Before 1.0, every `0.Y.*` release is compatible, and a breaking change is the
-next minor: the rule the skills' compatibility ranges follow too.
 
 ## What stays readable
 
