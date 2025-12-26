@@ -1,5 +1,6 @@
 export default {
   index: { title: 'All releases', theme: { toc: false, breadcrumb: false } },
+  'v0.3.2': 'v0.3.2 — Safer revoke, honest links, a working cd.yml.',
   'v0.3.1': 'v0.3.1 — The skill pins the action by its commit.',
   'v0.3.0': 'v0.3.0 — One layout for every hub.',
   'v0.2.1': 'v0.2.1 — The published record of a tool.',

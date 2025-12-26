@@ -1,6 +1,6 @@
 ---
 title: "Ship the skill with the tool."
-description: "skills-action publishes the agent skills of a tool release to a skills hub with a record of the tool in one signed commit, checks the working copy before the tag and links it for the other hubs. Documentation for skills-action v0.3.1."
+description: "skills-action publishes the agent skills of a tool release to a skills hub with a record of the tool in one signed commit, checks the working copy before the tag and links it for the other hubs. Documentation for skills-action v0.3.2."
 ---
 
 import Link from 'next/link'
@@ -8,12 +8,12 @@ import { Run } from '../components/run'
 import { Journey } from '../components/journey'
 import { Reveal } from '../components/reveal'
 
-export const publishStep = 'uses: octomation/skills-action@v0.3.1\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
+export const publishStep = 'uses: octomation/skills-action@v0.3.2\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
 
 <div className="home sa-home">
   <section className="hero">
     <div className="hero-copy">
-      <Link className="release-pill" href="/changelog/v0.3.1/">Latest release · v0.3.1 <span aria-hidden="true">↗</span></Link>
+      <Link className="release-pill" href="/changelog/v0.3.2/">Latest release · v0.3.2 <span aria-hidden="true">↗</span></Link>
       <p className="eyebrow">A GITHUB ACTION FOR AGENT SKILLS</p>
       <h1>Ship the skill<br />with the <em>tool.</em></h1>
       <p className="hero-lead">The skill lives in the tool’s repository. Before the tag, one step checks it; on a stable release, another copies it into the skills hub with a card of the tool built from the repository, where Claude Code, Codex and the skills CLI install it.</p>
@@ -75,6 +75,6 @@ export const publishStep = 'uses: octomation/skills-action@v0.3.1\nwith:\n  comm
     </Reveal>
   </section>
 
-  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.3.1 — The skill pins the action by its commit.</h2><p>The skill skills-action resolves its own version to the commit of the tag when it runs and keeps a pin set by hand. Workflows that call the action change nothing.</p></div><Link className="button-primary" href="/changelog/v0.3.1/">Read the release <span aria-hidden="true">→</span></Link></section>
+  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.3.2 — Safer revoke, honest links, a working cd.yml.</h2><p>An empty tag publishes the latest stable release, link skips what publish skips, revoke stays on its own hub, and the skill’s cd.yml makes the release before the hub job. Workflows that call the action change nothing.</p></div><Link className="button-primary" href="/changelog/v0.3.2/">Read the release <span aria-hidden="true">→</span></Link></section>
   <p className="scope-note">skills-action publishes the skills of a tool release to a skills hub such as <a href="https://github.com/octolab/skills">octolab/skills</a> with a record of the tool, checks the working copy before the tag, links the tool for the other hubs, vets the hub and inspects its plugins. To install a skill, see the hub’s <a href="https://github.com/octolab/skills#-installation">installation guide</a>.</p>
 </div>

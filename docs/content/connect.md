@@ -57,10 +57,10 @@ order:
 | `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/) |
 
 The areas call the action pinned to the commit of the skill's own version,
-`octomation/skills-action@<sha> # v0.3.1`: the skill names its version only
+`octomation/skills-action@<sha> # v0.3.2`: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
-Without network, or before the tag exists, it pins the tag `@v0.3.1` with a
+Without network, or before the tag exists, it pins the tag `@v0.3.2` with a
 note, and the next run pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
@@ -149,7 +149,7 @@ release. Until the hub carries it, or without the hub, copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.1/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.2.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.2/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its
