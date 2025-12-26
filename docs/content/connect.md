@@ -113,9 +113,13 @@ node ~/.claude/skills/skills-action/scripts/revoke.mjs --tool <name> --reason "<
   [--extra-skills "a b"] [--hub-path <checkout>] [--yes]
 ```
 
-Without `--yes` it only prints the plan. The hub checkout is `--hub-path`, a
-checkout next to the working directory, or a fresh clone; it must be clean
-and on `main`. With `--yes`:
+Without `--yes` it only prints the plan and changes nothing, the checkout
+included: a checkout behind `origin/main` is said so and planned as it is.
+The hub checkout is `--hub-path`, a checkout next to the working directory,
+or a fresh clone; it must be clean and on `main`, and its origin must be the
+hub of `--hub` (`octolab/skills` by default): a checkout of another hub is
+refused before anything is read or changed. With `--yes` it fast-forwards
+the checkout to `origin/main` first, plans on the result, then:
 
 1. it removes `catalog/<tool>/`, `plugins/<tool>/`, `history/<tool>/`, the
    tool's entry of `marketplace.json` and of `tools` in `catalog.json`, and

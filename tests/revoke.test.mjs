@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { realGit, revoke } from '../skills/skills-action/scripts/revoke.mjs'
+import { findHub, realGit, revoke } from '../skills/skills-action/scripts/revoke.mjs'
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim()
 
@@ -33,6 +33,9 @@ function hub() {
   git(root, 'clone', '--quiet', join(root, 'origin.git'), join(root, 'hub'))
   git(join(root, 'hub'), 'config', 'user.name', 't')
   git(join(root, 'hub'), 'config', 'user.email', 't@t')
+  // The origin is named as GitHub's acme/skills and goes to the bare repository.
+  git(join(root, 'hub'), 'remote', 'set-url', 'origin', 'https://github.com/acme/skills.git')
+  git(join(root, 'hub'), 'config', `url.${join(root, 'origin.git')}.insteadOf`, 'https://github.com/acme/skills.git')
   return { dir: join(root, 'hub'), origin: join(root, 'origin.git') }
 }
 
@@ -153,4 +156,39 @@ test('revoke never prints the value of PUB_SKILLS, not even when it is broken', 
     try { return JSON.parse(raw) } catch { throw new Error('PUB_SKILLS of acme is not JSON; fix it by hand, revoke does not touch it') }
   }
   assert.throws(() => run(h, broken), (err) => !/101|202/.test(err.message))
+})
+
+test('revoke refuses a --hub-path whose origin is another hub, before anything', () => {
+  const h = hub()
+  git(h.dir, 'remote', 'set-url', 'origin', 'https://github.com/other/skills.git')
+  const gh = fakeGH({ alpha: 11 })
+  gh.getGate = () => assert.fail('the gate is read')
+  assert.throws(() => run(h, gh, { yes: true }), /--hub-path .* is not a checkout of acme\/skills: its origin is not github\.com\/acme\/skills/)
+  assert.equal(git(h.dir, 'status', '--porcelain'), '')
+  assert.ok(existsSync(join(h.dir, 'catalog', 'alpha', 'index.json')))
+  assert.equal(findHub('other/skills', { hubPath: h.dir }).dir, h.dir)
+  assert.throws(() => findHub('acme/skills-two', { hubPath: h.dir }), /not a checkout of acme\/skills-two/)
+})
+
+test('revoke: the plan leaves a checkout behind origin/main as it is; --yes fast-forwards it, then plans', () => {
+  const h = hub()
+  // Another commit reaches origin: beta changes.
+  const other = join(h.dir, '..', 'other')
+  git(h.dir, 'clone', '--quiet', h.origin, other)
+  writeFileSync(join(other, 'catalog', 'beta', 'index.json'), JSON.stringify({ schema: 2, repository_id: 22, repository: 'acme/beta', skills: [{ name: 'beta' }], v: 2 }))
+  git(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'beta')
+  git(other, 'push', '--quiet', 'origin', 'HEAD:main')
+  const before = git(h.dir, 'rev-parse', 'HEAD')
+
+  const gh = fakeGH({ alpha: 11, 'alpha-extra': 11, beta: 22 })
+  const plan = run(h, gh)
+  assert.match(plan.out, /is 1 commit\(s\) behind origin\/main; the plan reads the checkout as it is, --yes fast-forwards it first/)
+  assert.equal(git(h.dir, 'rev-parse', 'HEAD'), before)
+  assert.equal(gh.writes, 0)
+
+  const done = run(h, gh, { yes: true })
+  assert.doesNotMatch(done.out, /behind origin\/main/)
+  assert.equal(git(h.origin, 'rev-list', '--count', 'main'), '3')
+  assert.equal(git(h.origin, 'log', '-1', '--format=%s', 'main'), 'chore(alpha): revoke')
+  assert.match(readFileSync(join(h.dir, 'catalog', 'beta', 'index.json'), 'utf8'), /"v":2/)
 })

@@ -120,8 +120,11 @@ them the plan first:
 node <this skill>/scripts/revoke.mjs --tool <name> --reason "<why>" [--extra-skills "a b"] [--repository <owner>/<name>] [--hub-path <checkout>]
 ```
 
-Without `--yes` it prints the plan; with it, it revokes. A second run finishes an
-interrupted one. The hub's tags `<tool>--v*` stay.
+Without `--yes` it prints the plan and leaves the checkout as it is, even when it
+is behind `origin/main` (it says so); with it, it fast-forwards the checkout, plans
+and revokes. A `--hub-path` whose origin is not the `--hub` repository is refused
+before anything. A second run finishes an interrupted one. The hub's tags
+`<tool>--v*` stay.
 
 ## Rules
 

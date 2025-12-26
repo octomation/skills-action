@@ -12,7 +12,7 @@
 //
 // Idempotent: a second run finishes an interrupted one (the names already
 // gone, the commit made but not pushed) and does nothing when all is done.
-// Without --yes it only prints the plan. The value of PUB_SKILLS is never
+// Without --yes it only prints the plan and leaves the checkout as it is. The value of PUB_SKILLS is never
 // printed or written to a file. The hub tags <tool>--v* stay: a release of
 // the hub is a record of what was published.
 //
@@ -66,23 +66,29 @@ export const realGH = {
 
 export const realGit = (dir) => (...args) => sh('git', ['-C', dir, ...args]).trim()
 
-// findHub: --hub-path, or a checkout of the hub next to the working
-// directory, or a clone into a temporary folder.
-export function findHub(hub, { hubPath, cwd = process.cwd(), clone = (url, dir) => sh('git', ['clone', '--quiet', url, dir]) } = {}) {
-  const isHub = (dir) => {
-    try {
-      const url = sh('git', ['-C', dir, 'remote', 'get-url', 'origin']).trim()
-      return new RegExp(`github\\.com[:/]${hub.replace('/', '\\/')}(\\.git)?$`, 'i').test(url)
-    } catch {
-      return false
-    }
+// isHub tells whether the remote origin of the checkout dir is the hub
+// owner/name on GitHub, as its config names it.
+export function isHub(dir, hub) {
+  try {
+    const url = sh('git', ['-C', dir, 'config', '--get', 'remote.origin.url']).trim()
+    return new RegExp(`github\\.com[:/]${hub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\.git)?/?$`, 'i').test(url)
+  } catch {
+    return false
   }
+}
+
+// findHub: --hub-path, or a checkout of the hub next to the working
+// directory, or a clone into a temporary folder. A checkout given by
+// --hub-path must be one of --hub: the removal goes there, the gate is
+// changed in the organization of --hub.
+export function findHub(hub, { hubPath, cwd = process.cwd(), clone = (url, dir) => sh('git', ['clone', '--quiet', url, dir]) } = {}) {
   if (hubPath) {
     if (!existsSync(join(hubPath, '.git'))) throw new Error(`--hub-path ${hubPath} is not a git checkout`)
+    if (!isHub(hubPath, hub)) throw new Error(`--hub-path ${hubPath} is not a checkout of ${hub}: its origin is not github.com/${hub}; give a checkout of ${hub}, or --hub with the hub it is a checkout of`)
     return { dir: resolve(hubPath), cloned: false }
   }
   const name = hub.split('/')[1]
-  for (const dir of [cwd, join(cwd, '..', name), join(cwd, name)]) if (existsSync(join(dir, '.git')) && isHub(dir)) return { dir: resolve(dir), cloned: false }
+  for (const dir of [cwd, join(cwd, '..', name), join(cwd, name)]) if (existsSync(join(dir, '.git')) && isHub(dir, hub)) return { dir: resolve(dir), cloned: false }
   const dir = join(mkdtempSync(join(tmpdir(), 'revoke-')), name)
   clone(`https://github.com/${hub}.git`, dir)
   return { dir, cloned: true }
@@ -164,8 +170,11 @@ export function revoke(opts, { gh = realGH, gitFor = realGit, vetHub, log = cons
   const last = ahead ? git('log', '-1', '--format=%s') : ''
   const ours = ahead === 1 && last === `chore(${tool}): revoke`
   if (ahead && !ours) throw new Error(`${dir} has ${ahead} commit(s) not on origin/main that are not this revoke; push or drop them first`)
-  if (behind && !ours) git('merge', '--quiet', '--ff-only', 'origin/main')
   if (behind && ours) throw new Error(`${dir}: the revoke commit is behind origin/main; rebase it (git pull --rebase) and run again`)
+  // The plan leaves the checkout as it is; --yes fast-forwards it first, and
+  // the plan below reads the result.
+  if (behind && !yes) log(`${dir} is ${behind} commit(s) behind origin/main; the plan reads the checkout as it is, --yes fast-forwards it first`)
+  if (behind && yes) git('merge', '--quiet', '--ff-only', 'origin/main')
 
   const held = namesOf(dir, tool, extra)
   const { names } = held
