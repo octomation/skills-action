@@ -22,8 +22,8 @@ state: CLOSED
 stateReason: COMPLETED
 duplicateOf: null
 createdAt: 2026-11-30T15:44:01Z
-updatedAt: 2026-12-06T18:15:32Z
-lastEditedAt: 2026-12-06T18:15:24Z
+updatedAt: 2026-12-07T10:21:39Z
+lastEditedAt: 2026-12-07T10:21:39Z
 closedAt: 2026-12-06T17:17:50Z
 ---
 
@@ -33,7 +33,7 @@ closedAt: 2026-12-06T17:17:50Z
 
 `catalog.json` in octolab/skills held two things at once: the gate that says which repository may publish which tool, and the metadata of each tool (description, homepage, license, keywords, extra skills). Both changed only with a reviewed push to the catalog, so admitting a new tool waited for a commit there, a tool the catalog did not know yet failed its release, and renaming or repositioning a tool meant editing it twice: in the tool's own repository and in the catalog.
 
-Split them, as every OctoLab hub and its publisher do under one contract (the hub redesign, stage 7):
+Split them, as every OctoLab hub and its publisher do under one contract:
 
 - The gate is one Actions variable of the hub's organization, `PUB_SKILLS` = `{"<name>": <repository id>}`, visible to the hub only. An owner admits the tool and each extra skill for the repository's stable id, so a rename keeps the admission. Before it reads anything of the tool, `publish` reads the gate with the token it already holds: the GitHub App OctoLab Releaser gets Variables: read, and the token is minted without `permission-*` inputs. A name that is not admitted, or admitted for another repository, is refused with the one command that admits it.
 - The card of the tool comes from the tool itself at each publication, never from an input or from `catalog.json`: the description, website, license and topics of the repository (the axes `kind--`, `theme--`, `family--`, `status--`), the title and first paragraph of `README.md`, `docs/public/thumb.png` and `icon.svg`, and the slogan of the release. The inputs carry only what is specific to skills: `extra-skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide`.
