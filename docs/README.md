@@ -55,7 +55,8 @@ supplies both: from the Pages configuration on main, from
 | `app/layout.jsx` | Site identity and Nextra theme |
 | `app/[[...mdxPath]]/page.jsx` | Page-specific titles and social metadata |
 | `public/icon.svg` | The favicon: 📚 from Noto Emoji, Apache-2.0 |
-| `public/og.png`, `scripts/og.html`, `scripts/og.mjs` | The social preview, its source and its renderer |
+| `public/thumb.png` | The picture of the project, 2400×1260: the social preview of the home page and the picture of every announcement (see [below](#the-picture)) |
+| `scripts/thumb.html`, `scripts/thumb.mjs` | The source of `thumb.png` and its renderer |
 
 The public origin in metadata comes from `SITE_URL` (see `site.mjs`); the Pages
 workflow sets it from the Pages configuration. Internal links use
@@ -79,31 +80,39 @@ later branches, newest first. For each release:
 3. Move every mention of the previous version outside the release notes to
    the new one: the landing page and its description, the guides (`uses:`,
    `npx …#vX.Y.Z`, `gh release verify`), the run of `components/run.jsx`,
-   `scripts/og.html` and this README. List them with
+   `scripts/thumb.html` and this README. List them with
    `grep -rn 'v0\.2\.1' --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.next . | grep -v '^./content/changelog/v'`
    from `docs/`, with the previous version in the pattern; links to the
    previous release note in `content/changelog/` stay.
-4. Render `public/og.png` again from the updated `scripts/og.html` (below).
+4. Render `public/thumb.png` again from the updated `scripts/thumb.html`
+   (below).
 
-## Social preview image
+## The picture
 
-`public/og.png`, 1733×908, is the social preview of the home page; other pages
-share a link without an image (`app/[[...mdxPath]]/page.jsx`). It is rendered
-from `scripts/og.html`: the 📚 wordmark, the slogan "Ship the skill with the
-tool.", the line "Publish. Check. Inspect. One signed commit.", the version
-label at the bottom left and, on the right, the Publish run of the landing
-page held still.
+`public/thumb.png`, 2400×1260, is the social preview of the home page; other
+pages share a link without an image (`app/[[...mdxPath]]/page.jsx`). The same
+file is the picture of every announcement of skills-action on the changelog
+site: changelog-action reads it at the tag, so it must stay a PNG of
+2400×1260 (or 1200×630) of at most 2 MiB.
 
-To render it, point `PLAYWRIGHT_CORE` at an installed `playwright-core` with a
-Chromium of its own, update the version in `scripts/og.html` and run:
+It is rendered from `scripts/thumb.html` at 1200×630 CSS pixels and a device
+scale of 2: the 📚 wordmark, the slogan "Ship the skill with the tool.", the
+line "Publish. Check. Inspect. One signed commit.", the version label at the
+bottom left and, on the right, the Publish run of the landing page held
+still.
+
+To render it, point `PLAYWRIGHT_CORE` at an installed `playwright-core`, update
+the version in `scripts/thumb.html` and run:
 
 ```sh
-PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core/index.mjs node scripts/og.mjs
+PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core/index.mjs PLAYWRIGHT_CHANNEL=chrome node scripts/thumb.mjs
 ```
 
-The script prints the box of the version label, (96, 818, 94, 26) for
-`v0.2.1`. Check `width`, `height` and `alt` in `app/[[...mdxPath]]/page.jsx`
-when the image or its text changes.
+`PLAYWRIGHT_CHANNEL=chrome` uses the installed Google Chrome; leave it out for
+a Chromium of playwright's own. The script prints the box of the version
+label in CSS pixels, (66, 568, 65, 18) for `v0.2.1`: a longer version must
+stay inside the picture and clear of the run. Check `width`, `height` and
+`alt` in `app/[[...mdxPath]]/page.jsx` when the image or its text changes.
 
 ## Change the domain
 

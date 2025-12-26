@@ -23,12 +23,12 @@ test('pagesCheck: refuses a domain that settings.json does not expect', () => {
 // redirect and the default domain redirecting to the custom one.
 function server(overrides = {}) {
   const home = `<link href="/_next/static/css/a.css"><script src="/_next/static/chunks/b.js"></script>` +
-    `<meta property="og:image" content="${SITE}og.png">`
+    `<meta property="og:image" content="${SITE}thumb.png">`
   const routes = {
     [SITE]: { status: 200, type: 'text/html', text: home },
     [`${SITE}_next/static/css/a.css`]: { status: 200, type: 'text/css' },
     [`${SITE}_next/static/chunks/b.js`]: { status: 200, type: 'text/javascript' },
-    [`${SITE}og.png`]: { status: 200, type: 'image/png' },
+    [`${SITE}thumb.png`]: { status: 200, type: 'image/png' },
     [`${SITE}changelog/`]: { status: 200, type: 'text/html', text: '' },
     [`${SITE}smoke-missing-page/`]: { status: 404, type: 'text/html', text: '<script src="/_next/static/x.js">' },
     'http://skills-action.octolab.org/': { status: 301, location: SITE },
@@ -51,7 +51,7 @@ test('smokeOnce: plain HTTP must redirect to HTTPS', async () => {
 test('smokeOnce: assets of another base path and a foreign og:image fail', async () => {
   const get = server({
     [`${SITE}_next/static/css/a.css`]: { status: 404 },
-    [SITE]: { status: 200, type: 'text/html', text: '<link href="/_next/static/css/a.css"><meta property="og:image" content="http://localhost:3000/og.png">' },
+    [SITE]: { status: 200, type: 'text/html', text: '<link href="/_next/static/css/a.css"><meta property="og:image" content="http://localhost:3000/thumb.png">' },
   })
   const errors = await smokeOnce(SITE, { fallback: FALLBACK, get })
   assert.ok(errors.some((e) => /another base path/.test(e)), errors.join('\n'))
