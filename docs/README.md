@@ -1,6 +1,6 @@
 # skills-action documentation
 
-An English site for skills-action v0.2.1 at <https://skills-action.octolab.org/>:
+An English site for skills-action v0.3.0 at <https://skills-action.octolab.org/>:
 a landing page with a run of each command, the guides of the action and the
 changelog. Nextra 4 on Next.js, the stack shared with octopot/indexit,
 octomation/maintainer, octopot/sushi and octomation/pulse. The site has its own
@@ -40,14 +40,20 @@ supplies both: from the Pages configuration on main, from
 | Location | Purpose |
 | --- | --- |
 | `content/index.mdx` | The landing page |
-| `components/run.jsx` | The hero: one run of `publish`, `check` and `inspect`, as a workflow log on the data of the live catalog |
+| `components/run.jsx` | The hero: one run of `publish`, `check` and `publish` again, as a workflow log on the data of the dry runs of v0.3.0 |
 | `components/journey.jsx` | The way of a skill, from the tool's repository to the agent, in four stations |
 | `components/reveal.jsx` | Fades a block in when it scrolls into view; without scripts the page is whole |
-| `content/publish.md` | Publish from a tool: the workflow, inputs, outputs, checks and re-runs |
+| `content/publish.md` | Publish from a tool: the workflow, inputs, outputs, the gate and re-runs |
+| `content/check.md` | Check a working copy before the tag: the preview of the record and its refusals |
 | `content/extra-skills.md` | Extra skills and the order to roll them out |
-| `content/check.md` | Check the catalog, with discovery |
+| `content/record.md` | The record of a tool in the hub: its fields and where each comes from |
+| `content/describe.md` | Describe a hub, once: the local fill of records and history, and the three cases of a record |
+| `content/link.md` | Link for the other hubs: the command `link`, its rules and `link --hub` |
+| `content/vet.md` | Vet the hub's working copy: the transition and strict modes |
+| `content/discovery.md` | Discovery in the hub: a saved listing of the skills CLI against the published skills |
+| `content/connect.md` | Connect a repository with the skill skills-action, and its fallback install |
+| `content/migrate.md` | Migrate from v0.2: what the tool, the hub and the owner change |
 | `content/inspect.md` | Inspect a published plugin |
-| `content/maintain.md` | Maintain the catalog: registration, `generate`, the command |
 | `content/versions.md` | Versions and pinning: the contract and what each bump means |
 | `content/changelog/index.mdx` | Release overview |
 | `content/changelog/vX.Y.Z.md` | Release notes, also the GitHub release bodies |
@@ -108,9 +114,9 @@ rendered again.
 
 It is rendered from `scripts/thumb.html` at 1200×630 CSS pixels and a device
 scale of 2: the 📚 wordmark, the slogan "Ship the skill with the tool.", the
-line "Publish. Check. Inspect. One signed commit.", the version label at the
+line "Check. Publish. Link. One signed commit.", the version label at the
 bottom left and, on the right, the Publish run of the landing page held
-still.
+still and shortened. When that run changes, change the picture with it.
 
 To render it, point `PLAYWRIGHT_CORE` at an installed `playwright-core`, update
 the version in `scripts/thumb.html` and run:
@@ -121,7 +127,7 @@ PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core/index.mjs PLAYWRIGHT_CHANN
 
 `PLAYWRIGHT_CHANNEL=chrome` uses the installed Google Chrome; leave it out for
 a Chromium of playwright's own. The script prints the box of the version
-label in CSS pixels, (66, 568, 65, 18) for `v0.2.1`: a longer version must
+label in CSS pixels, (66, 568, 65, 18) for `v0.3.0`: a longer version must
 stay inside the picture and clear of the run. Check `width`, `height` and
 `alt` in `app/[[...mdxPath]]/page.jsx` when the image or its text changes.
 

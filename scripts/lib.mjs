@@ -3,13 +3,18 @@
 // files generated from them. No npm dependencies; Node 22 or later.
 
 import { createHash } from 'node:crypto'
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const CATALOG = 'catalog.json'
 export const MARKETPLACE = '.claude-plugin/marketplace.json'
 export const PLUGINS = 'plugins'
+
+// The package and its version, as records and provenance.json name it: the
+// version of package.json, so the value does not depend on how a workflow
+// pins the action (a tag, a branch or a commit).
+export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+export const PUBLISHER = `octomation/skills-action@v${VERSION}`
 export const PROVENANCE_SCHEMA = 1
 export const DIGEST_ALGORITHM = 'octolab-skill-sha256-v1'
 
@@ -42,72 +47,6 @@ export function formatJSON(value) {
   return JSON.stringify(value, null, 2) + '\n'
 }
 
-// checkCatalog returns a list of problems in catalog.json.
-export function checkCatalog(catalog) {
-  const errors = []
-  const m = catalog.marketplace || {}
-  if (!m.name || !NAME.test(m.name)) errors.push('marketplace.name: must be kebab-case')
-  if (!m.description) errors.push('marketplace.description: required')
-  if (!m.owner?.name) errors.push('marketplace.owner.name: required')
-  const tools = catalog.tools || {}
-  // Skill names share one namespace across the catalog: the skills CLI
-  // installs skills by name, so a second skill of the same name is lost.
-  const owner = new Map(Object.keys(tools).map((name) => [name, name]))
-  for (const [name, t] of Object.entries(tools)) {
-    if (!Array.isArray(t['extra-skills'])) continue
-    for (const n of new Set(t['extra-skills'])) {
-      if (typeof n !== 'string' || n === name) continue
-      if (owner.has(n)) errors.push(`tools.${name}.extra-skills: ${n} is already a skill of ${owner.get(n)}`)
-      else owner.set(n, name)
-    }
-  }
-  for (const [name, t] of Object.entries(tools)) {
-    const at = `tools.${name}`
-    if (!NAME.test(name) || name.length > 64) errors.push(`${at}: name must be kebab-case, at most 64 chars`)
-    if (!/^[\w.-]+\/[\w.-]+$/.test(t.repository || '')) errors.push(`${at}.repository: must be owner/repo`)
-    if (!isRelativePath(t.skill)) {
-      errors.push(`${at}.skill: must be a relative path inside the repository`)
-    } else if (posix.basename(t.skill) !== name) {
-      errors.push(`${at}.skill: directory must be named ${name}`)
-    }
-    if (!t.description) errors.push(`${at}.description: required`)
-    try {
-      const url = new URL(t.homepage)
-      if (url.protocol !== 'https:') throw new Error()
-    } catch {
-      errors.push(`${at}.homepage: must be an https URL`)
-    }
-    if (!t.license) errors.push(`${at}.license: required`)
-    const extra = t['extra-skills']
-    if (extra !== undefined) {
-      if (!Array.isArray(extra)) errors.push(`${at}.extra-skills: must be a list of skill names`)
-      else {
-        for (const [i, n] of extra.entries()) {
-          if (!isSkillName(n)) {
-            errors.push(`${at}.extra-skills[${i}]: must be kebab-case, at most 64 chars`)
-          } else if (/^\d+$/.test(n)) {
-            // JSON objects list such keys first, so the main skill would not lead.
-            errors.push(`${at}.extra-skills[${i}]: must not be a number`)
-          } else if (n === name) errors.push(`${at}.extra-skills[${i}]: ${n} is the main skill`)
-          else if (extra.indexOf(n) !== i) errors.push(`${at}.extra-skills[${i}]: ${n} is listed twice`)
-        }
-      }
-    }
-    if (t.keywords && !(Array.isArray(t.keywords) && t.keywords.every((k) => typeof k === 'string'))) {
-      errors.push(`${at}.keywords: must be a list of strings`)
-    }
-  }
-  return errors
-}
-
-// toolSkills lists the skills a registered tool may publish, as [name, path in
-// the tool's repository]: the main skill first, then extra-skills in registry
-// order. An extra skill is the sibling folder of the main one.
-export function toolSkills(name, entry) {
-  const dir = posix.dirname(entry.skill)
-  return [[name, entry.skill], ...(entry['extra-skills'] || []).map((n) => [n, posix.join(dir, n)])]
-}
-
 // isRelativePath reports whether path stays inside the repository.
 export function isRelativePath(path) {
   return typeof path === 'string' && path !== '' && !path.startsWith('/') && !path.split('/').includes('..')
@@ -119,9 +58,11 @@ export function isRepository(name) {
   return typeof name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(name) && !name.split('/').some((p) => /^\.+$/.test(p))
 }
 
-// isSkillName reports whether name may name a skill.
+// isSkillName reports whether name may name a skill: kebab-case, at most 64
+// characters, not only digits (an integer-like key would move to the front
+// of a JSON object and break the main-first order of provenance.json).
 export function isSkillName(name) {
-  return typeof name === 'string' && NAME.test(name) && name.length <= 64
+  return typeof name === 'string' && NAME.test(name) && name.length <= 64 && !/^\d+$/.test(name)
 }
 
 // provenanceSkills reads the skills a provenance record published, as a map
@@ -161,107 +102,8 @@ export function recordedSkills(record, tool) {
 
 // --- frontmatter ----------------------------------------------------------------
 
-// parseFrontmatter reads the YAML subset SKILL.md may use and rejects the rest
-// instead of guessing:
-//
-//   key: plain scalar          a string that YAML would also read as a string
-//   key: "double" | 'single'   quoted strings
-//   key: >- | > | |- | |       block scalars indented by two spaces
-//   key:                       a map of the same key-value lines, indented by
-//     sub: value               two spaces, one level deep
-//
-// Duplicate keys, flow collections, anchors, tags, and plain scalars YAML
-// would type as booleans, nulls or numbers are errors.
-export function parseFrontmatter(text) {
-  const lines = text.split(/\r?\n/)
-  if (lines[0] !== '---') throw new Error('SKILL.md must start with a --- frontmatter line')
-  const end = lines.indexOf('---', 1)
-  if (end < 0) throw new Error('SKILL.md frontmatter has no closing --- line')
-  const body = lines.slice(1, end)
-  const data = {}
-  let i = 0
-  const indent = (line) => line.length - line.trimStart().length
-  const blank = (line) => line.trim() === ''
-
-  const scalar = (raw, where) => {
-    const v = raw.trim()
-    if (v.startsWith('"')) {
-      if (!/^"(?:[^"\\]|\\.)*"$/.test(v)) throw new Error(`${where}: unterminated or trailing double-quoted string`)
-      return JSON.parse(v)
-    }
-    if (v.startsWith("'")) {
-      if (!/^'(?:[^']|'')*'$/.test(v)) throw new Error(`${where}: unterminated or trailing single-quoted string`)
-      return v.slice(1, -1).replaceAll("''", "'")
-    }
-    if (/^[[\]{}&*!|>@`%,?#-]/.test(v) && !/^-[^\s]/.test(v)) {
-      throw new Error(`${where}: quote values that start with ${v[0]}`)
-    }
-    if (/:\s|\s#/.test(v)) throw new Error(`${where}: quote values that contain ": " or " #"`)
-    if (/^(?:~|null|true|false|yes|no|on|off|y|n)$/i.test(v)) throw new Error(`${where}: quote "${v}", YAML reads it as a non-string`)
-    if (/^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:e[-+]?\d+)?|\.\d+|0x[\da-f]+|0o[0-7]+|\.inf|\.nan)$/i.test(v)) {
-      throw new Error(`${where}: quote "${v}", YAML reads it as a number`)
-    }
-    return v
-  }
-
-  const block = (style, base, where) => {
-    const out = []
-    while (i < body.length && (blank(body[i]) || indent(body[i]) > base)) {
-      if (!blank(body[i]) && indent(body[i]) !== base + 2) throw new Error(`${where}: block lines must be indented by ${base + 2} spaces`)
-      out.push(blank(body[i]) ? '' : body[i].slice(base + 2))
-      i++
-    }
-    while (out.length && out[out.length - 1] === '') out.pop()
-    if (!out.length) throw new Error(`${where}: empty block scalar`)
-    // Folding joins adjacent lines with a space; each empty line between
-    // them stands for one newline.
-    let joined = out.join('\n')
-    if (style.startsWith('>')) {
-      joined = ''
-      let empty = 0
-      for (const line of out) {
-        if (line === '') {
-          empty++
-          continue
-        }
-        if (joined) joined += empty ? '\n'.repeat(empty) : ' '
-        else if (empty) joined += '\n'.repeat(empty)
-        joined += line
-        empty = 0
-      }
-    }
-    return style.endsWith('-') ? joined : joined + '\n'
-  }
-
-  const entries = (base, target, where) => {
-    while (i < body.length) {
-      const line = body[i]
-      if (blank(line) || line.trimStart().startsWith('#')) {
-        i++
-        continue
-      }
-      if (indent(line) < base) return
-      if (indent(line) !== base) throw new Error(`${where}: inconsistent indentation: ${line.trim()}`)
-      const m = line.slice(base).match(/^([A-Za-z0-9_.-]+):(?:[ ]+(.*))?$/)
-      if (!m) throw new Error(`${where}: unsupported line: ${line.trim()}`)
-      const [, key, rest = ''] = m
-      const at = where ? `${where}.${key}` : key
-      if (Object.hasOwn(target, key)) throw new Error(`${at}: duplicate key`)
-      i++
-      if (/^[>|]-?$/.test(rest)) target[key] = block(rest, base, at)
-      else if (rest === '') {
-        if (base > 0) throw new Error(`${at}: only one level of nesting is supported`)
-        const map = {}
-        entries(base + 2, map, at)
-        if (!Object.keys(map).length) throw new Error(`${at}: empty value`)
-        target[key] = map
-      } else target[key] = scalar(rest, at)
-    }
-  }
-
-  entries(0, data, '')
-  return { data, body: lines.slice(end + 1).join('\n') }
-}
+export { parseFrontmatter } from '../schema/frontmatter.mjs'
+import { parseFrontmatter } from '../schema/frontmatter.mjs'
 
 // --- versions -------------------------------------------------------------------
 
@@ -435,8 +277,13 @@ export function checkSkill(tool, files, name = tool) {
   }
   if (meta.tool !== tool) errors.push(`SKILL.md metadata.tool: must be ${tool}`)
   if (!parseVersion(meta.version || '')) errors.push('SKILL.md metadata.version: must be a semantic version')
-  if (parseVersion(meta.version || '')) {
-    const problem = checkRange(meta.version, meta['tool-version-range'] || '')
+  const range = meta['tool-version-range'] || ''
+  if (!range) errors.push('SKILL.md metadata.tool-version-range: required')
+  else if (!/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/.test(range)) {
+    // The record holds the range as one line (#Line of record.cue).
+    errors.push('SKILL.md metadata.tool-version-range: separate the comparators with one space, no spaces at the ends')
+  } else if (parseVersion(meta.version || '')) {
+    const problem = checkRange(meta.version, range)
     if (problem) errors.push(`SKILL.md metadata.tool-version-range: ${problem}`)
   }
   for (const [rel, bytes] of files) {
@@ -453,42 +300,7 @@ export function checkSkill(tool, files, name = tool) {
   return { errors, frontmatter: d }
 }
 
-export function readSkillFiles(dir) {
-  return new Map(listFiles(dir).map((rel) => [rel, readFileSync(join(dir, rel))]))
-}
-
 // --- generated files ------------------------------------------------------------
-
-export function pluginManifest(name, tool, version) {
-  return {
-    name,
-    version,
-    description: tool.description,
-    author: { name: 'OctoLab', url: 'https://www.octolab.org/' },
-    homepage: tool.homepage,
-    repository: `https://github.com/${tool.repository}`,
-    license: tool.license,
-    ...(tool.keywords?.length ? { keywords: tool.keywords } : {}),
-  }
-}
-
-// marketplaceManifest lists the registered tools that have a published plugin.
-export function marketplaceManifest(catalog, published) {
-  const m = catalog.marketplace
-  return {
-    name: m.name,
-    description: m.description,
-    owner: m.owner,
-    plugins: Object.keys(catalog.tools)
-      .filter((name) => published.includes(name))
-      .sort()
-      .map((name) => ({
-        name,
-        description: catalog.tools[name].description,
-        source: `./${PLUGINS}/${name}`,
-      })),
-  }
-}
 
 // provenanceRecord describes a publication. skills is [{ name, path, digest }]
 // with the main skill first; `source.path` and `digest` stay those of the main
@@ -510,4 +322,15 @@ export function provenanceRecord({ tool, version, repository, tag, commit, skill
 
 export function catalogTag(tool, version) {
   return `${tool}--v${version}`
+}
+
+// published lists the tools of a hub checkout: plugins/<tool>/ with a
+// provenance.json.
+export function published(root) {
+  const dir = join(root, PLUGINS)
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, 'provenance.json')))
+    .map((e) => e.name)
+    .sort()
 }

@@ -34,23 +34,25 @@
   <div>
     <div class="mark"><img src="../public/icon.svg" alt="">skills-action</div>
     <h1>Ship the skill<br>with the <em>tool.</em></h1>
-    <p class="line">Publish. Check. Inspect. One signed commit.</p>
+    <p class="line">Check. Publish. Link. One signed commit.</p>
   </div>
   <div class="run">
-    <div class="bar"><span>● ● ●&nbsp;&nbsp;octopot/indexit · release</span><b>PUBLISH</b></div>
+    <div class="bar"><span>● ● ●&nbsp;&nbsp;octopot/indexit · Hubs · skills</span><b>PUBLISH</b></div>
     <pre class="yaml"><span>uses:</span> octomation/skills-action
 <span>with:</span>
+  <span>command:</span> publish
   <span>tool:</span> indexit</pre>
     <ol>
-      <li><span>registry</span>registered repository</li>
+      <li><span>gate</span>PUB_SKILLS admits indexit</li>
       <li><span>tag</span>v0.4.2 signed, verified</li>
-      <li><span>release</span>published, not a prerelease</li>
+      <li><span>release</span>published, not a pre-release</li>
       <li><span>skill</span>valid, version 0.4.2</li>
-      <li><span>commit</span>chore(indexit): publish</li>
-      <li><span>catalog</span>indexit--v0.4.2</li>
+      <li><span>record</span>catalog/indexit, with thumb.png</li>
+      <li><span>commit</span>chore(indexit): publish v0.4.2</li>
+      <li><span>hub</span>indexit--v0.4.2 tagged</li>
     </ol>
     <div class="out"><span>changed</span><b>true</b><span>catalog-tag</span><b>indexit--v0.4.2</b></div>
   </div>
-  <div class="version">v0.2.1</div>
+  <div class="version">v0.3.0</div>
 </body>
 </html>

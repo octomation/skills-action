@@ -1,0 +1,16 @@
+{
+  "snapshot": "octopot__indexit",
+  "repository": "octopot/indexit",
+  "topics": [
+    "kind--service",
+    "theme--knowledge",
+    "family--octolab"
+  ],
+  "inputs": {
+    "platforms": "macos linux",
+    "embedded": "true",
+    "binary": "indexit",
+    "mcp": "false",
+    "guide": "https://indexit.octolab.org/guide/agents/"
+  }
+}

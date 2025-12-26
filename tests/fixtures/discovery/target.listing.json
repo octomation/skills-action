@@ -1,0 +1,71 @@
+{
+  "version": "1.9.0",
+  "source": {
+    "input": "<hub>",
+    "type": "local",
+    "url": "<hub>"
+  },
+  "skills": [
+    {
+      "name": "indexit",
+      "description": "Export and inspect Telegram data with the indexit CLI: list dialogs and forum topics, describe channels, groups and invite links, export message history or exact linked messages as JSONL, and download media. Turn a Telegram post into a Markdown note whose photographs indexit's local service hosts on this Mac, so they keep displaying after the post is gone. Use when the user wants to read, search, archive or export Telegram chats, channels or topics with indexit, save or materialize a post as a note with its photos, or troubleshoot an indexit command.",
+      "path": "plugins/indexit/skills/indexit",
+      "metadata": {
+        "summary": "Lists dialogs and forum topics, exports history as JSONL, downloads media and saves a post as a note with its photos.",
+        "platforms": "macos linux",
+        "author": "octopot",
+        "version": "0.4.2",
+        "tool": "indexit",
+        "tool-version-range": ">=0.4.2 <0.5.0"
+      }
+    },
+    {
+      "name": "maintainer",
+      "description": "Manage a workspace of local GitHub checkouts with the maintainer CLI: plan and apply fetch (clone, refresh, move, adopt), check fetch.toml against its schema, read the state and pins, and see branches, uncommitted work, divergence and push locks across checkouts with status. Also runs the local hub, maintainer service, that shows the checkouts and the issues they mirror in one place in the browser, and plans contributions with the GitHub contribution calendar. Use when the user wants to clone or refresh their repositories, find local work across checkouts, run or configure the local hub, or troubleshoot a maintainer command. Not for mirroring GitHub issues into .github/.",
+      "path": "plugins/maintainer/skills/maintainer",
+      "metadata": {
+        "summary": "Plans and applies fetch, reads status across checkouts, runs the local hub and plans contributions with the calendar.",
+        "platforms": "macos linux",
+        "author": "octomation",
+        "version": "0.6.2",
+        "tool": "maintainer",
+        "tool-version-range": ">=0.6.2 <0.7.0"
+      }
+    },
+    {
+      "name": "review",
+      "description": "Write a review report of a repository in a fixed form, in one of three modes, and check the form: code mode asks if the maintainer can release the code, issue mode asks if the backlog states the truth, security mode asks who can harm the user or the release channel. The report is one file in .github/reports/, or in a private, Git-ignored .agents/reports/ for security; it is not a set of comments on a diff. It also tells when a private report is ready for publication. Use on \"review report\", \"write a code review report\", \"write an issue review report\", \"write a security review report\", \"publish the security report\", \"отчёт ревью\", \"опубликовать отчёт\", or maintainer:review.",
+      "path": "plugins/maintainer/skills/review",
+      "metadata": {
+        "summary": "Writes a code, issue or security review report of a repository in one fixed form, and checks the form.",
+        "author": "octomation",
+        "version": "0.6.2",
+        "tool": "maintainer",
+        "tool-version-range": ">=0.6.2 <0.7.0"
+      }
+    },
+    {
+      "name": "reminders",
+      "description": "Manage Tact Reminders in a local Obsidian vault using remindersctl or its MCP tools. Use to inspect today's active windows, compare deadlines, create or edit a note, complete or reopen it, and snooze a notification.",
+      "path": "plugins/reminders/skills/reminders",
+      "metadata": {
+        "summary": "Lists today’s windows, compares deadlines, creates and edits a note, completes, reopens and snoozes it through remindersctl or MCP.",
+        "tool": "reminders",
+        "version": "0.1.0",
+        "tool-version-range": ">=0.1.0 <0.2.0"
+      }
+    },
+    {
+      "name": "sync",
+      "description": "Import a selected Apple Reminders list into a running Tact Reminders service or export its vault to that list with remindersctl. Use for migration in either direction, inspecting a transfer plan, resolving conflicts, or using the portable JSON exchange on macOS or Linux.",
+      "path": "plugins/reminders/skills/sync",
+      "metadata": {
+        "summary": "Imports an Apple Reminders list into the vault or exports the vault to it, with a plan to review before anything is written.",
+        "author": "tact-app",
+        "version": "0.1.0",
+        "tool": "reminders",
+        "tool-version-range": ">=0.1.0 <0.2.0"
+      }
+    }
+  ]
+}

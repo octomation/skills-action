@@ -1,55 +1,47 @@
 ---
 title: "Extra skills"
-description: "Publish more skills than the main one with a tool release, such as a review skill next to the skill that drives the CLI, and roll them out in the right order."
+description: "Publish more skills than the main one with a tool release, such as a review skill next to the skill that drives the CLI: the input extra-skills, the gate and what the plugin holds."
 ---
 
 # Extra skills
 
 A tool may publish more skills than its main one, such as a review skill next
 to the skill that drives its CLI. Agents see them as `<tool>:<name>`, e.g.
-`maintainer:review`. A tool with one skill needs none of this: its inputs,
-its `catalog.json` entry and its files in the catalog stay as they are.
+`maintainer:review`. A tool with one skill needs none of this.
 
 ## Add a skill
 
-1. Put the skill in the sibling folder of the main skill: with
-   `skill: skills/maintainer`, the skill `review` lives in `skills/review/`.
-   Its `name` equals the folder, `metadata.tool` is the tool, and the rest of
-   the frontmatter follows the rules of the main skill, `metadata.version`
-   equal to the release tag included.
-2. Register it in the catalog's `catalog.json`; a folder that is not
-   registered is not published.
+1. Put the skill in `skills/<name>/`, next to the main skill
+   `skills/<tool>/`. Its `name` equals the folder, `metadata.tool` is the
+   tool, and the rest of the frontmatter follows the rules of the main skill,
+   `metadata.version` equal to the release tag included.
+2. Ask an owner of the hub's organization to admit the name in `PUB_SKILLS`
+   for the tool's repository, as the tool itself is admitted: see
+   [The gate](/publish/#the-gate). A name not admitted makes `publish` refuse
+   with the command that admits it.
+3. Name it in the input `extra-skills` of `link`, `check` and `publish`, in
+   the order to show the skills, or run the [skills-action skill](/connect/)
+   with `--extra-skills`, which writes it into the three areas:
 
-   ```json
-   "maintainer": {
-     "repository": "octomation/maintainer",
-     "skill": "skills/maintainer",
-     "extra-skills": ["review"]
-   }
+   ```yaml
+   with:
+     command: publish
+     tool: maintainer
+     extra-skills: review
    ```
 
-3. Release the tool with the action at v0.2.0 or later.
+4. Run [`check`](/check/), then release the tool. Its `cd.hub.yml`
+   publishes every skill of the release.
 
-Skill names are unique across the catalog, since the skills CLI installs
-skills by name: an extra skill can't be named after a tool or another tool's
-extra skill.
+`extra-skills` takes names separated by spaces or new lines. A name repeated,
+a name that is not a skill name, or the name of the tool itself is refused.
+Skill names are unique across the hub, since the skills CLI installs skills by
+name: the gate gives one name to one repository, so a name that another tool
+already publishes is never admitted for yours.
 
-A new publication reads every registered skill at the release tag and fails
-if one is missing there, so register a skill only once the release that ships
-it is near. A registered skill that a published version lacks is valid.
-
-## Roll it out in order
-
-1. The catalog's CI moves to v0.2.0.
-2. The catalog registers `extra-skills`.
-3. The tool releases with both skills.
-
-The order matters because older versions read the registry differently:
-
-- `check` before v0.2.0 accepts the `extra-skills` key, but refuses a plugin
-  that holds `skills/<name>/` of an extra skill.
-- Publishers before v0.2.0 ignore `extra-skills` and publish the main skill
-  only, which `check` v0.2.0 and later accepts.
+A publication reads every skill it names at the release tag and fails if one
+is missing there. Add a name to `extra-skills` in the commit that adds its
+folder.
 
 ## What the plugin holds
 
@@ -80,7 +72,11 @@ maintainer v0.6.0 published it:
 }
 ```
 
-A tool with one skill has no `skills` key and no other change. `check`
-requires the plugin's skill folders to be those of `provenance.json`, each
-registered for the tool. The output `skills-digests` of `publish` lists every
+A tool with one skill has no `skills` key. The record lists every skill in
+`skills`, the main one first, each with its own `summary` and `platforms`
+from its `SKILL.md`. The output `skills-digests` of `publish` lists every
 published skill; `payload-digest` stays the digest of the main skill.
+
+A skill dropped from `extra-skills` in a later release leaves the hub with
+that release: `publish` removes every folder of `plugins/<tool>/` it does not
+write.

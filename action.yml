@@ -1,57 +1,140 @@
 name: OctoLab skills
 description: >-
-  Publishes a tool's released agent skills to a catalog, by default
-  octolab/skills, checks a catalog checkout, or reads the published record of one tool in it.
-  Run publish from the tool's release workflow after the GitHub release
-  exists; run check and inspect from the catalog's CI.
+  Publishes a tool's released agent skills to a skills hub with a record of
+  the tool, checks a working copy of the tool before its release, and gives
+  the link the neighbour hubs show of it. Run check in CI, link and publish
+  from .github/workflows/cd.hub.yml after the GitHub release exists; vet
+  checks a hub checkout.
 author: OctoLab
 
 branding:
   icon: package
   color: purple
 
+# The contract of v0.3.0: https://skills-action.octolab.org/. Inputs carry the
+# specifics of the skills channel only. The core of the record (name for
+# people, what it is, site, kind, theme, family, status, license, picture,
+# slogan) comes from the repository, its release and the files at the tag,
+# never from an input.
+
 inputs:
   command:
-    description: publish, check or inspect.
+    description: >-
+      check: the working copy, in CI and before the release tag. publish: the
+      released tag, into the hub; again for a tag already published, it
+      writes the record anew. link: the link the neighbour hubs show of the
+      tool, a JSON object in link-file. vet: check a hub checkout against the
+      schema of the records and the rule of plugin.json (needs cue on PATH).
+      inspect: read the published record of one tool in a hub checkout.
+      discovery: compare a saved listing of the skills CLI with what a hub
+      checkout publishes, offline.
     required: false
     default: publish
   tool:
-    description: publish, inspect. Tool name, e.g. indexit; publish requires it registered in catalog.json.
+    description: >-
+      check, publish, link, inspect. The name of
+      the tool: the folder skills/<tool> and the name of its main skill, a key
+      of the hub's gate PUB_SKILLS.
+    required: false
+  extra-skills:
+    description: >-
+      check, publish, link. The other skills of the tool, in the order to show
+      them, separated by spaces or new lines: skills/<name> each. Each name
+      is a key of PUB_SKILLS too, admitted for this repository; none may be
+      the tool's own name.
+    required: false
+    default: ''
+  platforms:
+    description: >-
+      check, publish. The platforms of the tool, from macos, linux and
+      windows, separated by spaces. Empty: not declared.
+    required: false
+    default: ''
+  embedded:
+    description: >-
+      check, publish, link. true when the binary of the tool installs these skills
+      itself (`<binary> skill install`). Declared, not verified.
+    required: false
+    default: 'false'
+  binary:
+    description: >-
+      check, publish, link. The command that installs the skills when embedded is
+      true; the tool name by default.
+    required: false
+    default: ''
+  mcp:
+    description: check, publish. true when the tool serves MCP tools. Declared, not verified.
+    required: false
+    default: 'false'
+  guide:
+    description: check, publish. https URL of the page about agents on the site of the project.
+    required: false
+    default: ''
+  catalog-repository:
+    description: >-
+      publish and link, required there. The hub, owner/name; there is no
+      default. check: with token, also check the hub's gate.
     required: false
   token:
-    description: publish. Token with contents write access to the catalog repository.
+    description: >-
+      publish: a token with contents write access to the hub and variables
+      read for its gate. check: optional, with catalog-repository, to check
+      the gate too.
     required: false
-  source-tag:
-    description: publish. Release tag of the tool, e.g. v0.2.0.
+  tag:
+    description: >-
+      publish, link: the released tag of the tool, vX.Y.Z; publish checks
+      out nothing and reads the files at the tag through the API. Empty for
+      publish: the newest stable vX.Y.Z of the repository (a publication
+      again by hand). check: the tag to come; off a tag the default (a branch
+      name) is ignored. metadata.version must match it.
     required: false
     default: ${{ github.ref_name }}
-  source-sha:
-    description: publish. Commit the workflow released.
+  links:
+    description: >-
+      publish. The links of the neighbour hubs, JSON {channel: link}, as the
+      job links of cd.hub.yml merges them. The record keeps the neighbours
+      the skills catalog declares (brew, install, vanity, changelog) with
+      their declared fields; empty or not JSON: no neighbours, a warning.
     required: false
-    default: ${{ github.sha }}
-  catalog-repository:
-    description: publish. Catalog repository.
+    default: ''
+  link-file:
+    description: link. Where to write the link, JSON; no link, no file.
     required: false
-    default: octolab/skills
+    default: ''
   github-token:
-    description: publish. Token that reads the tool repository; the workflow's own token by default.
+    description: check, publish, link. Token that reads the tool repository and its release; the workflow's own token by default.
     required: false
     default: ${{ github.token }}
   path:
-    description: check, inspect. Catalog checkout to check or read.
+    description: >-
+      check: the working copy of the tool. vet, inspect, discovery: the hub
+      checkout.
     required: false
     default: .
-  discovery:
-    description: check. Output of `npx skills add <catalog> --skill '*' --json` to compare with the published plugins.
+  mode:
+    description: vet. transition (default) or strict, once every record is published.
+    required: false
+    default: transition
+  listing:
+    description: >-
+      discovery. Path of the saved listing of the skills CLI: resolveSource of
+      the package skills on the hub checkout, as JSON (docs: discovery).
     required: false
 
 outputs:
   changed:
-    description: publish. Whether this run wrote a new publication.
+    description: publish. Whether this run wrote anything.
   catalog-commit:
-    description: publish. Catalog commit that holds this release.
+    description: publish. Hub commit that holds the change, or the publication of the tag when nothing changed.
   catalog-tag:
-    description: publish. Catalog tag of this release, <tool>--v<version>.
+    description: publish. Hub tag of this release, <tool>--v<version>.
+  record:
+    description: >-
+      publish: the record as the hub gets it, JSON. check: its preview, without
+      profile, publisher, tag, sha, published_at, slogan and links.
+  warnings:
+    description: check, publish. JSON list of the warnings, {field, class, code, detail} each.
   payload-digest:
     description: publish. Digest of the main skill's directory.
   skills-digests:
@@ -66,6 +149,8 @@ outputs:
     description: inspect. Commit the release tag pointed at.
   skills-paths:
     description: inspect. JSON object of every published skill's name and path in the tool's repository, the main skill first.
+  link:
+    description: link. The link of the tool, JSON {url, install, skills}; empty when there is none.
 
 runs:
   using: node24

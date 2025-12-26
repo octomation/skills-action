@@ -39,13 +39,22 @@ jobs:
 
     steps:
       - name: Checkout the tag
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
       - name: Set up Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24 }
+
+      # The tests vet hub states, as in ci.
+      - name: Set up cue for the checks of a hub
+        run: |
+          node --input-type=module -e "
+            const { ensureCue } = await import('./scripts/cue.mjs')
+            const dir = await ensureCue(process.env.RUNNER_TEMP)
+            if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
+          "
 
       # a release locks its tag for good: check everything before it exists
       - name: Check the tag
@@ -72,6 +81,14 @@ jobs:
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::${TAG}: the tagged commit is not on main"
+            exit 1
+          fi
+          # The publisher in frozen records and the action's own skill come
+          # from package.json: it must name the tag (tests/version.test.mjs
+          # checks the skill and the pins against it).
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${TAG}" ]; then
+            echo "::error::${TAG}: package.json has version ${version}"
             exit 1
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -177,7 +194,7 @@ jobs:
 
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
 
       - name: Send notification
@@ -186,3 +203,11 @@ jobs:
           emoji: 🚀
           channel: ${{ secrets.SLACK_WEBHOOK }}
           success: ${{ ! contains(needs.*.result, 'failure') }}
+
+  hub:
+    needs: [ release ]
+    if: ${{ !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/cd.hub.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

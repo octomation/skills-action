@@ -1,0 +1,10 @@
+      # hub:link:skills v1
+      - name: Link skills
+        continue-on-error: true
+        uses: octomation/skills-action@v0.3.0 # pin: sha after release
+        with:
+          command: link
+          tag: ${{ needs.tag.outputs.tag }}
+          link-file: .hub-links/skills.json
+          catalog-repository: __HUB__
+__LINK_INPUTS__      # /hub:link:skills

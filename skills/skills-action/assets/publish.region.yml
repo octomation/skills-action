@@ -1,0 +1,31 @@
+  # hub:publish:skills v1
+  skills:
+    name: Skills
+    needs: [ tag, links ]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+      # Minted without permission-* inputs: publish writes the hub and reads
+      # its variable PUB_SKILLS, which no permission-* input of this action
+      # grants; the token gets every permission of the App's installation.
+      - name: Mint the hub token
+        id: hub-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.OCTOLAB_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.OCTOLAB_RELEASER_KEY }}
+          owner: __HUB_OWNER__
+          repositories: __HUB_NAME__
+      - name: Publish skills
+        uses: octomation/skills-action@v0.3.0 # pin: sha after release
+        with:
+          command: publish
+          tag: ${{ needs.tag.outputs.tag }}
+          links: ${{ needs.links.outputs.links }}
+          catalog-repository: __HUB__
+          token: ${{ steps.hub-token.outputs.token }}
+__INPUTS__  # /hub:publish:skills

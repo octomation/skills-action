@@ -1,0 +1,319 @@
+#!/usr/bin/env node
+// Connects a tool repository to the OctoLab skills hub (stage 7 delta, Д14):
+//   1. AGENTS.md: the common block hub:presentation v2 and the block
+//      hub:skills v2 after the shared algorithm of the four hub skills, and a
+//      step about og.png turned into thumb.png (agents.mjs);
+//   2. .github/workflows/cd.hub.yml: the skeleton of Д14.1 when it is not
+//      there, the step Link skills and the job skills in their areas;
+//   3. the release workflow (on a push of tags): the job hub after the job
+//      that makes the release, or a minimal cd.yml when there is none;
+//   4. the CI workflow (on pull_request): the job hub-check and the step
+//      Check skills in its area, or ci.hub.yml when there is none;
+//   5. what is left to people: the secrets of the App token and the admission
+//      of the names in the hub's gate PUB_SKILLS.
+// A refusal (a broken marker, a pair not closed, an area twice) writes no
+// file. Text outside the markers stays, but for the og.png step (rule 8) and
+// the job added at the end of jobs:.
+//
+//   node connect.mjs [--repo <dir>] [--tool <name>] [--extra-skills "<a b>"]
+//     [--platforms "<macos linux>"] [--embedded true] [--binary <name>]
+//     [--mcp true] [--guide <https URL>] [--hub owner/name] [--dry-run]
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { connect, parseBlock } from './agents.mjs'
+import { Refusal, asset, cdHub, checkJob, hubJob, makesRelease } from './hubfiles.mjs'
+import { parseWorkflow } from './workflows.mjs'
+
+// admission is the one command an owner runs; the same text publish puts in
+// its refusal.
+// The names the hub accepts (the skill contract): kebab-case, at most 64
+// characters, not all digits. A repository and a hub are owner/name of GitHub.
+export const isSkillName = (n) => typeof n === 'string' && n.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n) && !/^\d+$/.test(n)
+export const isRepository = (r) => typeof r === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(r) && !/\/\.\.?$/.test(r)
+
+export function admission(hub, names, repository) {
+  if (!isRepository(hub)) throw new Error(`hub: ${hub} is not owner/name`)
+  if (!isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
+  for (const n of names) if (!isSkillName(n)) throw new Error(`${n} is not a skill name`)
+  const [org, name] = hub.split('/')
+  const list = JSON.stringify(names)
+  // jq refuses a name the gate gives to another repository (one name, one
+  // repository); the value goes from jq to gh through a shell variable only
+  // when reading the gate and jq succeeded and gave a value, so a refusal or
+  // a failed read leaves the gate as it was.
+  const program = `. as $g | ${list} as $n | ($n | map(select($g[.] != null and $g[.] != $id))) as $taken | if ($taken | length) > 0 then error("taken by another repository: \\($taken | join(", "))") else $g + ($n | map({(.): $id}) | add) end`
+  return (
+    `id=$(gh api repos/${repository} --jq .id) && ` +
+    `cur=$(gh variable get PUB_SKILLS --org ${org}) && [ -n "$cur" ] && ` +
+    `gate=$(printf '%s' "$cur" | jq -c --argjson id "$id" '${program}') && [ -n "$gate" ] && ` +
+    `gh variable set PUB_SKILLS --org ${org} --visibility selected --repos ${name} --body "$gate"`
+  )
+}
+
+const ASSETS = fileURLToPath(new URL('../assets/', import.meta.url))
+export const HUB = 'octolab/skills'
+export const SECRETS = ['OCTOLAB_RELEASER_CLIENT_ID', 'OCTOLAB_RELEASER_KEY']
+const ACTION = 'octomation/skills-action'
+
+export const blocks = () => ({
+  common: parseBlock(readFileSync(join(ASSETS, 'presentation-block.md'), 'utf8')),
+  channel: parseBlock(readFileSync(join(ASSETS, 'skills-block.md'), 'utf8')),
+})
+
+// The inputs of the channel each area carries, in this order; link takes
+// the ones that change the link.
+const INPUTS = ['tool', 'extra-skills', 'platforms', 'embedded', 'binary', 'mcp', 'guide']
+const LINK_INPUTS = ['tool', 'extra-skills', 'embedded', 'binary']
+
+// yamlValue writes a value of an input: true and false quoted (inputs are
+// strings), the rest plain; the values are checked before.
+const yamlValue = (v) => (v === 'true' || v === 'false' ? `'${v}'` : v)
+
+export function renderInputs(inputs, names, indent) {
+  return names
+    .filter((k) => inputs[k] !== undefined && inputs[k] !== '')
+    .map((k) => `${' '.repeat(indent)}${k}: ${yamlValue(inputs[k])}\n`)
+    .join('')
+}
+
+// SELF_USES is the reference of this action in the areas of its own
+// repository: the code of the commit being released (Д14.6). A pin by SHA
+// cannot name the commit it is written in.
+const SELF_USES = 'uses: ./'
+
+// isSelf tells whether the repository is this action's own: action.yml in its
+// root and the name octomation/skills-action.
+export const isSelf = (repo, repository) => existsSync(join(repo, 'action.yml')) && (repository || '').toLowerCase() === ACTION
+
+// areas are the texts of the skills channel for cd.hub.yml and CI; in the
+// action's own repository (self) they call it by ./.
+export function areas(inputs, hub = HUB, { self = false } = {}) {
+  const [owner, name] = hub.split('/')
+  const fill = (t) => {
+    t = t.replaceAll('__HUB__', hub).replaceAll('__HUB_OWNER__', owner).replaceAll('__HUB_NAME__', name)
+    return self ? t.replace(new RegExp(`uses: ${ACTION}@[^\\n]*`, 'g'), SELF_USES) : t
+  }
+  return {
+    link: fill(asset('link.region.yml')).replace('__LINK_INPUTS__', renderInputs(inputs, LINK_INPUTS, 10)),
+    publish: fill(asset('publish.region.yml')).replace('__INPUTS__', renderInputs(inputs, INPUTS, 10)),
+    check: fill(asset('check.region.yml')).replace('__INPUTS__', renderInputs(inputs, INPUTS, 10)),
+  }
+}
+
+// checkInputs refuses a value that would not be a plain YAML scalar of its
+// input: the values go into workflow files.
+export function checkInputs(inputs) {
+  const bad = []
+  if (!isSkillName(inputs.tool)) bad.push(`${inputs.tool}: not a skill name (kebab-case, at most 64 characters, not all digits); name the tool with --tool`)
+  for (const n of (inputs['extra-skills'] || '').split(' ').filter(Boolean)) if (!isSkillName(n)) bad.push(`${n}: not a skill name (kebab-case, at most 64 characters, not all digits)`)
+  if (inputs.platforms && !/^(macos|linux|windows)( (macos|linux|windows))*$/.test(inputs.platforms)) bad.push(`--platforms: macos, linux or windows, separated by spaces`)
+  for (const k of ['embedded', 'mcp']) if (inputs[k] && !['true', 'false'].includes(inputs[k])) bad.push(`--${k}: true or false`)
+  if (inputs.binary && !isSkillName(inputs.binary)) bad.push(`--binary: a command name`)
+  if (inputs.guide && !/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]*)?$/.test(inputs.guide)) bad.push(`--guide: an https URL`)
+  if (bad.length) throw new Error(bad.join('; '))
+}
+
+const workflowsOf = (repo) => {
+  const dir = join(repo, '.github', 'workflows')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => /\.ya?ml$/.test(f))
+    .sort()
+    .map((f) => ({ f, path: join(dir, f), text: readFileSync(join(dir, f), 'utf8') }))
+}
+
+// onTags tells whether a workflow runs on a push of tags.
+const onTags = (w) => w.wf.on.includes('push') && /^\s+tags(-ignore)?:/m.test(w.text.slice(0, w.text.search(/^jobs:/m) >>> 0))
+
+// plan computes every file to write, or throws: nothing is written before
+// all of them are known. Returns { files: [{ path, text, before }], notes }.
+export function plan(repo, inputs, hub = HUB, { self = false } = {}) {
+  const notes = []
+  if (self) notes.push(`the repository of ${ACTION} itself: its areas call the action by ./, the code of the commit being released; the areas of other channels pin their actions by SHA as usual`)
+  // One planned text per path: a workflow that both releases and runs on
+  // pull requests gets the job hub and the job hub-check, one after the other.
+  const planned = new Map()
+  const add = (path, text, before) => {
+    const first = planned.get(path)?.before
+    planned.set(path, { path, text, before: first === undefined ? before : first })
+  }
+  const textOf = (w) => planned.get(w.path)?.text ?? w.text
+  const a = areas(inputs, hub, { self })
+  const all = workflowsOf(repo).map((w) => ({ ...w, wf: parseWorkflow(w.text) }))
+  const dir = join(repo, '.github', 'workflows')
+
+  // 1. cd.hub.yml.
+  const hubPath = join(dir, 'cd.hub.yml')
+  const hubBefore = existsSync(hubPath) ? readFileSync(hubPath, 'utf8') : null
+  const h = cdHub(hubBefore, a, '.github/workflows/cd.hub.yml')
+  notes.push(...h.notes)
+  add(hubPath, h.text, hubBefore)
+
+  // 2. The release workflow and its job hub.
+  const others = all.filter((w) => !['cd.hub.yml', 'ci.hub.yml'].includes(w.f))
+  const callers = others.filter((w) => w.text.includes('./.github/workflows/cd.hub.yml'))
+  const releasing = others.filter(onTags)
+  if (callers.length) {
+    // The job hub is there (it is known by its name and its uses).
+  } else if (releasing.length === 0) {
+    const path = join(dir, 'cd.yml')
+    if (existsSync(path)) notes.push(`.github/workflows/cd.yml exists but does not run on tags; nothing written: call cd.hub.yml from the release workflow by hand (assets/hub.job.yml)`)
+    else {
+      add(path, asset('cd.yml'), null)
+      notes.push('.github/workflows/cd.yml: no release workflow; written: on a push of v* tags, the job hub alone')
+    }
+  } else {
+    const found = releasing.flatMap((w) => w.wf.jobs.filter((j) => j.steps.some(makesRelease)).map((j) => ({ w, j })))
+    if (found.length !== 1) {
+      notes.push(`the job that makes the release is ${found.length ? 'not one' : 'not found'} in ${releasing.map((w) => w.f).join(', ')}; nothing written. Add after it:\n${asset('hub.job.yml').replaceAll('__JOB__', '<job>')}`)
+    } else {
+      const { w, j } = found[0]
+      const r = hubJob(textOf(w), j.id, `.github/workflows/${w.f}`)
+      notes.push(...r.notes)
+      add(w.path, r.text, w.text)
+    }
+  }
+
+  // 3. CI: the job hub-check.
+  const ci = all.find((w) => w.f === 'ci.hub.yml') || (() => {
+    const pr = others.filter((w) => w.wf.on.includes('pull_request'))
+    return pr.find((w) => /^\s+# hub:check begin\s*$/m.test(w.text)) || (pr.length === 1 ? pr[0] : pr.find((w) => w.f === 'ci.yml') || null)
+  })()
+  if (ci) {
+    const r = checkJob(textOf(ci), a.check, `.github/workflows/${ci.f}`)
+    notes.push(...r.notes)
+    add(ci.path, r.text, ci.text)
+  } else {
+    const r = checkJob(null, a.check, '.github/workflows/ci.hub.yml')
+    notes.push(...r.notes)
+    add(join(dir, 'ci.hub.yml'), r.text, null)
+  }
+
+  // 4. Workflows of the old layout: a call of the action outside the areas.
+  for (const w of others) {
+    if (w === ci) continue
+    const uses = w.wf.jobs.some((j) => j.steps.some((st) => (st.uses || '').toLowerCase().startsWith(`${ACTION}@`)))
+    if (uses) notes.push(`.github/workflows/${w.f} calls ${ACTION} outside cd.hub.yml and the job hub-check: the layout of v0.3.0 publishes from cd.hub.yml; remove that job (or the file) with the user's word`)
+  }
+  const files = [...planned.values()].filter((f) => f.text !== f.before)
+  return { files, notes }
+}
+
+// leftover is what a person does: no value of a secret or of the gate is
+// read or printed, only the commands.
+export function leftover({ tool, extra, hub, repository }) {
+  const names = [tool, ...extra]
+  const app = `The job skills of cd.hub.yml mints the hub's token with the GitHub App of ${SECRETS.join(' and ')} (secrets: inherit from cd.yml). Its installation on ${hub} must have Contents: write and Variables: read; if Variables is missing, add it in the App's settings and accept it in the installation.`
+  if (!repository) {
+    return [app, `The repository has no origin on GitHub: rerun with --repository <owner>/<name> to get the command for the admission of ${names.join(', ')} in PUB_SKILLS of ${hub}.`]
+  }
+  return [
+    app,
+    `An owner of the organization of ${hub} admits ${names.join(', ')} for this repository in PUB_SKILLS (the value stays in shell variables, never shown or saved):`,
+    `  ${admission(hub, names, repository)}`,
+    '  Until it is done, publish is refused with this same command in its message; then rerun the failed job.',
+  ]
+}
+
+const FLAGS = {
+  '--repo': 'repo',
+  '--tool': 'tool',
+  '--extra-skills': 'extra',
+  '--platforms': 'platforms',
+  '--embedded': 'embedded',
+  '--binary': 'binary',
+  '--mcp': 'mcp',
+  '--guide': 'guide',
+  '--hub': 'hub',
+  '--repository': 'repository',
+}
+
+export function parseArgs(argv) {
+  const opts = { repo: '.', tool: null, extra: '', hub: HUB, repository: null, dryRun: false }
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--dry-run') {
+      opts.dryRun = true
+      continue
+    }
+    const [flag, inline] = argv[i].split(/=(.*)/s)
+    if (!FLAGS[flag]) throw new Error(`unknown option ${flag}`)
+    opts[FLAGS[flag]] = inline ?? argv[++i]
+  }
+  return opts
+}
+
+// gitConfigOf finds the config of a checkout: .git/config, or through the
+// gitdir of a worktree (.git as a file) and its commondir.
+function gitConfigOf(repo) {
+  const dot = join(repo, '.git')
+  if (!statSync(dot).isFile()) return join(dot, 'config')
+  const gitdir = resolve(repo, /^gitdir: (.+)$/m.exec(readFileSync(dot, 'utf8'))[1].trim())
+  const common = join(gitdir, 'commondir')
+  return join(existsSync(common) ? resolve(gitdir, readFileSync(common, 'utf8').trim()) : gitdir, 'config')
+}
+
+// originOf reads owner/name of the remote origin from the git config.
+function originOf(repo) {
+  try {
+    const config = readFileSync(gitConfigOf(repo), 'utf8')
+    const url = /\[remote "origin"\][^[]*?url = (\S+)/.exec(config)?.[1]
+    return url ? /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(url)?.[1] || null : null
+  } catch {
+    return null
+  }
+}
+
+export function run(opts, write = (s) => process.stdout.write(s)) {
+  const repo = resolve(opts.repo)
+  const skillsDir = join(repo, 'skills')
+  const tool = opts.tool || (existsSync(skillsDir) && readdirSync(skillsDir).length === 1 ? readdirSync(skillsDir)[0] : null) || basename(repo)
+  const extra = (opts.extra || '').split(/[\s,]+/).filter(Boolean)
+  const repository = opts.repository || originOf(repo)
+  if (!isRepository(opts.hub)) throw new Error(`--hub: ${opts.hub} is not owner/name`)
+  if (repository && !isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
+  const inputs = { tool, 'extra-skills': extra.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, mcp: opts.mcp, guide: opts.guide }
+  for (const k of Object.keys(inputs)) if (typeof inputs[k] === 'string') inputs[k] = inputs[k].trim().replace(/\s+/g, ' ')
+  if (inputs.embedded === 'false') delete inputs.embedded
+  if (inputs.mcp === 'false') delete inputs.mcp
+  checkInputs(inputs)
+  const { common, channel } = blocks()
+
+  // Every file is computed first; a refusal writes nothing.
+  const agentsPath = join(repo, 'AGENTS.md')
+  const before = existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : ''
+  const { text, notes } = connect(before, common, channel)
+  let wf
+  try {
+    wf = plan(repo, inputs, opts.hub, { self: isSelf(repo, repository) })
+  } catch (err) {
+    if (err instanceof Refusal) throw new Error(`${err.message}; nothing written`)
+    throw err
+  }
+  const files = [...(text !== before ? [{ path: agentsPath, text, before }] : []), ...wf.files]
+  for (const f of files) {
+    if (!opts.dryRun) {
+      mkdirSync(join(f.path, '..'), { recursive: true })
+      writeFileSync(f.path, f.text)
+    }
+    write(`${opts.dryRun ? 'would write' : 'wrote'} ${f.path.slice(repo.length + 1)}\n`)
+  }
+  if (!files.length) write('nothing to change: the blocks and the areas are in place\n')
+  for (const n of [...notes, ...wf.notes]) write(`note: ${n}\n`)
+
+  write('\nLeft to people:\n')
+  for (const l of leftover({ tool, extra, hub: opts.hub, repository })) write(`${l}\n`)
+  write(`\nNow run check and fix what it refuses:\n  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${tool}${extra.length ? ` --extra-skills "${extra.join(' ')}"` : ''}\n`)
+  return { tool, text, notes: [...notes, ...wf.notes], files }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  try {
+    run(parseArgs(process.argv.slice(2)))
+  } catch (err) {
+    console.error(`connect: ${err.message}`)
+    process.exit(1)
+  }
+}

@@ -1,22 +1,24 @@
 ---
 title: "Inspect a published plugin"
-description: "Read what a catalog checkout publishes for one tool, at any commit or tag, offline, so a workflow never parses provenance.json itself."
+description: "Read what a hub checkout publishes for one tool, at any commit or tag, offline, so a workflow never parses provenance.json itself."
 ---
 
 # Inspect a published plugin
 
-`inspect` reads what a catalog checkout publishes for one tool, at any commit
-or tag of the catalog, so a workflow never parses `provenance.json` itself.
-It reads `plugins/<tool>/` only: no `catalog.json`, since the registry of
-today can't judge an older tag, and no token, network, git or `claude`.
+`inspect` reads what a hub checkout publishes for one tool, at any commit or
+tag of the hub, so a workflow never parses `provenance.json` itself. It reads
+`plugins/<tool>/` only: not the record `catalog/<tool>/index.json`, the
+history `history/<tool>/` nor `catalog.json`, and no token, network, git or
+`claude`. Its inputs and outputs
+are those of v0.2, and it reads every publication made since v0.1.
 
-It is meant for the catalog's install check, run on each tag with the pin of
-its `check`:
+It is meant for the hub's install check, run on each tag with the pin of its
+[`vet`](/vet/), and it is the check that hashes the payloads:
 
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.2.1
+  uses: octomation/skills-action@v0.3.0 # pin: sha after release
   with:
     command: inspect
     tool: ${{ matrix.tool }}
@@ -37,7 +39,7 @@ its `check`:
 | :-- | :-- | :-- |
 | `command` | `publish` | `inspect` |
 | `tool` | | tool name, the folder `plugins/<tool>/` |
-| `path` | `.` | catalog checkout to read |
+| `path` | `.` | hub checkout to read |
 
 ## Outputs
 
@@ -66,10 +68,10 @@ It reads both forms of the record, with `skills` and without.
 
 ## Locally
 
-In a checkout of the catalog it prints the same as JSON:
+In a checkout of the hub it prints the same as JSON:
 
 ```bash
-npx --yes github:octomation/skills-action#v0.2.1 inspect maintainer
+npx --yes github:octomation/skills-action#v0.3.0 inspect maintainer
 ```
 
 ```json

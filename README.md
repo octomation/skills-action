@@ -1,189 +1,232 @@
 # 📚 Skills action
 
-A GitHub Action that moves a tool's agent skill from the tool's repository to
-the [octolab/skills](https://github.com/octolab/skills) catalog, checks the
-catalog, and reads what it publishes for a tool. The skill lives and changes
-in the tool's repository; on a stable release the tool's workflow calls this
-action, which copies the skill into the catalog together with the manifests
-that make it installable by Claude Code, Codex and the skills CLI.
-Documentation: <https://skills-action.octolab.org/>.
-<!-- 📚 Publish OctoLab agent skills to octolab/skills. -->
+A GitHub Action that keeps a tool's agent skills and its card in a skills hub,
+such as [octolab/skills](https://github.com/octolab/skills). The skills live
+and change in the tool's repository. Before the release tag, `check` shows the
+record the hub will hold and refuses what the release would be refused for;
+from the release, `publish` copies the skills into the hub with a record of the
+tool built from the repository itself, in one signed commit with its own tag;
+in the hub, `describe` rewrites the records from the repositories on a
+schedule, `vet` checks a hub checkout, and `discovery` checks what the skills
+CLI finds in it. Documentation:
+<https://skills-action.octolab.org/>.
+<!-- 📚 Publish OctoLab agent skills to a skills hub. -->
 
 ## 🚀 Publish from a tool
 
-Run it from the tool's release workflow, after the GitHub release exists:
+One workflow checks the skills on pull requests and publishes them once the
+GitHub release exists:
 
 ```yaml
-- name: Mint the catalog token
-  id: catalog
-  uses: actions/create-github-app-token@v3.3.0
-  with:
-    client-id: ${{ secrets.OCTOLAB_RELEASER_CLIENT_ID }}
-    private-key: ${{ secrets.OCTOLAB_RELEASER_KEY }}
-    owner: octolab
-    repositories: skills
-    permission-contents: write
-- name: Publish the agent skill
-  id: skill
-  uses: octomation/skills-action@vX.Y.Z
-  with:
-    tool: indexit
-    token: ${{ steps.catalog.outputs.token }}
+name: Skills hub
+
+on:
+  pull_request:
+    paths: [ 'skills/**', 'README.md', 'docs/public/thumb.png' ]
+  release:
+    types: [ published ]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Checking the skills
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v7.0.1
+      - name: Check before the tag
+        uses: octomation/skills-action@v0.3.0
+        with:
+          command: check
+          tool: indexit
+
+  publish:
+    name: Publishing the skills
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Publish the release
+        uses: octomation/skills-action@v0.3.0
+        with:
+          command: publish
+          tool: indexit
+          catalog-repository: octolab/skills
+          token: ${{ secrets.SKILLS_HUB_TOKEN }}
+          source-tag: ${{ github.event.release.tag_name }}
 ```
+
+Before the first release:
+
+1. The main skill is `skills/<tool>/SKILL.md`, its `name` the tool, with
+   `metadata.version` equal to the release tag without `v`,
+   `metadata.tool` and `metadata.tool-version-range`; `metadata.summary` and
+   `metadata.platforms` are optional.
+2. An owner of the hub's organization admits the tool and each extra skill in
+   the hub's variable `PUB_SKILLS`, `{"<name>": <repository id>}`. Without it
+   `publish` refuses and its message carries the command that admits them.
+3. The secret `SKILLS_HUB_TOKEN` holds a token with contents write on the hub
+   and read access to its Actions variables.
 
 Pin the action to a release tag; Dependabot proposes the next one. Every
 version is an immutable GitHub release: while the release exists its tag
-can't be moved or deleted, and the tag name can never be reused.
-The action runs on the runner's own Node.js, with no setup step.
+can't be moved or deleted, and the tag name can never be reused. The action
+runs on the runner's own Node.js, with no setup step.
+
+The card of the tool is never an input: its name for people, what it is, site,
+kind, theme, family, status, license, picture and slogan come from the
+repository, its release and the files at the tag. The inputs carry only what
+is specific to skills.
+
+### Inputs of `publish` and `check`
 
 | Input | Default | |
 |:------|:--------|:--|
-| `tool` | | tool name registered in the catalog's `catalog.json` |
-| `token` | | token with contents write access to the catalog |
-| `source-tag` | `github.ref_name` | release tag of the tool, `vX.Y.Z` |
-| `source-sha` | `github.sha` | commit the workflow released |
-| `catalog-repository` | `octolab/skills` | catalog to publish to |
-| `github-token` | `github.token` | token that reads the tool repository |
+| `command` | `publish` | `publish` or `check` |
+| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
+| `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
+| `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
+| `embedded` | `false` | `true` when the tool's binary installs these skills itself; declared, not verified |
+| `binary` | the tool | the command that installs them, when `embedded` is `true` |
+| `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
+| `guide` | | https URL of the page about agents on the project's site |
+| `catalog-repository` | | the hub, `owner/name`; required by `publish`, no default. `check` with `token` also checks the gate |
+| `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
+| `source-tag` | `github.ref_name` | `publish`: the release tag, `vX.Y.Z`; `check`: the tag to come, ignored off a tag |
+| `source-sha` | `github.sha` | `publish`: the commit the workflow released |
+| `github-token` | `github.token` | reads the tool repository and its release |
+| `path` | `.` | `check`: the working copy |
+
+### Outputs
+
+| Output | Command | |
+|:-------|:--------|:--|
+| `changed` | publish | whether this run wrote anything |
+| `catalog-commit` | publish | hub commit that holds the release |
+| `catalog-tag` | publish | hub tag of the release, `<tool>--vX.Y.Z` |
+| `record` | publish, check | JSON of the record as the hub gets it; for `check`, its preview |
+| `warnings` | publish, check | JSON list of `{field, class, code, detail}` |
+| `payload-digest` | publish | `octolab-skill-sha256-v1` digest of the main skill |
+| `skills-digests` | publish | JSON object of every published skill and its digest, the main skill first |
+
+`publish` refuses on identity and the artifact: a name not admitted in
+`PUB_SKILLS` or admitted for another repository, a repository other than the
+workflow's, an unsigned or lightweight tag, a tag that doesn't point at
+`source-sha`, a missing, draft or prerelease GitHub release, a skill that
+breaks the contract or whose `metadata.version` is not the tag. A field of
+the card in a wrong form, or a bad input, is written as `null` with a
+warning. A published release is frozen: running it again writes nothing, and
+the same version with other files is refused.
+
+If the release is created by `GITHUB_TOKEN`, no `release` workflow starts:
+follow the workflow that creates it with `workflow_run`, and pass
+`source-tag: ${{ github.event.workflow_run.head_branch }}` and
+`source-sha: ${{ github.event.workflow_run.head_sha }}`.
+
+## 🔍 Check before the tag
+
+`check` reads the working copy and the repository's settings, prints the
+preview of the record and its warnings, and refuses exactly where `publish`
+would refuse or write `null`. At a terminal, from a clone of the action:
+
+```bash
+node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3
+```
+
+The repository comes from the `origin` of the working copy or
+`--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
+`--hub owner/name` with `CATALOG_TOKEN` checks the gate too.
+
+## 🔄 Describe in the hub
+
+The hub's workflow runs `describe` daily: it reads every tool's repository by
+its id and rewrites the records, `plugin.json` and the tool's entry of
+`marketplace.json`, then runs `vet` and pushes one commit with the trailer
+`Described-by: octomation/skills-action@vX.Y.Z`. A tool it can't read is left
+as it was and listed in `skipped`.
+
+```yaml
+- name: Describe the tools again
+  id: describe
+  uses: octomation/skills-action@v0.3.0
+  with:
+    command: describe
+    gate: ${{ vars.PUB_SKILLS }}
+    token: ${{ github.token }}
+```
+
+| Input | Default | |
+|:------|:--------|:--|
+| `token` | | the hub's `GITHUB_TOKEN` with contents write; required |
+| `gate` | | the value of `PUB_SKILLS`, for tools without a record of schema 2 |
+| `tool` | | only this tool |
+| `path` | `.` | hub checkout |
+| `catalog-repository` | `github.repository` | the hub to push to, when the workflow runs elsewhere |
 
 | Output | |
 |:-------|:--|
-| `changed` | whether this run wrote a new publication |
-| `catalog-commit` | catalog commit that holds the release |
-| `catalog-tag` | catalog tag of the release, `<tool>--vX.Y.Z` |
-| `payload-digest` | `octolab-skill-sha256-v1` digest of the main skill |
-| `skills-digests` | JSON object of every published skill and its digest, e.g. `{"indexit":"sha256:…"}` |
+| `changed` | whether this run pushed a commit |
+| `catalog-commit` | the commit it pushed |
+| `warnings` | JSON list of `{tool, field, class, code, detail}` |
+| `skipped` | JSON list of `{tool, reason}` |
 
-`source-tag` and `source-sha` default to the tag push that triggered the
-workflow. To re-run a publication from `workflow_dispatch`, pass both
-explicitly: on a branch they would be the branch name and its head.
+## 🩺 Vet a hub checkout
 
-The action:
-
-1. Reads `catalog.json` from the catalog's `main` and requires the caller's
-   repository to be the tool's registered repository.
-2. Requires the release tag to be annotated, signed and verified by GitHub, to
-   point at the released commit, and to have a published, non-prerelease GitHub
-   release.
-3. Reads every registered skill directory at that commit with
-   `github-token`, validates it, and requires `metadata.version` to equal
-   the tag.
-4. Writes `plugins/<tool>/` and regenerates `marketplace.json` in one
-   `createCommitOnBranch` call, `chore(<tool>): publish vX.Y.Z`. If another
-   tool published first, it re-reads `main` and retries; if the tool's
-   registration changed meanwhile, it stops.
-5. Tags the commit `<tool>--vX.Y.Z` only after GitHub reports it verified.
-
-Running it again is safe:
-
-| State | Result |
-| --- | --- |
-| Tag exists with the same source and files | success, nothing written |
-| Same, after the registry gained an extra skill | success, nothing written: a replay compares with its own `provenance.json` |
-| Version on `main` without its tag | tag the commit that published it, after checking it and only if GitHub shows it verified |
-| Another run created the tag for the same publication | success |
-| Tag exists with a different source or files | failure: the release is frozen |
-| No tag for this version, `main` holds a newer one | failure: no downgrades |
-
-"Same files" means the files are hashed again, not the digest recorded in
-`provenance.json` trusted. Submodules, symlinks and dotfiles in a skill fail
-the publication. Payload files are published as regular files: executable
-bits are not kept.
-
-## 🧩 Extra skills
-
-A tool may publish more skills than its main one, such as a review skill next
-to the skill that drives its CLI. Agents see them as `<tool>:<name>`, e.g.
-`maintainer:review`.
-
-1. Put the skill in the sibling folder of the main skill: with `skill:
-   skills/maintainer`, the skill `review` lives in `skills/review/`. Its
-   `name` equals the folder, `metadata.tool` is the tool, and the rest of the
-   frontmatter follows the rules of the main skill, `metadata.version` equal
-   to the release tag included.
-2. Register it in the catalog's `catalog.json`; a folder that is not
-   registered is not published. Skill names are unique across the catalog,
-   since the skills CLI installs skills by name: an extra skill can't be
-   named after a tool or another tool's extra skill.
-
-   ```json
-   "maintainer": {
-     "repository": "octomation/maintainer",
-     "skill": "skills/maintainer",
-     "extra-skills": ["review"]
-   }
-   ```
-
-3. Release the tool with the action at v0.2.0 or later. A new publication
-   reads every registered skill at the release tag and fails if one is
-   missing there, so register a skill only once the release that ships it is
-   near; a registered skill that a published version lacks is valid.
-
-Roll it out in this order: the catalog's CI moves to v0.2.0 first, then the
-catalog registers `extra-skills`, then the tool releases with both skills.
-`check` before v0.2.0 accepts the `extra-skills` key, but refuses a plugin
-that holds `skills/<name>/` of an extra skill.
-
-The plugin then holds `skills/<tool>/` and `skills/<name>/` for every
-published skill. `provenance.json` keeps `version`, `source` and `digest` of
-the main skill, and adds `skills`, a map from each published skill, the main
-one first and then in the order of `extra-skills`, to its `path` in the tool's
-repository and its digest, computed with `digest.algorithm` over that folder
-alone. A tool with one skill has no `skills` key and no other change. `check`
-requires the plugin's skill folders to be those of `provenance.json`, each
-registered for the tool.
-
-Publishers before v0.2.0 ignore `extra-skills` and publish the main skill
-only, which `check` v0.2.0 and later accepts.
-
-## 🔍 Check the catalog
-
-The catalog's CI runs the same code on its checkout:
+`vet` checks every record against `schema/record.cue`, and `provenance.json`,
+`plugin.json` and `marketplace.json` against the record. It reads files only
+and needs `cue` v0.18, which the action installs and verifies itself.
 
 ```yaml
-- name: Check the catalog
-  uses: octomation/skills-action@vX.Y.Z
+- name: Check the hub
+  uses: octomation/skills-action@v0.3.0
   with:
-    command: check
-    discovery: ${{ runner.temp }}/skills.json # optional
+    command: vet
+    mode: transition # or strict, once every tool has a record of schema 2
 ```
 
-`check` fails if a generated file is stale, the registry, a payload, a digest
-or a `<tool>--v*` tag is invalid, or `claude plugin validate` reports a
-finding; it needs `claude` on `PATH`. `discovery` is the absolute path to the
-output of `npx skills add <catalog> --skill '*' --json`, compared with the
-published skills of every plugin. `path` selects a checkout other than the workspace.
+| Input | Default | |
+|:------|:--------|:--|
+| `path` | `.` | hub checkout |
+| `mode` | `transition` | `transition` accepts what old pins still write; `strict` only the new rule |
+
+## 🧭 Discovery in the hub
+
+`discovery` compares what the skills CLI finds in a hub checkout with what the
+hub publishes, offline, from a listing the CLI saved: `resolveSource` of the
+package `skills`, the discovery of `npx skills add <hub> --list`. The steps
+that save the listing are on the
+[Discovery](https://skills-action.octolab.org/discovery/) page.
+
+```yaml
+- name: Compare it with the published skills
+  uses: octomation/skills-action@v0.3.0
+  with:
+    command: discovery
+    listing: ${{ runner.temp }}/skills-listing.json
+```
 
 ## 🔎 Inspect a published plugin
 
-`inspect` reads what a catalog checkout publishes for one tool, at any commit
-or tag of the catalog, so a workflow never parses `provenance.json` itself.
-It reads `plugins/<tool>/` only: no `catalog.json`, since the registry of
-today can't judge an older tag, no token, network, git or `claude`. It is
-meant for the catalog's install check, run on each tag with the pin of its
-`check`:
+`inspect` reads what a hub checkout publishes for one tool, at any commit or
+tag, offline, so a workflow never parses `provenance.json` itself:
 
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@vX.Y.Z
+  uses: octomation/skills-action@v0.3.0
   with:
     command: inspect
-    tool: ${{ matrix.tool }}
-- name: Compare the payload with the tool release
-  env:
-    REPO: ${{ steps.published.outputs.source-repository }}
-    TAG: ${{ steps.published.outputs.source-tag }}
-    SKILLS: ${{ steps.published.outputs.skills-paths }}
-  run: |
-    jq -r 'to_entries[] | "\(.key) \(.value)"' <<<"${SKILLS}" | while read -r name path; do
-      echo "${name}: ${REPO}@${TAG}/${path}"
-    done
+    tool: maintainer
 ```
 
 | Input | Default | |
 |:------|:--------|:--|
 | `tool` | | tool name, the folder `plugins/<tool>/` |
-| `path` | `.` | catalog checkout to read |
+| `path` | `.` | hub checkout |
 
 | Output | |
 |:-------|:--|
@@ -191,29 +234,26 @@ meant for the catalog's install check, run on each tag with the pin of its
 | `source-repository` | tool repository, `owner/repo` |
 | `source-tag` | release tag of the tool, `vX.Y.Z` |
 | `source-commit` | commit of the release tag |
-| `skills-paths` | JSON object of every published skill and its path in the tool repository, the main skill first, e.g. `{"maintainer":"skills/maintainer","review":"skills/review"}` |
+| `skills-paths` | JSON object of every published skill and its path in the tool repository, the main skill first |
 | `skills-digests` | JSON object of every published skill and its digest, in the same order |
 
-`inspect` fails, naming the problem, if `provenance.json` has a schema other
-than 1 or another tool, a malformed source, a skill name or path that the
-publisher never writes, or lacks the main skill or lists it other than first;
-if `plugins/<tool>/skills/` holds a folder the record lacks or lacks a folder
-it lists; or if a folder no longer hashes to its recorded digest. It reads
-both forms of the record, with `skills` and without. Locally it prints the
-same as JSON:
+## 🔌 Connect a repository
+
+The skill `skills-action` connects a tool repository to the hub: it adds the
+hub blocks to `AGENTS.md`, writes `.github/workflows/skills.yml` unless a
+workflow already uses the action, names what is left to people (the secret
+and the admission in `PUB_SKILLS`) and runs `check`. Install it from the hub
+once it carries the skill, or copy it from the release tag:
 
 ```bash
-npx --yes github:octomation/skills-action#vX.Y.Z inspect maintainer
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.0/skills/skills-action
 ```
 
-## 🧑‍🔧 Maintain the catalog
+## 🧭 Coming from v0.2
 
-After editing `catalog.json`, regenerate the manifests from the catalog
-checkout:
-
-```bash
-npx --yes github:octomation/skills-action#vX.Y.Z generate
-npx --yes github:octomation/skills-action#vX.Y.Z check
-```
+`catalog-repository` is required, names are admitted in `PUB_SKILLS` instead
+of `catalog.json`, extra skills are an input, the input `discovery` is the command `discovery`, and the old
+catalog check is now `vet` and `octolab-skills claude-validate`. See
+[Migrating from v0.2](https://skills-action.octolab.org/migrate/).
 
 <p align="right">made with ❤️ for everyone by <a href="https://www.octolab.org/">OctoLab</a></p>

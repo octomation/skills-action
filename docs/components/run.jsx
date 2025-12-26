@@ -1,82 +1,94 @@
 'use client'
 
 // The hero of the landing page: one run of the action for each command, as a
-// workflow log of the current release. Its data is that of the live catalog:
-// indexit v0.4.2 and maintainer v0.6.0 as octolab/skills holds them (older
-// releases of the action published them). The shared .workflow-* styles come
-// from globals.css; the log is in app/landing.css.
+// workflow log of the current release. Its data is that of the dry run of
+// v0.3.0 (the target state of the hub): indexit v0.4.2, maintainer v0.6.2 and
+// reminders v0.1.0 as the hub would hold them. The shared .workflow-* styles come from
+// globals.css; the log is in app/landing.css.
 import { useEffect, useRef, useState } from 'react'
 
 const RUNS = {
   publish: {
     label: 'Publish',
     hint: '01',
-    job: 'octopot/indexit · release',
+    job: 'octopot/indexit · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.2.1'],
+      ['uses', 'octomation/skills-action@v0.3.0 # pin: sha after release'],
       ['with', null],
+      ['  command', 'publish'],
+      ['  tag', '${{ needs.tag.outputs.tag }}'],
+      ['  links', '${{ needs.links.outputs.links }}'],
+      ['  catalog-repository', 'octolab/skills'],
+      ['  token', '${{ steps.hub-token.outputs.token }}'],
       ['  tool', 'indexit'],
-      ['  token', '${{ steps.catalog.outputs.token }}'],
+      ['  platforms', 'macos linux'],
     ],
     steps: [
-      ['registry', 'octopot/indexit is registered for indexit'],
+      ['gate', 'PUB_SKILLS admits indexit for octopot/indexit'],
       ['tag', 'v0.4.2 annotated, signed, verified by GitHub'],
-      ['release', 'v0.4.2 published, not a prerelease'],
+      ['release', 'v0.4.2 published, not a pre-release'],
       ['skill', 'skills/indexit valid, metadata.version 0.4.2'],
-      ['commit', 'chore(indexit): publish v0.4.2'],
-      ['catalog', 'indexit--v0.4.2 tagged, verified'],
+      ['record', 'catalog/indexit/index.json, published, with thumb.png'],
+      ['commit', 'chore(indexit): publish v0.4.2 · Published-by'],
+      ['hub', 'indexit--v0.4.2 tagged, verified'],
     ],
     outputs: [
       ['changed', 'true'],
       ['catalog-tag', 'indexit--v0.4.2'],
-      ['payload-digest', 'sha256:d35e96cf…5702a'],
+      ['payload-digest', 'sha256:d6313ee1…bec87'],
     ],
     footer: 'one signed commit · one tag · frozen',
   },
   check: {
     label: 'Check',
     hint: '02',
-    job: 'octolab/skills · ci',
+    job: 'octopot/indexit · Hubs check',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.2.1'],
+      ['uses', 'octomation/skills-action@v0.3.0 # pin: sha after release'],
       ['with', null],
       ['  command', 'check'],
-      ['  discovery', '${{ runner.temp }}/skills.json'],
+      ['  tool', 'indexit'],
+      ['  platforms', 'macos linux'],
     ],
     steps: [
-      ['generate', 'marketplace.json and plugin.json up to date'],
-      ['registry', 'catalog.json: 2 tools, 1 extra skill'],
-      ['payloads', 'plugins/indexit, plugins/maintainer valid'],
-      ['digests', '3 skill folders hash as recorded'],
-      ['tags', '17 <tool>--v* tags valid'],
-      ['claude', 'claude plugin validate: no findings'],
+      ['skill', 'skills/indexit valid, metadata.version 0.4.2'],
+      ['project', 'name, about and kind from the repository'],
+      ['readme', 'title and description from README.md'],
+      ['thumb', 'docs/public/thumb.png within the limits'],
+      ['platforms', 'macos linux'],
     ],
-    log: 'catalog is valid: 2 published plugin(s)',
-    footer: 'the same code as the publisher',
+    log: 'the record would be full: no refusals, no warnings',
+    footer: 'before the tag · the same code as publish',
   },
-  inspect: {
-    label: 'Inspect',
+  again: {
+    label: 'Again',
     hint: '03',
-    job: 'octolab/skills · ci.install',
+    job: 'octomation/maintainer · Hubs · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.2.1'],
+      ['uses', 'octomation/skills-action@v0.3.0 # pin: sha after release'],
       ['with', null],
-      ['  command', 'inspect'],
+      ['  command', 'publish'],
+      ['  tag', '${{ needs.tag.outputs.tag }}'],
+      ['  links', '${{ needs.links.outputs.links }}'],
+      ['  catalog-repository', 'octolab/skills'],
+      ['  token', '${{ steps.hub-token.outputs.token }}'],
       ['  tool', 'maintainer'],
+      ['  extra-skills', 'review'],
+      ['  platforms', 'macos linux'],
+      ['  embedded', "'true'"],
     ],
     steps: [
-      ['record', 'plugins/maintainer/provenance.json, schema 1'],
-      ['source', 'octomation/maintainer@v0.6.0 · ab5d50e'],
-      ['skills', 'maintainer first, then review'],
-      ['folders', 'skills/maintainer, skills/review as recorded'],
-      ['digests', 'both folders hash as recorded'],
+      ['tag', 'v0.6.2, the version the hub holds'],
+      ['artifact', 'skills/maintainer, skills/review: the same digests, left as they are'],
+      ['record', 'derived → published, with neighbors brew, install, vanity'],
+      ['history', 'history/maintainer/v0.6.2.json, listed_at kept'],
+      ['commit', 'chore(maintainer): publish v0.6.2 again · 2 files'],
     ],
     outputs: [
-      ['version', '0.6.0'],
-      ['source-tag', 'v0.6.0'],
-      ['skills-paths', '{"maintainer":"skills/maintainer","review":"skills/review"}'],
+      ['changed', 'true'],
+      ['catalog-tag', 'maintainer--v0.6.2, not moved'],
     ],
-    footer: 'offline · no token, network, git or claude',
+    footer: 'by hand · the card again, no new release',
   },
 }
 

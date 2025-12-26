@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "tool": "indexit",
+  "version": "0.4.2",
+  "source": {
+    "repository": "octopot/indexit",
+    "tag": "v0.4.2",
+    "commit": "9630246284a552c964867982f4cc302594bd71aa",
+    "path": "skills/indexit"
+  },
+  "digest": {
+    "algorithm": "octolab-skill-sha256-v1",
+    "value": "sha256:d35e96cf07b0dfb59299944e0eaa8837bb37bb60e7c135afcca915566565702a"
+  },
+  "publisher": "octomation/skills-action@v0.1.1"
+}

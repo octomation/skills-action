@@ -1,0 +1,25 @@
+{
+  "name": "octolab",
+  "description": "Skills to use OctoLab products",
+  "owner": {
+    "name": "OctoLab",
+    "url": "https://www.octolab.org/"
+  },
+  "plugins": [
+    {
+      "name": "indexit",
+      "description": "Export and inspect Telegram data with the indexit CLI: list dialogs and forum topics, describe channels, groups and invite links, export message history or exact linked messages as JSONL, and download media. Turn a Telegram post into a Markdown note whose photographs indexit's local service hosts on this Mac, so they keep displaying after the post is gone. Use when the user wants to read, search, archive or export Telegram chats, channels or topics with indexit, save or materialize a post as a note with its photos, or troubleshoot an indexit command.",
+      "source": "./plugins/indexit"
+    },
+    {
+      "name": "maintainer",
+      "description": "Manage a workspace of local GitHub checkouts with the maintainer CLI: plan and apply fetch (clone, refresh, move, adopt), check fetch.toml against its schema, read the state and pins, and see branches, uncommitted work, divergence and push locks across checkouts with status. Also runs the local hub, maintainer service, that shows the checkouts and the issues they mirror in one place in the browser, and plans contributions with the GitHub contribution calendar. Use when the user wants to clone or refresh their repositories, find local work across checkouts, run or configure the local hub, or troubleshoot a maintainer command. Not for mirroring GitHub issues into .github/.",
+      "source": "./plugins/maintainer"
+    },
+    {
+      "name": "reminders",
+      "description": "Manage Tact Reminders in a local Obsidian vault using remindersctl or its MCP tools. Use to inspect today's active windows, compare deadlines, create or edit a note, complete or reopen it, and snooze a notification.",
+      "source": "./plugins/reminders"
+    }
+  ]
+}

@@ -11,8 +11,16 @@ What changes for the workflows that call the action, release by release. Each
 version is an immutable GitHub release; pin its tag and let Dependabot propose
 the next one.
 
+<Link href="/changelog/v0.3.0/" className="release-entry">
+  <span className="release-label">v0.3.0 · LATEST</span>
+  <h2>One layout for every hub.</h2>
+  <p>The hub builds a record of each tool from its repository, a gate of names replaces catalog.json, and a publisher calls the action from cd.hub.yml, the layout every OctoLab hub shares.</p>
+  <p>Callers change their workflows: tag instead of source-tag and source-sha, a GitHub App token instead of SKILLS_HUB_TOKEN, and vet for the hub’s own check.</p>
+  <span className="card-link">Read the release <span aria-hidden="true">→</span></span>
+</Link>
+
 <Link href="/changelog/v0.2.1/" className="release-entry">
-  <span className="release-label">v0.2.1 · LATEST</span>
+  <span className="release-label">v0.2.1 · STABLE</span>
   <h2>The published record of a tool.</h2>
   <p>The new command inspect reads what a catalog checkout publishes for one tool, at any commit or tag, with no token, network, git or claude.</p>
   <p>Workflows that call publish or check change nothing.</p>

@@ -1,0 +1,21 @@
+{
+  "name": "indexit",
+  "version": "0.4.2",
+  "description": "Export and inspect Telegram data with the indexit CLI: list dialogs and forum topics, describe channels, groups and invite links, export message history or exact linked messages as JSONL, and download media. Turn a Telegram post into a Markdown note whose photographs indexit's local service hosts on this Mac, so they keep displaying after the post is gone. Use when the user wants to read, search, archive or export Telegram chats, channels or topics with indexit, save or materialize a post as a note with its photos, or troubleshoot an indexit command.",
+  "author": {
+    "name": "octopot",
+    "url": "https://github.com/octopot"
+  },
+  "homepage": "https://indexit.octolab.org/",
+  "repository": "https://github.com/octopot/indexit",
+  "license": "MIT",
+  "keywords": [
+    "cli",
+    "go",
+    "index",
+    "octolab",
+    "telegram",
+    "tool",
+    "toolset"
+  ]
+}

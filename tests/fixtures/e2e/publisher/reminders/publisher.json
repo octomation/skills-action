@@ -1,0 +1,16 @@
+{
+  "snapshot": "tact-app__reminders",
+  "repository": "tact-app/reminders",
+  "topics": [
+    "kind--service",
+    "theme--productivity",
+    "family--tact"
+  ],
+  "inputs": {
+    "extraSkills": "sync",
+    "embedded": "true",
+    "binary": "remindersctl",
+    "mcp": "true",
+    "guide": "https://reminders.octolab.org/agents/"
+  }
+}

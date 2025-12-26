@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "tool": "maintainer",
+  "version": "0.6.2",
+  "source": {
+    "repository": "octomation/maintainer",
+    "tag": "v0.6.2",
+    "commit": "8b73de35768ff20dada7cd4930983e92c0513ba4",
+    "path": "skills/maintainer"
+  },
+  "digest": {
+    "algorithm": "octolab-skill-sha256-v1",
+    "value": "sha256:51ce06ce5be3b04642a67d6e3de63307b09e81a9cf8285c690c4b039df8d86fa"
+  },
+  "skills": {
+    "maintainer": {
+      "path": "skills/maintainer",
+      "digest": "sha256:51ce06ce5be3b04642a67d6e3de63307b09e81a9cf8285c690c4b039df8d86fa"
+    },
+    "review": {
+      "path": "skills/review",
+      "digest": "sha256:158fb34dac3928c52dbc80da5f63eb5cb7b2d56fbe4f7666d2108478cab7326d"
+    }
+  },
+  "publisher": "octomation/skills-action@v0.2.0"
+}

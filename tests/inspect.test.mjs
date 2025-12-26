@@ -178,7 +178,7 @@ test('the action fails without the tool or on a refused record, and writes no ou
   assert.match(refused.stderr, /::error::plugins\/indexit\/provenance\.json: schema 2 is not 1/)
   assert.deepEqual(refused.outputs, {})
   const other = runAction({ command: 'nope' })
-  assert.match(other.stderr, /command must be publish, check or inspect/)
+  assert.match(other.stderr, /command must be check, publish, link, vet, inspect or discovery/)
 })
 
 test('the CLI prints the record of the current directory', () => {

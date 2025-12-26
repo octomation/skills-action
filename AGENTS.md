@@ -2,23 +2,36 @@
 
 This repository is the tooling of the
 [octolab/skills](https://github.com/octolab/skills) catalog: the action that
-tools call to publish their skill, the checks the catalog runs, and the
-generator of its manifests. The catalog itself holds only data. Read this
+tools call to check and publish their skills and the hub calls to describe
+them, and the check of a hub checkout. The catalog itself holds only data. Read this
 before changing anything.
 
 ## Layout
 
 ```text
-action.yml               node24 action: command publish, check or inspect
+action.yml               node24 action: command check, publish, describe, vet or inspect
 scripts/action.mjs       the action's entry point: inputs to commands
-bin/octolab-skills.mjs   the commands, for the action and for maintainers
-scripts/lib.mjs          registry, frontmatter, versions, digest, manifests
-scripts/publish.mjs      publication through the GitHub API
-scripts/generate.mjs     marketplace.json and plugin.json from catalog.json
-scripts/validate.mjs     registry, payloads, provenance, tags, discovery
+bin/octolab-skills.mjs   the commands, for the action and at a terminal
+scripts/lib.mjs          skill contract, versions, digest, provenance
+scripts/core.mjs         the core of a record from the repository (core.md of the hub redesign)
+scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
+scripts/check.mjs        check: the working copy before the tag, preview and refusals
+scripts/publish.mjs      publish: a released tag into the hub
+scripts/describe.mjs     describe: the records and history of a hub checkout, locally
+scripts/link.mjs         link: the link of a tool for the other hubs; --hub for all
+scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
+scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
+scripts/github.mjs       REST and GraphQL over fetch
+scripts/cue.mjs          cue v0.18.0 for vet, pinned by digest
 scripts/inspect.mjs      the published record of one tool, offline
-scripts/claude-validate.mjs  claude plugin validate on the catalog
-tests/                   unit tests on a fake GitHub API
+scripts/claude-validate.mjs  claude plugin validate on a hub checkout
+skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes a tool
+schema/record.cue        the record of a tool in a hub and the files next to it, in CUE
+schema/vet.mjs           checks a hub checkout against record.cue: --mode transition|strict
+schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
+tests/                   unit tests on a fake GitHub API, end to end on snapshots
+tests/fixtures/core/     the reference cases of core.md, a copy; see its README
+tests/fixtures/e2e/      the hub and the publishers offline; see tests/e2e.test.mjs
 docs/                    the site at skills-action.octolab.org; see docs/README.md
 .github/settings.json    the Pages site: domain, HTTPS, built by Actions
 .github/scripts/pages.mjs  Pages domain check, smoke test and doctor
@@ -35,10 +48,10 @@ with a digest per folder, which tools that embed their skills compute too.
 
 ```sh
 npm test
-(cd ../../octolab/skills && node ../../octomation/skills-action/bin/octolab-skills.mjs check)
+node bin/octolab-skills.mjs vet ../../octolab/skills     # needs cue v0.18 on PATH
 ```
 
-`ci` runs actionlint, the tests and `check` on the live catalog on every push
+`ci` runs actionlint, the tests and `vet` on the live catalog on every push
 and pull request, and monthly. `cd` publishes the release of a version tag
 and announces it on the changelog site; see Releasing.
 
@@ -86,12 +99,56 @@ contract and a change of the record changes `inspect` with it.
 
 ## Releasing
 
+<!-- hub:presentation v2 -->
+### How the hubs present this project
+
+The OctoLab hubs (Go modules, skills, the Homebrew tap, install scripts) build this project's card from what this repository publishes. Nothing is written by hand in the hubs, so keep these in order.
+
+Once:
+
+- **Repository description** — one line, `<emoji> <what it is>.` Every hub shows it.
+- **Website** — the https address of the project's site, if it has one.
+- **Topics** — declare the axes with topics of the form `<axis>--<value>`: one `kind--<kind>` (a template repository needs none: the Template flag says it), one `theme--<theme>`, at most one `family--<family>`, and `status--<status>` when the project is not active. An archived project is declared by the Archived flag. The prefixes `kind--`, `theme--`, `family--`, `status--` are reserved. Values are open; the ones in use today are:
+  - kinds: `cli`, `app`, `action`, `service`, `library`, `research`, `catalog`, `template`, `site`
+  - themes: `agents`, `dev-workflow`, `knowledge`, `productivity`, `go-toolkit`, `platform`
+  - families: `octolab`, `tact`, `sparkle`, `hugs`, `lifeos`
+  - statuses: `experimental`, `legacy`
+- **README** — open it with `# Name` and a paragraph about the project before the first subheading. The hubs take the title from that heading and the description from that paragraph. For them to get both: the heading is a `#` line, not `<h1>` and not an underlined title, and not a generic word (`Tool`, `Service`, `Module`, `Library`, `Template`, `Project`); the paragraph stands outside a quote, is not set wholly in bold or italics, and is at most 400 characters. A quote, badges and a bold line in the header are fine, but none of them becomes the description.
+- **`docs/public/thumb.png`** — PNG, 2400×1260 or 1200×630, at most 2 MiB. Use the same file as the site's `og:image`.
+- **`docs/public/icon.svg`** — a square mark, at most 64 KiB, no scripts and no external references.
+
+For every release:
+
+- If the project publishes a GitHub release, title it `<tag> — Slogan.` with a slogan of at most 48 characters, the same as the heading of the release note. The hubs show the slogan as "what is new". A project released by a tag alone needs nothing here.
+- Before creating the tag, run `command: check` of every hub action this repository uses and fix what it refuses; read its warnings.
+- The release publishes to every hub this repository uses in one run: `cd.yml` calls `.github/workflows/cd.hub.yml` after the release is built. The `check` steps run in CI on every pull request and push to `main`.
+
+Between releases the hubs do not follow this repository: a change of the description, website or topics reaches them only when the project publishes again. To update the cards without a new release, run the `Hubs` workflow (`.github/workflows/cd.hub.yml`) by hand; an empty tag means the latest stable release.
+<!-- /hub:presentation -->
+
+<!-- hub:skills v2 -->
+### Agent skills
+
+This project's agent skills are published to the skills hub with `octomation/skills-action`: the `skills` job of `.github/workflows/cd.hub.yml` publishes the released tag, the step `Link skills` there gives the other hubs the link to the tool's card, and the `Check skills` step of the CI job `hub-check` checks every pull request. The hub serves the skills as a Claude Code plugin marketplace and shows a card per tool.
+
+- Keep the skill in `skills/<tool>/SKILL.md`, extra skills in `skills/<name>/`; `metadata.version` equals the release tag without `v`, and `metadata.tool-version-range` names the tool versions the skill works with.
+- Give every skill `metadata.summary`: one line of at most 160 characters for people, next to the description for agents; and `metadata.platforms` (`macos linux windows`, separated by spaces): the tool's platforms for the main skill, the same or fewer for an extra skill.
+- The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills`, `Link skills` and the `skills` job; change them in all three.
+- A release that was published keeps its skills: to change them, release a new version. Running `Hubs` by hand with the tag of the current release writes the card again from the repository; with an older tag it adds that version to the history of the hub.
+- When `publish` is refused because the hub does not admit the name, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`). Once it has run, rerun the failed job.
+<!-- /hub:skills -->
+
 Immutable releases are on for the repository: while a published release
 exists its tag can't be moved or deleted, and it gets a release attestation
 from GitHub. Deleting the release unlocks the tag, but its name can never be
 used again; our own rule is stricter: releases and tags stay.
 
-1. `ci` is green on `main`.
+1. `ci` is green on `main`, with the version of the release in
+   `package.json`, in `metadata.version` and `metadata.tool-version-range` of
+   `skills/skills-action/SKILL.md` and in every pin of the docs and the skill:
+   `tests/version.test.mjs` checks them, and `cd` refuses a tag that differs
+   from `package.json`. The version is the `publisher` of every record the
+   release writes, and records are frozen.
 2. Write `docs/content/changelog/vX.Y.Z.md`: a heading `# vX.Y.Z — Slogan.`
    with a slogan of at most 48 characters, and what changes for the
    workflows that call the action. Front matter is optional; its
@@ -106,11 +163,17 @@ used again; our own rule is stricter: releases and tags stay.
    previous tag (`git tag -l --format='%(contents)' vX.Y.W`): the heading,
    one or two sentences, lowercase imperative bullets, and
    `Release notes: docs/content/changelog/vX.Y.Z.md`.
-4. Tag and push; `cd` checks the tag (signed and verified by GitHub, on
+4. When the release changes what the hub reads or writes, pin the hub's
+   workflows on the SHA of the commit of step 2 (`@<sha> # vX.Y.Z`: the tag
+   goes on that commit) and deploy the hub first: the release publishes the
+   action's own skill there.
+5. Tag and push; `cd` checks the tag (signed and verified by GitHub, on
    `main`, with a note and a picture that changelog-action accepts: its
    `command: check` at the pin of the announcement), runs the tests and
    publishes the release, with the note's heading as the title and the rest
-   as the body, as the action reads them:
+   as the body, as the action reads them; its job `hub` then publishes
+   `skills/skills-action` to the hub through `cd.hub.yml`, which calls the
+   action by `./`, the code of the tag:
 
    ```sh
    git tag -s vX.Y.Z -F "$annotation"
@@ -120,10 +183,13 @@ used again; our own rule is stricter: releases and tags stay.
 
    For a tag pushed before `cd` existed, or after it failed:
    `gh workflow run cd.yml -f tag=vX.Y.Z`. A tag that is already released
-   is not checked again; one that is not gets the full check.
-5. `cd` is green: its release job checks that the release is immutable and
-   `gh release verify vX.Y.Z` passes, and its `changelog` job announces the
-   release on [kamil.samigullin.info](https://kamil.samigullin.info/) with
+   is not checked again; one that is not gets the full check. A dispatched
+   `cd` does not run the job `hub`: run `Hubs` (`cd.hub.yml`) by hand with
+   the tag.
+6. `cd` is green: its release job checks that the release is immutable and
+   `gh release verify vX.Y.Z` passes, its job `hub` published the skill, and
+   its `changelog` job announces the release on
+   [kamil.samigullin.info](https://kamil.samigullin.info/) with
    [changelog-action](https://changelog-action.octolab.org/): one record of
    the release with the slogan, the description, `docs/public/thumb.png` and
    a link to the note on the site. The changelog repository admits
@@ -136,8 +202,9 @@ used again; our own rule is stricter: releases and tags stay.
    `gh workflow run cd.yml -f tag=vX.Y.Z`, with `-f dry-run=true` to check
    the announcement of a released tag without writing it. A release is announced once: a
    second run finds its record and changes nothing.
-6. Update the pin in the catalog's `ci.yml` and in the tools, or let
-   Dependabot do it.
+7. Update the pins on the action in the skill's templates
+   (`# pin: sha after release`) to `@<sha> # vX.Y.Z` in a patch of the
+   skill, and in the tools, or let Dependabot do it.
 
 Until `cd` publishes the release, the tag is not locked: if `cd` fails, fix
 the cause and dispatch it again, or delete the tag before anyone pins it.

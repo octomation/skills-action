@@ -1,0 +1,17 @@
+{
+  "snapshot": "octomation__maintainer",
+  "repository": "octomation/maintainer",
+  "topics": [
+    "kind--service",
+    "theme--dev-workflow",
+    "family--octolab"
+  ],
+  "inputs": {
+    "extraSkills": "review",
+    "platforms": "macos linux",
+    "embedded": "true",
+    "binary": "maintainer",
+    "mcp": "false",
+    "guide": "https://maintainer.octolab.org/agents/"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 2,
+  "profile": "published",
+  "repository_id": 325270885,
+  "repository": "octomation/maintainer",
+  "tag": "v0.6.2",
+  "sha": "8b73de35768ff20dada7cd4930983e92c0513ba4",
+  "published_at": "2026-11-27T18:25:27Z",
+  "slogan": "Room to breathe",
+  "links": {
+    "release": "https://github.com/octomation/maintainer/releases/tag/v0.6.2"
+  },
+  "publisher": "octomation/skills-action@v0.3.0",
+  "project": {
+    "name": "maintainer",
+    "title": "I'm a maintainer",
+    "about": "Contribution assistant for open-source projects.",
+    "description": null,
+    "emoji": "👨‍🔧",
+    "url": "https://maintainer.octolab.org/",
+    "kind": "service",
+    "theme": "dev-workflow",
+    "family": "octolab",
+    "status": "active",
+    "archived": false,
+    "fork": false,
+    "upstream": null,
+    "license": "MIT"
+  },
+  "thumb": "thumb.png",
+  "skills": [
+    {
+      "name": "maintainer",
+      "summary": "Plans and applies fetch, reads status across checkouts, runs the local hub and plans contributions with the calendar.",
+      "platforms": [
+        "macos",
+        "linux"
+      ]
+    },
+    {
+      "name": "review",
+      "summary": "Writes a code, issue or security review report of a repository in one fixed form, and checks the form.",
+      "platforms": null
+    }
+  ],
+  "tool_version_range": ">=0.6.2 <0.7.0",
+  "platforms": [
+    "macos",
+    "linux"
+  ],
+  "surface": {
+    "embedded": true,
+    "binary": "maintainer",
+    "mcp": false
+  },
+  "guide": "https://maintainer.octolab.org/agents/"
+}

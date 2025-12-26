@@ -11,8 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
-import { published } from './generate.mjs'
-import { MARKETPLACE, isMain, readJSON } from './lib.mjs'
+import { MARKETPLACE, isMain, published, readJSON } from './lib.mjs'
 
 const EMPTY = 'Marketplace has no plugins defined'
 

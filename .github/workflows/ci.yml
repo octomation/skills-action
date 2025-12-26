@@ -29,9 +29,9 @@ jobs:
 
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run actionlint
-        uses: docker://rhysd/actionlint:1.7.12
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
           args: -color
 
@@ -41,10 +41,17 @@ jobs:
 
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24 }
+      - name: Set up cue for the checks of a hub
+        run: |
+          node --input-type=module -e "
+            const { ensureCue } = await import('./scripts/cue.mjs')
+            const dir = await ensureCue(process.env.RUNNER_TEMP)
+            if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
+          "
 
       - name: Run tests
         run: npm test
@@ -56,24 +63,27 @@ jobs:
 
     steps:
       - name: Checkout the action
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Checkout the catalog
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: octolab/skills, path: catalog, fetch-depth: 0 }
       - name: Set up Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24 }
       - name: Install Claude Code
         run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
       - name: Check the catalog
         uses: ./
+        with:
+          command: vet
+          path: catalog
+      - name: Validate the plugins with Claude Code
+        working-directory: catalog
         env:
           CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
-        with:
-          command: check
-          path: catalog
+        run: node "${GITHUB_WORKSPACE}/bin/octolab-skills.mjs" claude-validate
       - name: Inspect every published plugin
         working-directory: catalog
         run: |
@@ -91,7 +101,7 @@ jobs:
 
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
 
       - name: Send notification
@@ -100,3 +110,22 @@ jobs:
           emoji: ⚙️
           channel: ${{ secrets.SLACK_WEBHOOK }}
           success: ${{ ! contains(needs.*.result, 'failure') }}
+
+  hub-check:
+    name: Hubs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # hub:check begin
+      # hub:check:skills v1
+      - name: Check skills
+        if: ${{ !cancelled() }}
+        uses: ./
+        with:
+          command: check
+          tool: skills-action
+          platforms: macos linux windows
+      # /hub:check:skills
+      # hub:check end
