@@ -1,4 +1,4 @@
-// The reference cases of the record core shared by the hubs (edition 6) for
+// The reference cases of the record core shared by the hubs for
 // the skills channel: the rules of each field and the expected core of every
 // snapshot.
 
@@ -29,7 +29,7 @@ const RULES = join(FIXTURES, 'rules')
 const SNAPSHOTS = join(FIXTURES, 'snapshots')
 const CHANNEL = 'skills'
 
-// Cases that disagree with the shared rules (edition 6), as `<group>/<case>`: the
+// Cases that disagree with the shared rules, as `<group>/<case>`: the
 // specification wins, the case is reported. Empty while every case agrees.
 const KNOWN_MISMATCHES = new Map([
   // ['readme/some-case', 'reason, and the sentence of the shared rules it rests on'],

@@ -10,7 +10,7 @@
 // old pins are gone. schema/vet.mjs runs both over a hub checkout, together
 // with the rules a schema can't see across files.
 //
-// The common core of the hubs (version 1, edition 6) is defined here, in
+// The common core of the hubs (version 1) is defined here, in
 // this file, and nowhere else: no shared schema is imported. #URL
 // and #Emoji follow the published contract of octomation/changelog-action,
 // schema/changelog.cue; #Line and #Slogan follow the shared core rules of
@@ -245,7 +245,7 @@ _link: {
 #SkillName: =~"^[a-z0-9]+(-[a-z0-9]+)*$" & strings.MaxRunes(64)
 
 // ---------------------------------------------------------------------------
-// The common core of the hubs, version 1 (edition 6): the release fields and
+// The common core of the hubs, version 1: the release fields and
 // the project fields.
 
 _core: {

@@ -1,4 +1,4 @@
-// The record core shared by the OctoLab hubs, edition 6: the release fields
+// The record core shared by the OctoLab hubs: the release fields
 // and the project fields.
 // Pure functions of a snapshot: the API answers about the repository and
 // the release of the tag, and the files at the tag. Written from the text

@@ -1,7 +1,7 @@
 # Reference cases of the record core
 
 A copy of `rules/` and `snapshots/` of the reference data the OctoLab hubs
-share (edition 6 of the core), without `og.png`, which the core of the
+share (see REVISION), without `og.png`, which the core of the
 skills channel never reads. These are data of the specification, not shared
 code: the scripts and schemas that produced them are neither copied nor
 imported.
