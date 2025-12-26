@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // link: what the neighbour hubs show of a tool published to a skills hub
-// (stage 7 delta, Д4.2–Д4.3, Д4.6; CONTRACT.md, "Link").
+// (docs/content/link.md).
 //
 //   link        one tool, from the inputs of publish and the tag: a JSON
 //               object { url, install, skills } on stdout, in the file
@@ -43,7 +43,7 @@ export const hubRule = (hub) => HUBS[(hub || '').toLowerCase()] || null
 export const cardURL = (rule, tool) => `${rule.site}/tools/${tool}/`
 
 // commands are the ready commands of a tool for its card's neighbours, the
-// main one first (core §6 ids): the plugin of the marketplace for Claude Code
+// main one first (the ids of #Command in schema/record.cue): the plugin of the marketplace for Claude Code
 // and for Codex, the skills CLI by name for every skill, and the tool's own
 // binary when it installs its skills itself.
 export function commands({ hub, rule, tool, skills, surface }) {
@@ -106,7 +106,7 @@ export async function link(inputs, { source, hub, log = console.log }) {
 }
 
 // linksOfHub reads every record of a hub checkout and gives the links file
-// of Д4.6. A record without repository_id (hub-kit, schema 1) gives none:
+// of `link --hub`. A record without repository_id (hub-kit, schema 1) gives none:
 // the neighbours match by id; it is named in skipped.
 export function linksOfHub(root, hub) {
   const rule = hubRule(hub)

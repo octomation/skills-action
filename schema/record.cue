@@ -10,10 +10,11 @@
 // old pins are gone. schema/vet.mjs runs both over a hub checkout, together
 // with the rules a schema can't see across files.
 //
-// The common core (core.md of stage 3, version 1, edition 6) is defined here,
-// in this file, and nowhere else: no shared schema is imported (Р10). #URL
+// The common core of the hubs (version 1, edition 6) is defined here, in
+// this file, and nowhere else: no shared schema is imported. #URL
 // and #Emoji follow the published contract of octomation/changelog-action,
-// schema/changelog.cue; #Line and #Slogan follow core.md, sections 1 and 2.1.
+// schema/changelog.cue; #Line and #Slogan follow the shared core rules of
+// the hubs for a line of text and a slogan.
 package skills
 
 import (
@@ -36,7 +37,7 @@ import (
 	_core
 
 	// The number of the record schema of the skills channel. Schema 1 is the
-	// hand-written record of hub-kit at the same path (Р8).
+	// hand-written record of hub-kit at the same path.
 	schema!: 2
 	// Who wrote the record: `publish` in the workflow of the publisher, or
 	// `describe` in the hub for a tool that has no record of this contract.
@@ -68,20 +69,19 @@ import (
 	// The platforms of the tool, input platforms; null when not declared.
 	platforms!: [#Platform, ...#Platform] | null
 	// How the tool ships its skills besides the hub: declared by the
-	// publisher, never verified (data-register, question 18).
+	// publisher, never verified.
 	surface!: #Surface | null
 	// The page about agents on the site of the project, input guide.
 	guide!: #URL | null
 	// What the neighbour hubs show of this project, as the publisher passed
-	// it at publication (Д4.4): the declared neighbours of the skills
+	// it at publication: the declared neighbours of the skills
 	// catalog with their declared fields only. Absent: no neighbour is known,
 	// which is not an error.
 	neighbors?: #Neighbors
 
 	if profile == "published" {
 		// A published record is about a release: a skills hub serves the
-		// files of a release, so a tag without a GitHub release is refused
-		// (core.md, section 1).
+		// files of a release, so a tag without a GitHub release is refused.
 		tag!:          string
 		sha!:          string
 		published_at!: string
@@ -98,8 +98,8 @@ import (
 }
 
 // ---------------------------------------------------------------------------
-// Neighbours (stage 7 delta, Д4). The skills catalog declares which hubs it
-// shows and what it takes from each (Д4.1); publish trims the links it gets
+// Neighbours. The skills catalog declares which hubs it shows and what it
+// takes from each; publish trims the links it gets
 // to exactly this, and drops a link without a valid url.
 
 #Neighbors: close({
@@ -134,7 +134,7 @@ import (
 	slogan?: #Line & strings.MaxRunes(48)
 })
 
-// A ready command to get the project (core §6): the first one of a list is
+// A ready command to get the project: the first one of a list is
 // the main one. The list of ids is open: a consumer skips an id it does not
 // know. Known in version 1: brew, curl, go-install, go-get, claude, codex,
 // skills, binary.
@@ -146,16 +146,16 @@ import (
 #Tag:    string & =~"^\\S+$"
 #OsArch: =~"^[a-z0-9]+/[a-z0-9_]+$"
 
-// The link this channel gives its neighbours (Д4.2): `link` prints it for
+// The link this channel gives its neighbours: `link` prints it for
 // one tool, `link --hub` for every tool of a hub, keyed by repository id and
 // with the field repository. The receiver keeps the fields it declared.
 #Link: close({_link})
 
 _link: {
-	// The card of the tool in the skills catalog (CONTRACT.md, addresses).
+	// The card of the tool in the skills catalog (docs/content/link.md).
 	url!: #URL
 	// claude, codex, skills, and binary when the tool installs its skills
-	// itself (CONTRACT.md, commands).
+	// itself (docs/content/link.md).
 	install?: [#Command, ...#Command]
 	// The names of the skills, the main one first.
 	skills!: [#SkillName, ...#SkillName]
@@ -167,7 +167,7 @@ _link: {
 })
 
 // ---------------------------------------------------------------------------
-// History (stage 7 delta, Д13): one file per version of a tool,
+// History: one file per version of a tool,
 // history/<tool>/<tag>.json at the root of the hub, next to no copy of the
 // card or the skills.
 //
@@ -245,7 +245,8 @@ _link: {
 #SkillName: =~"^[a-z0-9]+(-[a-z0-9]+)*$" & strings.MaxRunes(64)
 
 // ---------------------------------------------------------------------------
-// The common core, version 1 (core.md, edition 6, sections 1 and 2).
+// The common core of the hubs, version 1 (edition 6): the release fields and
+// the project fields.
 
 _core: {
 	// The GitHub id of the repository, which survives a transfer or a rename.
@@ -264,7 +265,7 @@ _core: {
 		release!: #URL | null
 	}
 
-	// Three states of the release fields (core.md 2.1): a tag with a release,
+	// Three states of the release fields: a tag with a release,
 	// a tag without one, no version. The commit is set exactly when the tag
 	// is; the moment, the link and the slogan come with a release only.
 	if tag != null {
@@ -313,7 +314,7 @@ _core: {
 	}
 }
 
-// The values of the axes are open (stage 7 delta, Д5): a topic
+// The values of the axes are open: a topic
 // `<axis>--<value>` declares any value of this form. The values in use today
 // (kinds cli, app, action, service, library, research, catalog, template,
 // site; themes agents, dev-workflow, knowledge, productivity, go-toolkit,
@@ -333,7 +334,7 @@ _core: {
 // periods stays, a single period is not a slogan.
 #Slogan: #Line & strings.MaxRunes(48) & !~"(^|[^.])\\.$"
 
-// The address of a GitHub release (core.md 2.1): in the tag every byte of
+// The address of a GitHub release: in the tag every byte of
 // its UTF-8 form but A–Z a–z 0–9 . _ ~ - / is written as %XX, upper case.
 // A tag of this channel is vX.Y.Z and stays as it is: the encoding is the
 // one of the core, kept for the definition to read the same.
@@ -355,13 +356,13 @@ _core: {
 // brackets, backslashes, spaces, controls or user info.
 #URL: =~"^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%-]*)?$"
 
-// One line of text (core.md, section 1): not empty, no white space at the
+// One line of text: not empty, no white space at the
 // edges, no two spaces in a row, no white space but U+0020, no controls.
 #Line: string & !="" & !~"^ " & !~" $" & !~"  " & !~"[\\p{Cc}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}]"
 
 // ---------------------------------------------------------------------------
 // Schema 1: the hand-written record of hub-kit, read as it is until describe
-// in the hub replaces it with a derived record (data-register Р18, case 3).
+// in the hub replaces it with a derived record.
 // It is never written again.
 
 #RecordV1: {
@@ -377,7 +378,7 @@ _core: {
 }
 
 // ---------------------------------------------------------------------------
-// Files next to the record. Their formats do not change (Р8).
+// Files next to the record. Their formats do not change.
 
 // plugins/<tool>/provenance.json, schema 1, as v0.1.1–v0.2.1 write it.
 #Provenance: {
@@ -421,7 +422,7 @@ _core: {
 }
 
 // .claude-plugin/marketplace.json: the header belongs to the hub; an entry
-// belongs to the tool it names (decisions Д1, Д3).
+// belongs to the tool it names.
 // The header is the catalog's: only the list of entries is checked here.
 #Marketplace: {
 	plugins!: [...#MarketplacePlugin]
@@ -435,11 +436,11 @@ _core: {
 }
 
 // The value of PUB_SKILLS, the gate of the hub: a name the hub admits and
-// the id of the only repository that may publish it (Р24). A tool and each of
+// the id of the only repository that may publish it. A tool and each of
 // its extra skills are separate names; several names may lead to one id.
 #Gate: [#SkillName]: int & >0
 
-// The fields of the skills channel in a row of the hub index (core.md 6).
+// The fields of the skills channel in a row of the hub index.
 #IndexChannel: {
 	// The names of the skills, the main one first.
 	skills!: [...#Line]

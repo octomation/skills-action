@@ -1,5 +1,5 @@
 // The record of a tool in a skills hub, catalog/<tool>/index.json schema 2
-// (CONTRACT.md §2–3), and the files the rule of §4 derives from it:
+// (docs/content/record.md), and the files its rule derives from it:
 // plugins/<tool>/.claude-plugin/plugin.json and the tool's entry of
 // .claude-plugin/marketplace.json. The core comes from scripts/core.mjs; this
 // module adds the fields of the channel and the profile.
@@ -31,7 +31,7 @@ export const runes = (s) => [...s].length
 // description for agents and metadata.summary, metadata.platforms,
 // metadata.tool-version-range. Problems of the summary and the platforms are
 // returned as warnings with the field of the record; `check` refuses on
-// them, publish writes null (Р13).
+// them, publish writes null.
 export function skillMeta(files, index) {
   const text = files.get('SKILL.md')
   const fm = parseFrontmatter(text.toString('utf8')).data
@@ -71,10 +71,10 @@ export function parsePlatforms(value) {
   return list
 }
 
-// parseInputs reads the inputs of the channel (CONTRACT.md §5). `strict`
+// parseInputs reads the inputs of the channel (action.yml). `strict`
 // (check) collects every problem as a refusal; otherwise (publish) a bad
 // input is written as null, or with the defaults for surface, and warned
-// about (Р13). Returns { extra, platforms, surface, guide, warnings, errors }.
+// about. Returns { extra, platforms, surface, guide, warnings, errors }.
 export function parseInputs(tool, inputs) {
   const warnings = []
   const errors = []
@@ -152,7 +152,7 @@ export function assemble({ profile, publisher, tool, core, skills, range, platfo
 // the topics of the axes.
 export const keywords = (topics) => (topics || []).filter((t) => !AXES.test(t))
 
-// pluginJSON is plugin.json after the rule of CONTRACT.md §4.
+// pluginJSON is plugin.json after the rule of docs/content/record.md.
 export function pluginJSON({ tool, version, description, record, topics }) {
   const owner = record.repository.split('/')[0]
   return {
@@ -168,7 +168,7 @@ export function pluginJSON({ tool, version, description, record, topics }) {
 }
 
 // marketplaceWith replaces the tool's entry of marketplace.json in place or
-// appends it; the header and the other entries stay as they are (Д1).
+// appends it; the header and the other entries stay as they are.
 export function marketplaceWith(marketplace, tool, description) {
   const entry = { name: tool, description, source: `./plugins/${tool}` }
   const plugins = [...(marketplace.plugins || [])]
@@ -184,13 +184,13 @@ export function formatRecord(value) {
   return JSON.stringify(value, null, 2) + '\n'
 }
 
-// The history file of one version (stage 7 delta, Д13.1):
+// The history file of one version:
 // history/<tool>/<tag>.json at the root of the hub, schema 1 of the channel.
 export const HISTORY_SCHEMA = 1
 export const historyPath = (tool, tag) => `history/${tool}/${tag}.json`
 
 // historyOf builds the history file of the version a record describes, in
-// the order of the table of Д13.1. listedAt is when the version appeared in
+// the order of #History in schema/record.cue. listedAt is when the version appeared in
 // the hub (absent when not known); notes is { url, slogan } of the
 // changelog link of this publication, if there was one.
 export function historyOf(record, { listedAt = null, notes = null } = {}) {
@@ -212,7 +212,7 @@ export function historyOf(record, { listedAt = null, notes = null } = {}) {
 }
 
 // The neighbours the skills catalog shows and the fields it takes from each
-// (stage 7 delta, Д4.1, row "skills"). The order is the order of the record.
+// (#Neighbors in schema/record.cue). The order is the order of the record.
 export const NEIGHBORS = {
   brew: ['url', 'install', 'service', 'service_url'],
   install: ['url', 'install', 'since', 'platforms'],
@@ -223,7 +223,7 @@ export const NEIGHBORS = {
 const COMMAND_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 const OS_ARCH = /^[a-z0-9]+\/[a-z0-9_]+$/
 
-// FACTS check one field of a neighbour's link (Д4.2); a check returns the
+// FACTS check one field of a neighbour's link; a check returns the
 // value to keep, or undefined to drop it.
 const FACTS = {
   install: (v) => {
@@ -238,8 +238,7 @@ const FACTS = {
   slogan: (v) => (isLine(v) && runes(v) <= 48 ? v : undefined),
 }
 
-// neighborsOf reads the input links, { <channel>: <link> }, as Д4.2 and Д4.4
-// say: the declared neighbours only (the own link and unknown channels are
+// neighborsOf reads the input links, { <channel>: <link> }: the declared neighbours only (the own link and unknown channels are
 // dropped silently), the declared fields only, a link without a valid url
 // dropped whole with a warning, a bad fact dropped alone with a warning.
 // Returns { neighbors (null when none), warnings }.

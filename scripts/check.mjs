@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// check: before the tag, on the publisher's working copy (CONTRACT.md §6,
-// core.md §3). It prints the preview of the record — repository_id,
+// check: before the tag, on the publisher's working copy
+// (docs/content/check.md). It prints the preview of the record — repository_id,
 // repository, project.*, thumb and the fields of the channel known before a
 // release; no profile, publisher, tag, sha, published_at, slogan,
 // links.release — and the warnings of its fields. It refuses where publish
@@ -139,7 +139,7 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
     surface: ch.surface,
     guide: ch.guide,
   }
-  // The axes as read (Д5): a value outside today's dictionary is shown,
+  // The axes as read: a value outside today's dictionary is shown,
   // neither a warning nor a refusal, so a typo like kind--clii is visible.
   const axesRead = Object.fromEntries(AXES.map((a) => [a, core.project[a]]))
   return { ok: refusals.length === 0, preview, warnings, refusals, occupancy: occ, axes: axesRead, outside: outsideDictionary(axesRead) }

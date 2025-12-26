@@ -58,7 +58,7 @@ const channel = () => ({
 
 switch (command) {
   case 'publish':
-    // An empty tag is a publication again of the newest stable tag (Д3).
+    // An empty tag is a publication again of the newest stable tag.
     need('tool', 'catalog-repository', 'token')
     run(['publish'], {
       ...channel(),

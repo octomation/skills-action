@@ -1,7 +1,7 @@
 // A source is what a command reads about one tool repository: the answer of
 // the API about the repository, its tags and releases, and files at a ref.
-// githubSource reads GitHub; snapshotSource reads a snapshot of the stage-3
-// package (fixtures/snapshots/<owner>__<name>/), so the commands run without
+// githubSource reads GitHub; snapshotSource reads a snapshot of the hubs'
+// reference data (tests/fixtures/core/snapshots/<owner>__<name>/), so the commands run without
 // network; dirSource reads a working copy on disk.
 //
 // The interface (every method async):
@@ -154,7 +154,7 @@ const readJSONFile = (path) => JSON.parse(readFileSync(path, 'utf8'))
 // the default branch, `tags/<tag>/` for that tag. Options:
 //   skills    a directory whose `<name>/` subfolders stand for skills/<name>
 //             at every ref (a snapshot holds no skills)
-//   overlay   topics to add to the repository (the target state of stage 3)
+//   overlay   topics to add to the repository (its target state)
 //   thumb     a file to stand for docs/public/thumb.png at every ref
 //   files     { "<path>": "<file on disk>" } more files at every ref
 // A tag is verified when it is annotated: a snapshot does not record the

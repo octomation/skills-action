@@ -1,8 +1,8 @@
 // End to end without network: the commands run on the hub octolab/skills at
 // HEAD and on snapshots of the API answers (tests/fixtures/core/snapshots);
 // commits and tags go to a local log instead of a push (scripts/hub.mjs).
-// tests/fixtures/e2e/ is built by the stage-4 package script build-e2e.py;
-// see its README.
+// tests/fixtures/e2e/ holds the hub and publisher states, built once by a
+// script of the hubs' reference data and kept as data.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -89,7 +89,7 @@ const STATE_FILES = (state) => {
 test('describe over the hub as it is gives the records of the catalog stub as-is, and their history', async () => {
   const root = hubCopy()
   // The manifests stay as the old pin left them: the next publication brings
-  // them to the rule, describe does not (Д1.1).
+  // them to the rule, describe does not.
   const manifests = (dir) => [join('.claude-plugin', 'marketplace.json'), ...TOOLS.map((t) => join('plugins', t, '.claude-plugin', 'plugin.json'))].map((rel) => readFileSync(join(dir, rel), 'utf8'))
   const before = manifests(root)
   const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
@@ -164,7 +164,7 @@ test('describe skips a record of a newer schema', async () => {
   assert.ok(![...res.changes.keys()].some((p) => p.includes('/indexit/')))
 })
 
-test('describe over the stub states: a derived record is written again, a published one is kept (Д1)', async () => {
+test('describe over the stub states: a derived record is written again, a published one is kept', async () => {
   for (const state of ['as-is', 'd3-1', 'd3-3', 'd3-4', 'target']) {
     const root = hubCopy(state)
     const res = await describe({ root, gate: GATE }, { sourceFor: state === 'as-is' ? sourceFor : targetSourceFor, git: noTags, log: quiet })
@@ -183,7 +183,7 @@ test('describe over the stub states: a derived record is written again, a publis
   }
 })
 
-test('describe keeps a published record even when the repository changed: a publication again updates it (Д1, Д3)', async () => {
+test('describe keeps a published record even when the repository changed: a publication again updates it', async () => {
   const root = hubCopy('target')
   const changed = (id) => {
     const s = sourceFor(id)
@@ -195,7 +195,7 @@ test('describe keeps a published record even when the repository changed: a publ
   assert.equal(res.changes.get('catalog/maintainer/index.json'), undefined)
 })
 
-test('describe puts the neighbours of the links files into a derived record (Д4.6)', async () => {
+test('describe puts the neighbours of the links files into a derived record', async () => {
   const root = hubCopy()
   const links = {
     brew: { 325270885: { repository: 'octomation/maintainer', url: 'https://brew.octolab.org/maintainer/', name: 'maintainer', service: true } },
@@ -385,7 +385,7 @@ test('describe removes the files of the old record beside it when it writes a de
   assert.equal(res.changes.get('catalog/maintainer/icon.svg'), null)
 })
 
-test('describe fills the history of every version the hub had, by its tags, with the facts of the publisher (Д13.3)', async () => {
+test('describe fills the history of every version the hub had, by its tags, with the facts of the publisher', async () => {
   const root = hubCopy('as-is')
   const g = (...a) => spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...a], { encoding: 'utf8' })
   // An older version of indexit in the hub: its provenance.json at a tag.
@@ -477,7 +477,7 @@ test('check refuses skills of differing versions and warns on platforms off the 
   assert.match(again.refusals.join('\n'), /metadata\.tool-version-range: required/)
 })
 
-test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record (Д13.3)', { skip: !HAS_CUE && 'cue is not on PATH' }, async () => {
+test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', { skip: !HAS_CUE && 'cue is not on PATH' }, async () => {
   const { historyOf, formatRecord } = await import('../scripts/record.mjs')
   const fresh = () => {
     const root = hubCopy('target')

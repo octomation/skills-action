@@ -1,4 +1,4 @@
-// The reference cases of core.md §3 (stage-4 fixtures): what describe does
+// The reference cases of the hubs' transitions: what describe does
 // with the record of an entity (rules/describe.json) and the preview of
 // check before a release (rules/check-preview.json). The decision and the
 // rewrite in place are those of scripts/describe.mjs, the core that of
@@ -22,8 +22,8 @@ const SNAPS = join(FIXTURES, 'snapshots')
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
 // Cases this package does not reproduce, with the reason: the rule is of
-// another channel's older schema (core.md §3, case 1, "fields in the same
-// sense"), which only that channel's package knows.
+// another channel's older schema (the same fields in the same sense), which
+// only that channel's package knows.
 const OTHER_CHANNEL = {}
 
 // The core of a snapshot as this package builds it. The media are compared by
@@ -43,7 +43,7 @@ for (const c of describeCases) {
       const want = c.expected[i]
       let action = decide(entity.previous, { schema: pkg.schema, accepts: pkg.accepts })
       // No tag of the artifact's version in the repository: a refusal by
-      // entity, after case 2 and a kept published record (Д1).
+      // entity, after a newer schema and a kept published record.
       if (action !== 'skipped' && action !== 'kept' && entity.snapshot === null) action = 'untouched'
       assert.equal(action, want.action, `${c.name}/${entity.name}`)
       if (action === 'untouched' || action === 'skipped' || action === 'kept') {

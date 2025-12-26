@@ -13,7 +13,7 @@ action.yml               node24 action: command check, publish, describe, vet or
 scripts/action.mjs       the action's entry point: inputs to commands
 bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
-scripts/core.mjs         the core of a record from the repository (core.md of the hub redesign)
+scripts/core.mjs         the core of a record from the repository, shared by the hubs
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
@@ -30,7 +30,7 @@ schema/record.cue        the record of a tool in a hub and the files next to it,
 schema/vet.mjs           checks a hub checkout against record.cue: --mode transition|strict
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
 tests/                   unit tests on a fake GitHub API, end to end on snapshots
-tests/fixtures/core/     the reference cases of core.md, a copy; see its README
+tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
 tests/fixtures/e2e/      the hub and the publishers offline; see tests/e2e.test.mjs
 docs/                    the site at skills-action.octolab.org; see docs/README.md
 .github/settings.json    the Pages site: domain, HTTPS, built by Actions

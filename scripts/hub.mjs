@@ -56,7 +56,7 @@ export function githubHub(api, repository) {
     },
     read: (path, ref) => file(path, ref || head || 'main'),
     // A variable of the hub: its own, or one of its organization shared with
-    // it (PUB_SKILLS is the latter, CONTRACT.md §8).
+    // it (PUB_SKILLS is the latter, docs/content/publish.md, "The gate").
     async variable(name) {
       const own = await api.rest('GET', `/repos/${repository}/actions/variables/${name}`)
       if (own) return own.value

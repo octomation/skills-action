@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// publish: one released tag of a tool into a skills hub (CONTRACT.md §6).
+// publish: one released tag of a tool into a skills hub (docs/content/publish.md).
 // It refuses only on identity, the gate, the signature and the artifact;
 // an error of form in the core or a bad input of the channel writes the
-// field as null (surface: its defaults) with a warning (Р13).
+// field as null (surface: its defaults) with a warning.
 //
 // The action runs it from the tool's release workflow. Environment:
 //   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
@@ -53,7 +53,7 @@ function fail(message) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // parseGate reads the value of PUB_SKILLS: a JSON object of names and
-// repository ids (Р24). Anything else is a refusal: the gate fails closed.
+// repository ids. Anything else is a refusal: the gate fails closed.
 export function parseGate(raw, name = GATE) {
   if (raw === null || raw === undefined || raw === '') fail(`${name}: the hub has no such variable`)
   let gate
@@ -113,7 +113,7 @@ async function verifyPublication(hub, ref, release) {
   if (!record) return `${ref} has no provenance for ${tool}`
   const s = record.source
   if (!s || typeof s.repository !== 'string') return `${ref} has a provenance.json of ${tool} without its source`
-  // A renamed repository (Д2: a rename reaches the hub by a publication
+  // A renamed repository (a rename reaches the hub by a publication
   // again) keeps its id: the record at the ref names it, and the gate has
   // admitted every name for that id before this check.
   let sameRepository = s.repository.toLowerCase() === repository.toLowerCase()
@@ -181,7 +181,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const version = tag.replace(/^v/, '')
   const parsed = parseVersion(version)
   if (!tag.startsWith('v') || !parsed) fail(`${tag}: release tags look like vX.Y.Z`)
-  // A pre-release tag goes through the job hub too (Д14.5): the skills
+  // A pre-release tag goes through the job hub too: the skills
   // channel does not publish it, and that is a skip, not a refusal.
   if (parsed.pre.length) {
     log(`skip: ${tag} is a pre-release; the skills hub publishes releases only, nothing changes`)
@@ -255,7 +255,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     surface: ch.surface,
     guide: ch.guide,
   })
-  // The neighbours as the publisher passed them (Д4.4).
+  // The neighbours as the publisher passed them.
   const nb = neighborsOf(inputs.links)
   if (nb.neighbors) record.neighbors = nb.neighbors
   warnings.push(...nb.warnings)
@@ -274,8 +274,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   }
   const hpath = historyPath(tool, tag)
 
-  // historyFor is the history file of this version after this publication
-  // (Д13.3): a new file, or the held one with the fields that are read again;
+  // historyFor is the history file of this version after this publication:
+  // a new file, or the held one with the fields that are read again;
   // listed_at stays, and another commit of the same tag is a refusal.
   const historyFor = async (listedAt) => {
     const held = readJSONBytes(await hub.read(hpath))
@@ -293,8 +293,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     await requireVerified(hub, created.oid, wait)
     return created.oid
   }
-  // The files of the record a publication of the current version rewrites
-  // (Д3): the record and its picture, plugin.json and the tool's entry of
+  // The files of the record a publication of the current version rewrites:
+  // the record and its picture, plugin.json and the tool's entry of
   // marketplace.json after the rule, the history file. The artifact stays.
   const recordFiles = async (market, state, listedAt) => {
     const changes = new Map()
@@ -335,7 +335,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
 
     try {
       if (order < 0) {
-        // An older tag (Д3): its history file only; the record, the
+        // An older tag: its history file only; the record, the
         // artifact and the hub tags stay. Its artifact is the hub tag of
         // that version: without it the hub cannot serve the version, and
         // the channel refuses.
@@ -346,7 +346,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
         return { changed: Boolean(oid), ...outputs, 'catalog-commit': oid || tagged || '' }
       }
       if (order === 0) {
-        // The version on main (Д3): the same artifact, the record again.
+        // The version on main: the same artifact, the record again.
         const problem = await verifyPublication(hub, state.oid, release)
         if (problem) fail(`${tool} ${version} is on main with different content: ${problem}; a published release is frozen, ship a new version`)
         let tagOid = tagged
@@ -391,7 +391,7 @@ const readJSONBytes = (bytes) => (bytes ? JSON.parse(bytes.toString('utf8')) : n
 const utcNow = (now) => now().toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 // latestTag is the newest stable vX.Y.Z tag of the repository: the tag of a
-// publication again when the input tag is empty (Д3).
+// publication again when the input tag is empty.
 export async function latestTag(source) {
   const tags = (await source.tags()).filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
   tags.sort((a, b) => compareVersions(a.slice(1), b.slice(1)))

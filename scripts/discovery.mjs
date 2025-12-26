@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // discovery compares what the skills CLI finds in a hub checkout with what the
-// hub publishes, offline, from a saved listing (Д2; it replaces the input
+// hub publishes, offline, from a saved listing (it replaces the input
 // discovery of v0.2).
 //
 //   node scripts/discovery.mjs <hub checkout> <listing.json>

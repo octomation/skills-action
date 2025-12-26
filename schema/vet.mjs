@@ -8,8 +8,7 @@
 // move to this contract: records of schema 2 and the hand-written records of
 // schema 1, an entry of marketplace.json whose description is the one of
 // catalog.json `tools`, which an old pin writes back, and a plugin.json off
-// the rule under a derived record, which an old pin writes too (the
-// addition to Д3). Under a published record plugin.json follows the rule in
+// the rule under a derived record, which an old pin writes too. Under a published record plugin.json follows the rule in
 // both modes: the new action wrote it. strict accepts the new
 // rule only: every tool has a record of schema 2, and every entry of
 // marketplace.json and every plugin.json follow it. It doesn't read
@@ -76,7 +75,7 @@ function readJSON(path, problems) {
 }
 
 // thumbProblem says what is wrong with the picture next to a record under
-// core.md 2.6, or returns '' when it is good: a PNG whose first chunk is
+// the shared core rule of the hubs for thumb.png, or returns '' when it is good: a PNG whose first chunk is
 // IHDR of 2400×1260 or 1200×630, at most 2 MiB.
 function thumbProblem(path) {
   if (!existsSync(path)) return 'missing'
@@ -181,10 +180,10 @@ function checkTags(hub, versions, problems, warnings, mode) {
   return tags.length
 }
 
-// The fields a history file shares with the record of its version (Д13.3).
+// The fields a history file shares with the record of its version.
 const HISTORY_FIELDS = ['repository_id', 'tag', 'sha', 'published_at', 'slogan', 'links', 'profile', 'skills', 'tool_version_range']
 
-// checkHistory checks history/<tool>/<tag>.json (stage 7 delta, Д13.3): each
+// checkHistory checks history/<tool>/<tag>.json: each
 // file against #History, named by its tag, of the repository of the record;
 // the file of the record's version equal to the record; a record without the
 // file of its version is a warning (a publisher on an old pin writes none).
@@ -251,7 +250,7 @@ export function vet({ hub, mode = 'transition' }) {
   const counts = { 1: 0, 2: 0, published: 0, derived: 0 }
   const records = new Map()
   // Records of a schema newer than this package: describe leaves them as they
-  // are (core.md §3, case 2), so the transition mode does not check them.
+  // are, so the transition mode does not check them.
   const newer = new Set()
   const versions = new Map()
   let digests = 0
@@ -329,11 +328,11 @@ export function vet({ hub, mode = 'transition' }) {
     // The record and the artifact name one release. An old pin can publish
     // a newer version without touching the record: a derived record is then
     // stale until describe runs, and so is a published one while old pins
-    // are allowed (Р18). Under the strict rule it is an error. A stale
+    // are allowed. Under the strict rule it is an error. A stale
     // record skips the comparison of the skills, which the newer version
     // may have changed, but not the check of plugin.json below.
-    // Д1: a record behind the artifact is a warning in either mode; the
-    // next publication of the tool brings it up (Д3).
+    // A record behind the artifact is a warning in either mode; the next
+    // publication of the tool brings it up.
     const stale = []
     if (rec.tag !== prov.source.tag) stale.push(`tag ${rec.tag}, provenance.json ${prov.source.tag}`)
     if (rec.sha !== prov.source.commit) stale.push(`sha ${rec.sha}, provenance.json ${prov.source.commit}`)
@@ -404,7 +403,7 @@ export function vet({ hub, mode = 'transition' }) {
     }
     for (const o of identity) problems.push(`${pjRel}: ${o}`)
     if (offRule.length && mode === 'transition' && rec.profile === 'derived') {
-      for (const o of offRule) warnings.push(`${pjRel}: ${o}; the next publication of ${tool} (publish again, CONTRACT.md: publication again) restores the rule`)
+      for (const o of offRule) warnings.push(`${pjRel}: ${o}; the next publication of ${tool} (publish again) restores the rule`)
     } else {
       for (const o of offRule) problems.push(`${pjRel}: ${o}`)
     }

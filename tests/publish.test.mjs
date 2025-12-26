@@ -82,7 +82,7 @@ function fakeGitHub({
   signed = true,
   lightweight = false,
   commitSigned = true,
-  // PUB_SKILLS is an organization variable shared with the hub (CONTRACT.md §8);
+  // PUB_SKILLS is an organization variable shared with the hub (docs/content/publish.md, "The gate");
   // 'repo' serves it as the hub's own variable instead.
   gateScope = 'org',
   // Other organization variables shared with the hub, listed before PUB_SKILLS.
@@ -572,7 +572,7 @@ test('refuses a tagged publication whose files were changed in the hub', async (
   await assert.rejects(run(gh), /the files of indexit at indexit--v0\.2\.0 hash to sha256:[0-9a-f]+, not sha256:/)
 })
 
-test('an older tag writes its history file only: the record, the artifact and the hub tags stay (Д3)', async () => {
+test('an older tag writes its history file only: the record, the artifact and the hub tags stay', async () => {
   const gh = fakeGitHub()
   await run(gh)
   // main moves on to 0.3.0 in a new commit; the tag of v0.2.0 keeps its own.
@@ -596,7 +596,7 @@ test('an older tag writes its history file only: the record, the artifact and th
   await assert.rejects(run(gh), /has no indexit--v0\.2\.0: the hub holds no artifact of that version/)
 })
 
-test('a renamed repository publishes its current version again: same id, same commit (Д2, Д3)', async () => {
+test('a renamed repository publishes its current version again: same id, same commit', async () => {
   const gh = fakeGitHub()
   await run(gh)
   const before = gh.commits.length
@@ -748,7 +748,7 @@ test('refuses a missing tag and a tag at another commit', async () => {
   await assert.rejects(run(fakeGitHub(), { sha: SHA2 }), /the workflow released/)
 })
 
-test('skips a pre-release (Д14.5), refuses a draft and a version mismatch', async () => {
+test('skips a pre-release, refuses a draft and a version mismatch', async () => {
   for (const [gh, inputs] of [[fakeGitHub({ release: { ...RELEASE, prerelease: true } }), {}], [fakeGitHub(), { tag: 'v0.2.0-rc.1' }]]) {
     const out = await run(gh, inputs)
     assert.deepEqual([out.changed, out.skipped], [false, true])
@@ -947,9 +947,9 @@ test('refuses a tool-version-range with a new line or a white space other than o
   }
 })
 
-// --- stage 7: neighbours, history, a publication again ---------------------
+// --- neighbours, history, a publication again -----------------------------
 
-test('a new version writes its history file in the same commit, listed now (Д13.3)', async () => {
+test('a new version writes its history file in the same commit, listed now', async () => {
   const gh = fakeGitHub()
   await publish({ ...INPUTS }, { ...gh.deps(), now: () => new Date('2026-12-06T10:00:00.123Z') })
   const h = gh.json('history/indexit/v0.2.0.json')
@@ -961,7 +961,7 @@ test('a new version writes its history file in the same commit, listed now (Д13
   assert.equal(h.profile, 'published')
 })
 
-test('links: the declared neighbours with their declared fields; the own link and the rest are dropped (Д4.4)', async () => {
+test('links: the declared neighbours with their declared fields; the own link and the rest are dropped', async () => {
   const gh = fakeGitHub()
   const links = JSON.stringify({
     skills: { url: 'https://skills.octolab.org/tools/indexit/' },
@@ -993,7 +993,7 @@ test('links empty or not JSON: no neighbours, a warning, the publication goes on
   }
 })
 
-test('the same tag again rewrites the record only: no new hub tag, the artifact stays (Д3)', async () => {
+test('the same tag again rewrites the record only: no new hub tag, the artifact stays', async () => {
   const gh = fakeGitHub()
   await run(gh)
   const tagOid = gh.tags['indexit--v0.2.0']
@@ -1036,7 +1036,7 @@ test('a history file of the tag at another commit is a refusal', async () => {
   await assert.rejects(run(gh), /keeps its commit/)
 })
 
-test('an empty tag publishes the newest stable vX.Y.Z of the repository (Д3)', async () => {
+test('an empty tag publishes the newest stable vX.Y.Z of the repository', async () => {
   const gh = fakeGitHub()
   gh.source.tags['v0.1.9'] = gh.source.tags['v0.2.0']
   gh.source.tags['v0.3.0-rc.1'] = gh.source.tags['v0.2.0']

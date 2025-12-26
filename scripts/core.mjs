@@ -1,8 +1,8 @@
-// The record core of the hub redesign: core.md edition 6, sections 1 and 2.
+// The record core shared by the OctoLab hubs, edition 6: the release fields
+// and the project fields.
 // Pure functions of a snapshot: the API answers about the repository and
 // the release of the tag, and the files at the tag. Written from the text
-// of core.md (decision Р10); the reference tools are neither ported nor
-// imported.
+// of the shared rules; the reference tools are neither ported nor imported.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ const WS_RE = new RegExp(`[${WS}]`, 'u')
 const WS_RUN = new RegExp(`[${WS}]+`, 'gu')
 const WS_EDGES = new RegExp(`^[${WS}]+|[${WS}]+$`, 'gu')
 const ONLY_WS = new RegExp(`^[${WS}]*$`, 'u')
-// \s of the expressions of core.md is exactly [\t\n\f\r ].
+// \s of the expressions of the shared rules is exactly [\t\n\f\r ].
 const S = '[\\t\\n\\f\\r ]'
 const NS = '[^\\t\\n\\f\\r ]'
 
@@ -30,7 +30,7 @@ const codePoints = (s) => Array.from(s)
 const length = (s) => codePoints(s).length
 
 // ASCII-only case-insensitive pattern of a word: `div` → `[dD][iI][vV]`.
-// The flag `i` of JavaScript is avoided: core.md folds only A–Z.
+// The flag `i` of JavaScript is avoided: the shared rules fold only A–Z.
 const ci = (word) => word.replace(/[A-Za-z]/g, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`)
 // ASCII-only lowercase, for comparisons of names and words.
 const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
@@ -195,7 +195,7 @@ export function flags(repo) {
   }
 }
 
-// Section 2.4 with the stage 7 delta (Д5): core.axes(topics, is_template) →
+// The axes: core.axes(topics, is_template) →
 // kind, theme, family, status. An axis is declared by a topic
 // `<axis>--<value>`; the prefixes are reserved, the values are open. The
 // dictionaries below only inform: check names a value outside them, without

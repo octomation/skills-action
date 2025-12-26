@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// describe: the first fill of a skills hub (stage 7 delta, Д1, Д4.6, Д13.3;
-// CONTRACT.md §6). It runs once, at a terminal, in a checkout of the hub; it
+// describe: the first fill of a skills hub (docs/content/describe.md). It runs once, at a terminal, in a checkout of the hub; it
 // writes files and commits nothing: the result is an ordinary change of the
 // hub, reviewed and committed by its owner. There is no schedule and no run
 // from a workflow.
@@ -8,14 +7,14 @@
 // For every plugins/<tool>/ with provenance.json:
 //   - a record of a newer schema than this package knows: skipped (case 2);
 //   - a record of profile published: kept as it is. A publication writes it,
-//     and only a publication changes it (Д3); a published record behind the
+//     and only a publication changes it; a published record behind the
 //     artifact is a warning of vet, cleared by the next publication;
 //   - anything else (no record, a hand-written record of hub-kit schema 1, a
 //     derived record): a derived record wholly, on the tag of provenance.json
 //     (case 3), with neighbors from the links files of the neighbour hubs
-//     (--links <channel>=<file>, Д4.6). plugin.json and marketplace.json are
-//     not written: the next publication brings them to the rule (Д1.1).
-// And the history (Д13.3): a file history/<tool>/<tag>.json for every
+//     (--links <channel>=<file>). plugin.json and marketplace.json are
+//     not written: the next publication brings them to the rule.
+// And the history: a file history/<tool>/<tag>.json for every
 // version the hub already had, by its tags <tool>--vX.Y.Z and the current
 // provenance.json, with the facts of the publisher's tags; a fact that is not
 // known is not written. A history file that exists stays as it is.
@@ -49,7 +48,7 @@ const skip = (reason) => {
 
 const readJSON = (bytes) => (bytes ? JSON.parse(bytes.toString('utf8')) : null)
 
-// decide is the case of core.md §3 after Д1 for a previous record: skipped
+// decide is what describe does with a previous record: skipped
 // (case 2), kept (a published record: describe does not touch it), written
 // or replaced-by-derived (case 3). accepts are the schemas of the new
 // contract the package reads.
@@ -60,7 +59,7 @@ export function decide(previous, { schema = SCHEMA, accepts = [SCHEMA] } = {}) {
 }
 
 // linksFor finds the link of a repository in the links files of the
-// neighbours: by repository_id, else by repository without ASCII case (Д4.6).
+// neighbours: by repository_id, else by repository without ASCII case.
 export function linksFor(files, id, repository) {
   const out = {}
   for (const [channel, file] of Object.entries(files || {})) {
@@ -210,7 +209,7 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
       if (i === 0) range = meta.range
     }
     record = assemble({ profile: 'derived', publisher, tool, core, skills, range, platforms: null, surface: null, guide: null })
-    // The neighbours as the neighbour hubs have them at the fill (Д4.6).
+    // The neighbours as the neighbour hubs have them at the fill.
     const found = linksFor(links, record.repository_id, record.repository)
     if (Object.keys(found).length) {
       const nb = neighborsOf(found)
@@ -223,10 +222,10 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
     for (const p of paths) if (p.startsWith(`catalog/${tool}/`) && !files.has(p)) files.set(p, null)
     // plugin.json and the entry of marketplace.json stay as the last
     // publication left them: the next publication of the tool brings them to
-    // the rule of §4 (Д1.1), describe does not.
+    // the rule (docs/content/record.md), describe does not.
   }
 
-  // The history of the versions the hub had (Д13.3).
+  // The history of the versions the hub had.
   const source = sourceFor(record.repository_id)
   const versions = git.tags(tool)
   if (!versions.some((v) => v.tag === prov.source.tag)) versions.push({ ref: null, tag: prov.source.tag, date: null })
@@ -264,7 +263,7 @@ async function needsGate(hub, tool) {
 // Returns { changes: Map, described: [{tool, action}], skipped: [{tool,
 // reason}], warnings: [{tool, field, class, code, detail}] }. gate is the
 // value of PUB_SKILLS, read only when a chosen tool needs it (fail closed,
-// CONTRACT.md §8); links is { <channel>: <links file> }.
+// docs/content/publish.md, "The gate"); links is { <channel>: <links file> }.
 export async function describe({ root, tool = null, gate = null, links = {} }, { sourceFor, git = hubGit(root), log = console.log, publisher = PUBLISHER } = {}) {
   const hub = localHub(root)
   const { paths } = await hub.state()

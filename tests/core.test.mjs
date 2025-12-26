@@ -1,5 +1,6 @@
-// The reference cases of the record core (core.md edition 6) for the skills
-// channel: the rules of section 2 and the expected core of every snapshot.
+// The reference cases of the record core shared by the hubs (edition 6) for
+// the skills channel: the rules of each field and the expected core of every
+// snapshot.
 
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -28,10 +29,10 @@ const RULES = join(FIXTURES, 'rules')
 const SNAPSHOTS = join(FIXTURES, 'snapshots')
 const CHANNEL = 'skills'
 
-// Cases that disagree with core.md edition 6, as `<group>/<case>`: the
+// Cases that disagree with the shared rules (edition 6), as `<group>/<case>`: the
 // specification wins, the case is reported. Empty while every case agrees.
 const KNOWN_MISMATCHES = new Map([
-  // ['readme/some-case', 'reason, and the sentence of core.md it rests on'],
+  // ['readme/some-case', 'reason, and the sentence of the shared rules it rests on'],
 ])
 
 const rules = (name) => JSON.parse(readFileSync(join(RULES, name), 'utf8'))
