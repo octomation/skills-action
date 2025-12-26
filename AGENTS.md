@@ -39,8 +39,8 @@ npm test
 ```
 
 `ci` runs actionlint, the tests and `check` on the live catalog on every push
-and pull request, and monthly. `cd` publishes the release of a version tag; see
-Releasing.
+and pull request, and monthly. `cd` publishes the release of a version tag
+and announces it on the changelog site; see Releasing.
 
 `cd.docs` builds `docs/` on pull requests that touch it and deploys it to
 GitHub Pages from `main`, at the domain of `.github/settings.json` with HTTPS
@@ -93,9 +93,12 @@ used again; our own rule is stricter: releases and tags stay.
 
 1. `ci` is green on `main`.
 2. Write `docs/content/changelog/vX.Y.Z.md`: a heading `# vX.Y.Z — Slogan.`
-   on the first line, no frontmatter, and what changes for the workflows that
-   call the action. It becomes the release body, and Dependabot quotes it in
-   its pull requests. Add it to the site and move the version there, as
+   with a slogan of at most 48 characters, and what changes for the
+   workflows that call the action. Front matter is optional; its
+   `description`, one line of at most 400 characters, goes into the
+   announcement. The rest after the heading becomes the release body, and
+   Dependabot quotes it in its pull requests. Add it to the site, move the
+   version there and render `docs/public/thumb.png` with the new label, as
    [docs/README.md](docs/README.md#release-notes) lists. Commit it. `main`
    deploys the site at once, so it names the version before the tag exists:
    push the tag right after this commit.
@@ -104,8 +107,10 @@ used again; our own rule is stricter: releases and tags stay.
    one or two sentences, lowercase imperative bullets, and
    `Release notes: docs/content/changelog/vX.Y.Z.md`.
 4. Tag and push; `cd` checks the tag (signed and verified by GitHub, on
-   `main`, with its note), runs the tests and publishes the release, with
-   the note's heading as the title and the rest as the body:
+   `main`, with a note and a picture that changelog-action accepts: its
+   `command: check` at the pin of the announcement), runs the tests and
+   publishes the release, with the note's heading as the title and the rest
+   as the body, as the action reads them:
 
    ```sh
    git tag -s vX.Y.Z -F "$annotation"
@@ -114,9 +119,23 @@ used again; our own rule is stricter: releases and tags stay.
    ```
 
    For a tag pushed before `cd` existed, or after it failed:
-   `gh workflow run cd.yml -f tag=vX.Y.Z`.
-5. `cd` is green: its last step checks that the release is immutable and
-   `gh release verify vX.Y.Z` passes.
+   `gh workflow run cd.yml -f tag=vX.Y.Z`. A tag that is already released
+   is not checked again; one that is not gets the full check.
+5. `cd` is green: its release job checks that the release is immutable and
+   `gh release verify vX.Y.Z` passes, and its `changelog` job announces the
+   release on [kamil.samigullin.info](https://kamil.samigullin.info/) with
+   [changelog-action](https://changelog-action.octolab.org/): one record of
+   the release with the slogan, the description, `docs/public/thumb.png` and
+   a link to the note on the site. The changelog repository admits
+   `skills-action` in `PUB_CHANGELOG`; the job mints its token from the
+   organization secrets `OCTOLAB_RELEASER_CLIENT_ID` and
+   `OCTOLAB_RELEASER_KEY`: without them a tag fails the job, a dispatch only
+   warns.
+   If only the announcement failed, rerun that job alone
+   (`gh run rerun <run id> --failed`), or dispatch `cd` from `main`:
+   `gh workflow run cd.yml -f tag=vX.Y.Z`, with `-f dry-run=true` to check
+   the announcement of a released tag without writing it. A release is announced once: a
+   second run finds its record and changes nothing.
 6. Update the pin in the catalog's `ci.yml` and in the tools, or let
    Dependabot do it.
 

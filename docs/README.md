@@ -6,6 +6,10 @@ changelog. Nextra 4 on Next.js, the stack shared with octopot/indexit,
 octomation/maintainer, octopot/sushi and octomation/pulse. The site has its own
 npm dependencies; the action itself still has none.
 
+The release notes in `content/changelog/` and the picture `public/thumb.png`
+are also read by the release workflow and by changelog-action: keep their
+paths.
+
 ## Run locally
 
 Use Node 24 (the CI version). From `docs/`:
@@ -72,9 +76,12 @@ Changelog is a section of the sidebar, with All releases first.
 later branches, newest first. For each release:
 
 1. Write `content/changelog/vX.Y.Z.md` as [AGENTS.md](../AGENTS.md#releasing)
-   describes. Its first line is `# vX.Y.Z — Slogan.` and it has no
-   frontmatter: `cd` takes the title from that line and the body from the
-   third line on.
+   describes. Its heading is `# vX.Y.Z — Slogan.`, with a slogan of at most
+   48 characters; front matter is optional, and its `description`, one line
+   of at most 400 characters, is the description of the announcement. `cd`
+   checks the note with changelog-action (`command: check`), refuses a note
+   the announcement would refuse, and takes the title from the heading and
+   the body from what follows it.
 2. Add its label to `content/changelog/_meta.js`, newest first, and an entry
    to `content/changelog/index.mdx`, moving `LATEST` to it.
 3. Move every mention of the previous version outside the release notes to
@@ -93,7 +100,11 @@ later branches, newest first. For each release:
 pages share a link without an image (`app/[[...mdxPath]]/page.jsx`). The same
 file is the picture of every announcement of skills-action on the changelog
 site: changelog-action reads it at the tag, so it must stay a PNG of
-2400×1260 (or 1200×630) of at most 2 MiB.
+2400×1260 (or 1200×630) of at most 2 MiB, and the version label of its
+source must be the tag of the newest release note. `cd` checks the picture
+with changelog-action, and `npm test` the label
+(`.github/scripts/release.test.mjs`), though not that the picture was
+rendered again.
 
 It is rendered from `scripts/thumb.html` at 1200×630 CSS pixels and a device
 scale of 2: the 📚 wordmark, the slogan "Ship the skill with the tool.", the
