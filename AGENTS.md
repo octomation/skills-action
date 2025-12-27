@@ -52,11 +52,11 @@ with a digest per folder, which tools that embed their skills compute too.
 
 ```sh
 npm test
-node bin/octolab-skills.mjs vet ../../octolab/skills     # needs cue v0.18.0 on PATH or in CUE_BIN
 ```
 
-`ci` runs actionlint, the tests and `vet` on the live catalog on every push
-and pull request, and monthly. `cd` publishes the release of a version tag
+`ci` runs actionlint and the tests on every push and pull request, and
+monthly. It checks no catalog: a catalog checks itself, with the version of
+the action it pins. `cd` publishes the release of a version tag
 and announces it on the changelog site; see Releasing.
 
 `cd.docs` builds `docs/` on pull requests that touch it and deploys it to

@@ -19,9 +19,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CLAUDE_CODE_VERSION: 2.1.289
-
 jobs:
   lint:
     name: Linting
@@ -56,45 +53,9 @@ jobs:
       - name: Run tests
         run: npm test
 
-  # the action as the catalog's CI runs it, on the live catalog
-  catalog:
-    name: Checking octolab/skills
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout the action
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Checkout the catalog
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: octolab/skills, path: catalog, fetch-depth: 0 }
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24 }
-      - name: Install Claude Code
-        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
-
-      - name: Check the catalog
-        uses: ./
-        with:
-          command: vet
-          path: catalog
-      - name: Validate the plugins with Claude Code
-        working-directory: catalog
-        env:
-          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
-        run: node "${GITHUB_WORKSPACE}/bin/octolab-skills.mjs" claude-validate
-      - name: Inspect every published plugin
-        working-directory: catalog
-        run: |
-          shopt -s nullglob
-          for dir in plugins/*/; do
-            node "${GITHUB_WORKSPACE}/bin/octolab-skills.mjs" inspect "$(basename "${dir}")"
-          done
-
   notify:
     name: Notifying
-    needs: [ lint, test, catalog ]
+    needs: [ lint, test ]
     runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request'
       && (failure() || success())
