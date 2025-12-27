@@ -174,7 +174,11 @@ This project's agent skills are published to the skills hub with `octomation/ski
 Immutable releases are on for the repository: while a published release
 exists its tag can't be moved or deleted, and it gets a release attestation
 from GitHub. Deleting the release unlocks the tag, but its name can never be
-used again; our own rule is stricter: releases and tags stay.
+used again; our own rule is stricter: releases and tags stay. Even before
+the release, nobody, admins included, can move or delete a `v*` tag: the
+ruleset `release tags` refuses it from the moment the tag is pushed. On
+`main`, the ruleset `main` requires signed commits and linear history, and
+`main rewrites` refuses a force push to all but the repository admin.
 
 1. `ci` is green on `main`, with the version of the release in
    `package.json`, in `metadata.version` and `metadata.tool-version-range` of
