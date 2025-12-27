@@ -12,9 +12,9 @@ license: MIT
 compatibility: Needs Node.js 22 or later and git; gh for the steps left to people.
 metadata:
   author: octomation
-  version: "0.3.3"
+  version: "0.3.4"
   tool: skills-action
-  tool-version-range: ">=0.3.3 <0.4.0"
+  tool-version-range: ">=0.3.4 <0.4.0"
   platforms: "macos linux windows"
   summary: "Connects a repository to the OctoLab skills hub: AGENTS.md blocks, the hub workflows, and a check of what the project lacks."
 ---
@@ -84,14 +84,14 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 4. Run `check` on the working copy and show the user what the project lacks:
 
    ```sh
-   d="${TMPDIR:-/tmp}/skills-action-0.3.3"
-   [ -d "$d" ] || git clone --depth 1 --branch v0.3.3 https://github.com/octomation/skills-action "$d"
-   node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
+   d="${TMPDIR:-/tmp}/skills-action-0.3.4"
+   [ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+   node "$d/bin/octolab-skills.mjs" check --hub octolab/skills --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
    ```
 
    `connect.mjs` prints this command at its end with every option of the
    connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
-   `--guide`, `--repository`, and `--hub` when it is not the default): run that
+   `--guide`, `--repository`, `--hub`): run that
    line, with `<skills-action>` replaced by `$d`.
 
    It reads the repository (description, topics, release) from the GitHub API.

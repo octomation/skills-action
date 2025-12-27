@@ -22,9 +22,10 @@ inputs:
     description: >-
       check: the working copy, in CI and before the release tag. publish: the
       released tag, into the hub; again for a tag already published, it
-      writes the record anew. link: the link the neighbour hubs show of the
+      writes the card anew. link: the link the neighbour hubs show of the
       tool, a JSON object in link-file. vet: check a hub checkout against the
-      schema of the records and the rule of plugin.json (needs cue on PATH).
+      schema of the cards (schema 1, with digest and link), their link and the
+      rule of plugin.json (needs cue on PATH).
       inspect: read the published record of one tool in a hub checkout.
       discovery: compare a saved listing of the skills CLI with what a hub
       checkout publishes, offline.
@@ -72,8 +73,9 @@ inputs:
     default: ''
   catalog-repository:
     description: >-
-      publish and link, required there. The hub, owner/name; there is no
-      default. check: with token, also check the hub's gate.
+      check, publish and link, required there. The hub, owner/name; there is
+      no default. Its site makes the card's link, so a hub without a known
+      site is refused. check: with token, also check the hub's gate.
     required: false
   token:
     description: >-
@@ -125,7 +127,7 @@ inputs:
     required: false
     default: .
   mode:
-    description: vet. transition (default) or strict, once every record is published.
+    description: vet. transition (default) or strict, once every tool has a card.
     required: false
     default: transition
   listing:
@@ -151,8 +153,9 @@ outputs:
     description: publish. Hub tag of this release, <tool>--v<version>.
   record:
     description: >-
-      publish: the record as the hub gets it, JSON. check: its preview, without
-      profile, publisher, tag, sha, published_at, slogan and links.
+      publish: the card as the hub gets it, JSON, schema 1 with its digest and
+      link. check: its preview, without schema, profile, publisher, tag, sha,
+      published_at, slogan and links.
   payload-digest:
     description: publish. Digest of the main skill's directory.
   skills-digests:

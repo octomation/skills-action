@@ -3,8 +3,9 @@
 This repository is the tooling of the
 [octolab/skills](https://github.com/octolab/skills) catalog: the action that
 tools call to check, link and publish their skills, the check of a hub
-checkout, and `describe`, the local command that fills a hub once with
-derived records. The catalog itself holds only data. Read this before
+checkout, `describe`, the local command that fills a hub once with derived
+cards, and `rewrite`, which brings the cards and history of a hub checkout
+to the form of this version. The catalog itself holds only data. Read this before
 changing anything.
 
 ## Layout
@@ -19,6 +20,7 @@ scripts/record.mjs       the record of the skills channel, plugin.json and the m
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
 scripts/describe.mjs     describe: the records and history of a hub checkout, locally, once
+scripts/rewrite.mjs      rewrite: the cards and history of a hub checkout in this version's form, in place
 scripts/link.mjs         link: the link of a tool for the other hubs; --hub for all
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
 scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
@@ -27,8 +29,9 @@ scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
-schema/record.cue        the record of a tool in a hub and the files next to it, in CUE
-schema/vet.mjs           checks a hub checkout against record.cue: --mode transition|strict
+schema/record.cue        the card of a tool in a hub, schema 1, and the files next to it, in CUE
+schema/address.mjs       the rule of addresses: the page and the commands of a card and of a version; the one code path of every link
+schema/vet.mjs           checks a hub checkout against record.cue and the rule: --mode transition|strict
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
 tests/                   unit tests on a fake GitHub API, end to end on snapshots
 tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
@@ -87,14 +90,22 @@ its inputs, outputs and what it accepts. The series starts at `v0.1.0`: the
 contract is not stable until it has been proven in practice, and 1.0.0 is a
 separate decision.
 
-| Change | Before 1.0 | After 1.0 | Examples |
-|:-------|:-----------|:----------|:---------|
+| Change | v0.3, now | After 1.0 | Examples |
+|:-------|:----------|:----------|:---------|
 | a fix inside; callers change nothing | patch | patch | retry logic, an error message, a dependency bump of a step |
 | something new; existing calls work as before | patch | minor | a new optional input or output |
-| callers must change their workflow, or a release that passed before is now refused | minor | major | an input renamed, removed or made required, a new token permission, a stricter skill contract |
+| callers must change their workflow, or a release that passed before is now refused | patch, named as breaking | major | an input renamed, removed or made required, a new token permission, a stricter skill contract, a schema a hub must follow |
+
+The current minor, v0.3, is the series that breaks the contract until it
+settles: every release in it is a patch, a breaking one included, and its
+release note and tag message name each breaking part plainly, `breaking:`
+first. The next minor, or 1.0.0, is a separate decision, taken when the
+contract holds.
 
 A change of the catalog layout or of `provenance.json` must keep reading
-what is already published: published releases are frozen. `inspect` is how
+what is already published: published releases are frozen. A change of the
+card comes with `rewrite`, which brings a hub's cards to it in place and
+leaves the plugins and skills byte for byte. `inspect` is how
 the catalog's workflows are to read a record, so its outputs are part of the
 contract and a change of the record changes `inspect` with it.
 
@@ -206,6 +217,11 @@ used again; our own rule is stricter: releases and tags stay.
 7. Nothing pins the release inside this repository: the skill's templates
    name the version only, and the skill pins the commit of its tag when it
    runs. Update the pins in the hub and the tools, or let Dependabot do it.
+   A release that adds a required input requires it in `command: check`
+   too, the step `Check skills` of `hub-check`, so a Dependabot bump fails
+   on its pull request, before a tag of the tool: v0.3.4 requires
+   `catalog-repository` in check, and the skill writes it into the area
+   v2; a bump alone does not, so run the skill again.
 
 Until `cd` publishes the release, the tag is not locked: if `cd` fails, fix
 the cause and dispatch it again, or delete the tag before anyone pins it.

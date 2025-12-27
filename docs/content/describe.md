@@ -5,8 +5,8 @@ description: "Run skills-action describe once, at a terminal, when preparing a s
 
 # Describe a hub, once
 
-A hub that held skills before v0.3.0 has tools without a record of the
-current contract: a hand-written record of schema 1, or none at all.
+A hub that held skills before v0.3.0 has tools without a card of the
+current contract: a hand-written record of hub-kit, or none at all.
 `describe` fills it once, when its owner prepares the hub: for every tool it
 writes a [derived record](/record/) and the history of the versions the hub
 already had. After that, records are written by publications only: a tool's
@@ -23,8 +23,8 @@ owner reviews and commits.
 From a clone of the action at its release tag, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.3"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.3 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.3.4"
+[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" describe ../skills \
   --links brew=brew.links.json --links install=install.links.json \
   --gate gate.json
@@ -35,6 +35,7 @@ node "$d/bin/octolab-skills.mjs" describe ../skills \
 | `<hub checkout>` | the hub, the current directory by default; it must hold `plugins/` |
 | `--links <channel>=<file>` | the links file of a neighbour hub, one per channel: `brew`, `install`, `vanity` or `changelog`; see [below](#the-links-of-the-neighbours) |
 | `--gate <file>` | the value of `PUB_SKILLS`, saved by the owner; see [below](#the-gate-file) |
+| `--repository owner/name` | the hub, whose site the cards link to; the `origin` of the checkout by default. A hub without a known site is refused |
 | `--tool <tool>` | only this tool; all tools by default |
 | `--out <dir>` | write the files there, in the layout of the hub, and leave the checkout as it is |
 
@@ -57,7 +58,7 @@ chore(hub): describe 3 tool(s)
 - reminders: replaced-by-derived
 14 file(s) changed
 
-Described-by: octomation/skills-action@v0.3.3
+Described-by: octomation/skills-action@v0.3.4
 ```
 
 The message is a suggestion for the owner's commit. When `vet` fails, the
@@ -71,9 +72,9 @@ For every `plugins/<tool>/` with a `provenance.json`, `describe` reads
 
 | Record | What `describe` does |
 | :-- | :-- |
-| a schema newer than 2 | skips the tool, with a note |
-| schema 2, profile `published` | keeps it: only a publication writes and changes it. A published record behind `provenance.json` is a warning of `vet`, cleared by the tool's next publication |
-| none, a hand-written record of schema 1, or a `derived` one | writes a [derived record](/record/) whole, at the tag of `provenance.json`, with `thumb.png` next to it and `neighbors` from the links files; the other files of `catalog/<tool>/`, such as `icon.svg` and `og.png` of schema 1, are deleted |
+| a card of schema 2, which v0.3.0 to v0.3.3 wrote | skips the tool, with a note: [`rewrite`](/vet/#rewrite) brings the hub's cards to schema 1 first |
+| a card of schema 1, profile `published` | keeps it: only a publication writes and changes it. A published card behind `provenance.json` is refused by `vet`, and the tool's publication again clears it |
+| none, a hand-written record of hub-kit, or a `derived` card | writes a [derived record](/record/) whole, at the tag of `provenance.json`, with `thumb.png` next to it and `neighbors` from the links files; the other files of `catalog/<tool>/`, such as `icon.svg` and `og.png` of schema 1, are deleted |
 
 `describe` does not write `plugin.json` or the tool's entry of
 `marketplace.json`: the tool's next publication brings them to
@@ -115,7 +116,7 @@ with its input `links` (see [The neighbours](/publish/#the-neighbours)).
 ## The gate file
 
 `describe` describes what already lies in the hub, so the gate is not a
-permission for it. But a tool with a hand-written record of schema 1, or
+permission for it. But a tool with a hand-written record of hub-kit, or
 with none, has no `repository_id` to find its repository by; `describe` then
 takes the id from `PUB_SKILLS[<tool>]`. The owner saves the value of the
 variable to a file and passes it in `--gate`; `describe` never prints it.
@@ -124,4 +125,4 @@ variable to a file and passes it in `--gate`; `describe` never prints it.
   or one that is not a JSON object of repository ids, fails the run before
   anything is written.
 - A tool without a key in the gate is skipped, with a note.
-- Once every tool has a record of schema 2, `--gate` is not needed.
+- Once every tool has a card, `--gate` is not needed.

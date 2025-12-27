@@ -25,6 +25,7 @@
 
 import { appendFileSync } from 'node:fs'
 
+import { requireRule } from '../schema/address.mjs'
 import { buildCore } from './core.mjs'
 import { client } from './github.mjs'
 import { HubStale, githubHub } from './hub.mjs'
@@ -124,7 +125,7 @@ async function verifyPublication(hub, ref, release) {
   // admitted every name for that id before this check.
   let sameRepository = s.repository.toLowerCase() === repository.toLowerCase()
   // The record at the ref, or on main for an old hub tag whose record is of
-  // schema 1 or missing: main's record of schema 2 is the hub's word on it.
+  // another form or missing: main's record is the hub's word on it.
   if (!sameRepository && Number.isSafeInteger(release.repositoryId)) {
     for (const at of [ref, undefined]) {
       const held = await hub.read(`catalog/${tool}/index.json`, at)
@@ -187,6 +188,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const dryRun = inputs.dryRun === true || inputs.dryRun === 'true'
   let { tag } = inputs
   if (!tool) fail('tool is required')
+  // The card carries its link: a hub without a known site gets no card.
+  const rule = requireRule(inputs.catalog || hub.repository)
   if (!tag) {
     // A publication again by hand without a tag: the newest stable release.
     tag = await latestTag(source)
@@ -268,6 +271,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     platforms: ch.platforms,
     surface: ch.surface,
     guide: ch.guide,
+    digest: skills[0].digest,
+    rule,
   })
   // The neighbours as the publisher passed them.
   const nb = neighborsOf(inputs.links)
@@ -296,7 +301,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     if (held && held.sha !== commit) fail(`${hpath} records ${tag} at ${held.sha}, not ${commit}; a version keeps its commit`)
     if (held && held.repository_id !== record.repository_id) fail(`${hpath} belongs to repository ${held.repository_id}, not ${record.repository_id}`)
     const listed = held ? held.listed_at ?? null : listedAt
-    return Buffer.from(formatRecord(historyOf(record, { listedAt: listed, notes })))
+    return Buffer.from(formatRecord(historyOf(record, { listedAt: listed, notes, rule })))
   }
   const sameBytes = (a, b) => (a === null && b === null) || (a !== null && b !== null && a.equals(b))
   // DRY is the commit a dry run would make: it names none.
@@ -448,6 +453,7 @@ export function inputsFromEnv(env) {
     guide: env.GUIDE,
     tag: env.SOURCE_TAG,
     links: env.LINKS,
+    catalog: env.CATALOG_REPOSITORY,
     callerId: env.CALLER_REPOSITORY_ID,
     dryRun: env.DRY_RUN === 'true',
   }

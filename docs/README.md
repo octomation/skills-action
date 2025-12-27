@@ -1,6 +1,6 @@
 # skills-action documentation
 
-An English site for skills-action v0.3.3 at <https://skills-action.octolab.org/>:
+An English site for skills-action v0.3.4 at <https://skills-action.octolab.org/>:
 a landing page with a run of each command, the guides of the action and the
 changelog. Nextra 4 on Next.js, the stack shared with octopot/indexit,
 octomation/maintainer, octopot/sushi and octomation/pulse. The site has its own
@@ -127,7 +127,7 @@ PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core/index.mjs PLAYWRIGHT_CHANN
 
 `PLAYWRIGHT_CHANNEL=chrome` uses the installed Google Chrome; leave it out for
 a Chromium of playwright's own. The script prints the box of the version
-label in CSS pixels, (66, 568, 65, 18) for `v0.3.3`: a longer version must
+label in CSS pixels, (66, 568, 65, 18) for `v0.3.4`: a longer version must
 stay inside the picture and clear of the run. Check `width`, `height` and
 `alt` in `app/[[...mdxPath]]/page.jsx` when the image or its text changes.
 

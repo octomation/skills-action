@@ -10,18 +10,18 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.3.3 -R octomation/skills-action
+gh release verify v0.3.4 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@v0.3.3
+uses: octomation/skills-action@v0.3.4
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.3
---jq .sha`. The other pages name the action by its version, `@v0.3.3`,
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.4
+--jq .sha`. The other pages name the action by its version, `@v0.3.4`,
 for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.
@@ -44,9 +44,10 @@ A change of the hub layout or of `provenance.json` keeps reading what is
 already published: published releases are frozen. [`inspect`](/inspect/) is
 how workflows read a publication, so its outputs are part of the contract,
 and a change of the publication changes `inspect` with it. The record
-`catalog/<tool>/index.json` carries its `schema`: a record of a newer schema
-than the action knows is never rewritten by [`describe`](/describe/), and
-[`vet`](/vet/) passes it over with a warning.
+`catalog/<tool>/index.json` carries its `schema`, 1, the number of the card
+of every hub. The card of schema 2 that v0.3.0 to v0.3.3 wrote is refused
+by [`vet`](/vet/) and never rewritten by [`describe`](/describe/);
+[`rewrite`](/vet/#rewrite) brings it to schema 1 in place.
 
 ## Upgrade the hub first
 
@@ -55,6 +56,12 @@ may write what an older `vet` refuses. Move the hub's CI to the new version
 before the tools publish with it, as [the move to v0.3.0](/migrate/#the-hub)
 does, and run [`describe`](/describe/) from a clone of that same version. The
 hub's workflows pin exactly one version of the action.
+
+v0.3.4 is such a move within v0.3: the series breaks its contract in a
+patch until it settles. Its `vet` refuses the cards of schema 2 that v0.3.0
+to v0.3.3 wrote, so the hub runs [`rewrite`](/vet/#rewrite) and moves its
+CI to v0.3.4 in one change, before any tool publishes with v0.3.4; a tool
+moves its pin with `catalog-repository` in its `check` step.
 
 The pins in the workflows that the [skills-action skill](/connect/) writes
 follow one rule: a third-party action is pinned to a commit with its tag in a

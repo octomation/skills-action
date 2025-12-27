@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 1,
   "profile": "published",
   "repository_id": 325270885,
   "repository": "octomation/maintainer",
@@ -53,5 +53,27 @@
     "binary": "maintainer",
     "mcp": false
   },
-  "guide": "https://maintainer.octolab.org/agents/"
+  "guide": "https://maintainer.octolab.org/agents/",
+  "digest": "sha256:dcdb4fdf378b196b8727ff161404d516336f67d1b394194587c5639d5bc135e7",
+  "link": {
+    "url": "https://skills.octolab.org/tools/maintainer/",
+    "install": [
+      {
+        "id": "claude",
+        "command": "claude plugin marketplace add octolab/skills && claude plugin install maintainer@octolab"
+      },
+      {
+        "id": "codex",
+        "command": "codex plugin marketplace add octolab/skills && codex plugin add maintainer@octolab"
+      },
+      {
+        "id": "skills",
+        "command": "npx skills add octolab/skills --skill maintainer --skill review"
+      },
+      {
+        "id": "binary",
+        "command": "maintainer skill install --agent claude-code"
+      }
+    ]
+  }
 }

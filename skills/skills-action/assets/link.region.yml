@@ -1,7 +1,7 @@
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.3
+        uses: octomation/skills-action@v0.3.4
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}

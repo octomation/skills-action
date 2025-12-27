@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // check: before the tag, on the publisher's working copy
 // (docs/content/check.md). It prints the preview of the record — repository_id,
-// repository, project.*, thumb and the fields of the channel known before a
-// release; no profile, publisher, tag, sha, published_at, slogan,
-// links.release — and the warnings of its fields. It refuses where publish
-// would write null or refuse: an error of form, a bad input, the skill
-// contract, the identity of the repository and, when the hub can be read,
-// the gate. The schema of the record does not apply to the preview.
+// repository, project.*, thumb, the fields of the channel known before a
+// release, the digest of the main skill as it is now and the card's link;
+// no profile, publisher, tag, sha, published_at, slogan, links.release — and
+// the warnings of its fields. It refuses where publish would write null or
+// refuse: an error of form, a bad input, a hub without a known site (the
+// card carries its link there), the skill contract, the identity of the
+// repository and, when the hub can be read, the gate. The schema of the
+// record does not apply to the preview.
 //
 // Environment of the action:
 //   HUB_PATH                the working copy (input path, default .)
@@ -15,7 +17,8 @@
 //   CALLER_REPOSITORY_ID    github.repository_id
 //   CALLER_REPOSITORY       github.repository
 //   SOURCE_TOKEN            reads the repository (github.token)
-//   CATALOG_REPOSITORY, CATALOG_TOKEN  optional: check the gate too
+//   CATALOG_REPOSITORY      the hub, owner/name: required, its site makes the card's link
+//   CATALOG_TOKEN           optional: check the gate too
 //   GITHUB_OUTPUT           step outputs: decision (pass or refuse), changed
 //                           (false), record (the preview); the warnings go
 //                           to the log as ::warning:: lines
@@ -25,7 +28,8 @@ import { execFileSync } from 'node:child_process'
 import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
 import { client } from './github.mjs'
 import { githubHub } from './hub.mjs'
-import { checkSkill, isMain, parseVersion } from './lib.mjs'
+import { hubRule, HUBS, linkOf } from '../schema/address.mjs'
+import { checkSkill, digestFiles, isMain, parseVersion } from './lib.mjs'
 import { GATE, PublishError, escape, parseGate, writeOutputs } from './publish.mjs'
 import { parseInputs, skillMeta } from './record.mjs'
 import { dirSource, githubSource } from './source.mjs'
@@ -53,6 +57,11 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
   refusals.push(...ch.errors)
   refusals.push(...ch.warnings.map((w) => `${w.field}: ${w.detail}`))
   const names = [tool, ...ch.extra]
+  // The card carries its link to the site of the hub: publish refuses a hub
+  // without one after the release, so check refuses it before the tag.
+  const rule = hubRule(inputs.catalog)
+  if (!inputs.catalog) refusals.push(`catalog-repository: required; the hub, owner/name, whose site the card links to (${Object.keys(HUBS).join(', ')})`)
+  else if (!rule) refusals.push(`catalog-repository ${inputs.catalog}: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: ${Object.keys(HUBS).join(', ')}`)
 
   let version = null
   if (inputs.tag) {
@@ -103,7 +112,7 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
     }
     const meta = skillMeta(files, i)
     for (const w of meta.warnings) (w.class === 'form-error' ? refusals.push(`${w.field}: ${w.detail}`) : skillWarnings.push(w))
-    skills.push({ name, summary: meta.summary, platforms: meta.platforms, version: frontmatter.metadata.version })
+    skills.push({ name, summary: meta.summary, platforms: meta.platforms, version: frontmatter.metadata.version, digest: digestFiles(files) })
     if (i === 0) range = meta.range
   }
   // One release carries every skill: publish refuses differing versions at any tag.
@@ -118,7 +127,11 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
     if (i === 0 && !same) skillWarnings.push({ field: 'skills[0].platforms', class: 'warning', code: 'platforms-main', detail: `the main skill names ${s.platforms.join(' ')}, the tool ${ref.join(' ')}` })
     if (i > 0 && !s.platforms.every((p) => ref.includes(p))) skillWarnings.push({ field: `skills[${i}].platforms`, class: 'warning', code: 'platforms-extra', detail: `${s.name} names ${s.platforms.join(' ')}, more than ${ref.join(' ')}` })
   }
-  for (const s of skills) delete s.version
+  const digest = skills[0]?.name === tool ? skills[0].digest : null
+  for (const s of skills) {
+    delete s.version
+    delete s.digest
+  }
 
   const readme = await source.file('README.md', null)
   const thumbBytes = await source.file('docs/public/thumb.png', null)
@@ -140,6 +153,8 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
     platforms: ch.platforms,
     surface: ch.surface,
     guide: ch.guide,
+    digest,
+    link: rule && skills.length === names.length && !ch.errors.length ? linkOf(rule, tool, names, ch.surface) : null,
   }
   // The axes as read: a value outside today's dictionary is shown,
   // neither a warning nor a refusal, so a typo like kind--clii is visible.
@@ -218,6 +233,7 @@ async function main() {
         guide: env.GUIDE,
         tag: env.SOURCE_TAG,
         callerId: env.CALLER_REPOSITORY_ID,
+        catalog: env.CATALOG_REPOSITORY,
       },
       { source, hub },
     )

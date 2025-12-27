@@ -13,7 +13,7 @@ its release and the files at the tag, never from an input.
 | `embedded`, `binary` | check, publish, link | `true` when the tool's binary installs the skills itself; `binary` is that command, the tool name by default |
 | `mcp` | check, publish | `true` when the tool serves MCP tools |
 | `guide` | check, publish | https page about using the tool with agents |
-| `catalog-repository` | publish, link (required); check | the hub, `owner/name` |
+| `catalog-repository` | publish, link, check (required) | the hub, `owner/name`; its site makes the card's link, so a hub without a known site is refused |
 | `token` | publish; check | writes to the hub and reads its variables (repository permissions Contents: write and Variables: read); with it `check` also checks the gate. A GitHub App token from `actions/create-github-app-token` is minted without `permission-*` inputs: it then has every permission of the App's installation, which must include both; v3.4.0 has no input for Variables, and `permission-contents` alone narrows the token to contents, so `publish` cannot read `PUB_SKILLS` |
 | `tag` | publish, link; check | the released tag `vX.Y.Z`; in `publish` and `link` an empty tag means the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release); in `check`, the tag to come (empty: the pushed tag on a tag push). The tag of the current release publishes the card again; an older one adds its version to the hub's history; a pre-release or a draft is skipped |
 | `links` | publish | the links of the other hubs, `{ "<channel>": <link> }`, from the job `links` of `cd.hub.yml`; what the skills hub does not show is dropped silently, a bad link or fact with a warning |

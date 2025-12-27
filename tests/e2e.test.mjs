@@ -24,6 +24,8 @@ const F = fileURLToPath(new URL('./fixtures', import.meta.url))
 const SNAPS = process.env.CORE_FIXTURES ? join(process.env.CORE_FIXTURES, 'snapshots') : join(F, 'core', 'snapshots')
 const E2E = join(F, 'e2e')
 const TOOLS = ['indexit', 'maintainer', 'reminders']
+// The hub the records link to: a local hub has no name of its own.
+const HUB = 'octolab/skills'
 const GATE = { indexit: 1230552290, maintainer: 325270885, review: 325270885, reminders: 1477481831, sync: 1477481831 }
 // vet runs cue by name, as a hub does: the cue of ensureCue goes first on
 // PATH (the pinned download when PATH has another version), so no other cue
@@ -219,7 +221,7 @@ for (const tool of TOOLS) {
     for (const d of ['plugins', 'catalog']) rmSync(join(root, d, tool), { recursive: true, force: true })
     const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
     const p = publisher(tool)
-    const out = await publish({ tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: p.source, hub, log: quiet, wait: async () => {} })
+    const out = await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: p.source, hub, log: quiet, wait: async () => {} })
     assert.equal(out.changed, true)
     assert.equal(out['catalog-tag'], `${tool}--${p.tag}`)
     assert.equal(anyVersion(readFileSync(join(root, 'catalog', tool, 'index.json'))), anyVersion(readFileSync(join(p.P, 'expected.json'))))
@@ -235,10 +237,14 @@ for (const tool of TOOLS) {
     assert.deepEqual({ ...market, plugins: undefined }, { ...base, plugins: undefined })
     for (const e of base.plugins.filter((e) => e.name !== tool)) assert.deepEqual(market.plugins.find((m) => m.name === e.name), e)
     // A second run is a no-op.
-    const again = await publish({ tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
+    const again = await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
     assert.equal(again.changed, false)
     assert.equal(hub.commits.length, 1)
-    assert.ok(vet({ hub: root, mode: 'transition' }).ok)
+    // The card and history the publication wrote pass; the hand-written
+    // records of the other tools are refused with their fix.
+    const checked = vet({ hub: root, mode: 'transition' })
+    assert.deepEqual(checked.problems.filter((p) => !/: a hand-written record of hub-kit, which no version reads any more; describe gives the tool a derived card/.test(p)), [])
+    assert.equal(checked.problems.length, TOOLS.length - 1)
   })
 }
 
@@ -247,7 +253,7 @@ test('publish refuses the same version with other content: a published release i
   const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
   const p = publisher('indexit')
   await assert.rejects(
-    publish({ tool: 'indexit', ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} }),
+    publish({ catalog: HUB, tool: 'indexit', ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} }),
     /indexit 0\.4\.2 is on main with different content/,
   )
   assert.equal(hub.commits.length, 0)
@@ -264,7 +270,7 @@ test('publish refuses a name the gate does not admit for the repository', async 
     [JSON.stringify({ maintainer: GATE.maintainer }), /no entry for review/],
   ]) {
     const hub = localHub(root, { variables: gate === null ? {} : { PUB_SKILLS: gate } })
-    await assert.rejects(publish({ tool: 'maintainer', ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet }), re)
+    await assert.rejects(publish({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet }), re)
   }
 })
 
@@ -276,7 +282,7 @@ test('the full migration: publish all three after describe, then vet strict', as
   for (const tool of TOOLS) {
     const p = publisher(tool)
     for (const d of ['plugins', 'catalog']) rmSync(join(root, d, tool), { recursive: true, force: true })
-    await publish({ tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
+    await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
   }
   // The files of the records are those of the catalog's stub target, byte for
   // byte; provenance.json is not compared: the stub's SKILL.md files are a
@@ -294,20 +300,30 @@ test('the full migration: publish all three after describe, then vet strict', as
   assert.equal(after.changes.size, 0)
 })
 
-test('vet passes every stub state of the catalog in the transition mode', () => {
+test('vet passes the stub states of the catalog in the transition mode, and refuses a card behind its artifact and a hand-written record, naming the fix', () => {
   const states = readdirSync(join(E2E, 'hub', 'states'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
   assert.deepEqual(states.sort(), ['as-is', 'd3-1', 'd3-2', 'd3-3', 'd3-4', 'mixed', 'target'])
+  const refused = {
+    // an old pin published reminders 0.1.1 without touching its card
+    'd3-2': [/^catalog\/reminders\/index\.json: tag v0\.1\.0, provenance\.json v0\.1\.1: the card is behind plugins\/reminders; publish reminders again: run the Hubs workflow \(cd\.hub\.yml\) of tact-app\/reminders by hand with an empty tag$/],
+    // the hand-written records of hub-kit
+    mixed: ['maintainer', 'reminders'].map((t) => new RegExp(`^catalog/${t}/index\\.json: a hand-written record of hub-kit, which no version reads any more; describe gives the tool a derived card \\(octolab-skills describe\\), or publish ${t} again$`)),
+  }
   const strictFails = []
   for (const state of states) {
     const root = hubCopy(state)
     const t = vet({ hub: root, mode: 'transition' })
+    if (refused[state]) {
+      assert.equal(t.problems.length, refused[state].length, `${state}: ${t.problems.join('; ')}`)
+      refused[state].forEach((re, i) => assert.match(t.problems[i], re))
+      continue
+    }
     assert.ok(t.ok, `${state}: ${t.problems.join('; ')}`)
     if (!vet({ hub: root, mode: 'strict' }).ok) strictFails.push(state)
   }
-  // The steps in between are not strict: a stale plugin.json of the old pin
-  // (d3-2), a marketplace entry the old pin wrote (d3-3), records of schema 1
-  // (mixed).
-  assert.deepEqual(strictFails.sort(), ['d3-2', 'd3-3', 'mixed'])
+  // A step in between is not strict: a marketplace entry the old pin wrote
+  // (d3-3).
+  assert.deepEqual(strictFails.sort(), ['d3-3'])
 })
 
 const workingCopy = (tool) => {
@@ -326,7 +342,7 @@ for (const tool of TOOLS) {
   test(`check on the working copy of ${tool} prints the preview of its record`, async () => {
     const { p, wc } = workingCopy(tool)
     const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
-    const res = await check({ tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), hub, log: quiet })
+    const res = await check({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), hub, log: quiet })
     assert.deepEqual(res.refusals, [])
     const expected = json(join(p.P, 'expected.json'))
     for (const k of RELEASE_ONLY) delete expected[k]
@@ -339,7 +355,7 @@ test('check refuses an error of form and prints the occupancy of topics first', 
   const { p, wc } = workingCopy('reminders')
   const own = (await p.source.repo()).topics
   const topics = [...own, 'kind--cli', ...Array.from({ length: 19 - own.length }, (_, i) => `t${i}`)]
-  const res = await check({ tool: 'reminders', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: topics })), log: quiet })
+  const res = await check({ catalog: HUB, tool: 'reminders', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: topics })), log: quiet })
   assert.equal(res.ok, false)
   assert.ok(res.refusals.some((r) => r.startsWith('project.kind: error of form')))
   assert.equal(res.occupancy.used, 20)
@@ -461,7 +477,7 @@ test('check refuses a prerelease metadata.version with no tag given', async () =
   const { p, wc } = workingCopy('indexit')
   const skill = join(wc, 'skills', 'indexit', 'SKILL.md')
   writeFileSync(skill, readFileSync(skill, 'utf8').replace(/version: "0\.4\.2"/, 'version: "0.4.3-rc.1"').replace(/tool-version-range: ".*"/, 'tool-version-range: "=0.4.3-rc.1"'))
-  const res = await check({ tool: 'indexit', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), log: quiet })
+  const res = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), log: quiet })
   assert.match(res.refusals.join('\n'), /metadata\.version 0\.4\.3-rc\.1: prereleases are not published to the hub/)
 })
 
@@ -471,25 +487,27 @@ test('check refuses skills of differing versions and warns on platforms off the 
   const main = join(wc, 'skills', 'maintainer', 'SKILL.md')
   writeFileSync(review, readFileSync(review, 'utf8').replace('version: "0.6.2"', 'version: "0.6.3"').replace('">=0.6.2 <0.7.0"', '">=0.6.3 <0.7.0"').replace('  version: "0.6.3"', '  platforms: "macos linux windows"\n  version: "0.6.3"'))
   const src = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
-  const res = await check({ tool: 'maintainer', ...p.pj.inputs, platforms: 'macos' }, { source: src, log: quiet })
+  const res = await check({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs, platforms: 'macos' }, { source: src, log: quiet })
   assert.match(res.refusals.join('\n'), /metadata\.version differs between the skills \(maintainer 0\.6\.2, review 0\.6\.3\)/)
   const w = res.warnings.map((x) => `${x.field} ${x.code}`)
   assert.ok(w.includes('skills[0].platforms platforms-main'), w.join('\n'))
   assert.ok(w.includes('skills[1].platforms platforms-extra'), w.join('\n'))
   // No range at all is named as missing.
   writeFileSync(main, readFileSync(main, 'utf8').replace(/  tool-version-range: .*\n/, ''))
-  const again = await check({ tool: 'maintainer', ...p.pj.inputs }, { source: src, log: quiet })
+  const again = await check({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs }, { source: src, log: quiet })
   assert.match(again.refusals.join('\n'), /metadata\.tool-version-range: required/)
 })
 
 test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', async () => {
-  const { historyOf, formatRecord, notesOf } = await import('../scripts/record.mjs')
+  const { historyOf, formatRecord, notesOf, withInstall } = await import('../scripts/record.mjs')
+  const { hubRule } = await import('../schema/address.mjs')
+  const rule = hubRule(HUB)
   const fresh = () => {
     const root = hubCopy('target')
     for (const tool of TOOLS) {
       const rec = json(join(root, 'catalog', tool, 'index.json'))
       mkdirSync(join(root, 'history', tool), { recursive: true })
-      writeFileSync(join(root, 'history', tool, `${rec.tag}.json`), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z' })))
+      writeFileSync(join(root, 'history', tool, `${rec.tag}.json`), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', rule })))
     }
     return root
   }
@@ -504,7 +522,12 @@ test('vet checks the history: the schema of a version file, its name and reposit
     return vet({ hub: root, mode: 'transition' }).problems.join('\n')
   }
   assert.match(broken((h) => ({ ...h, schema: 2 })), /history\/indexit\/v0\.4\.2\.json: does not match #History/)
-  assert.match(broken((h) => ({ ...h, tag: 'v0.4.1' })), /holds v0\.4\.1; the file of a version is <tag>\.json/)
+  assert.match(broken((h) => withInstall({ ...h, tag: 'v0.4.1' }, rule, 'indexit')), /holds v0\.4\.1; the file of a version is <tag>\.json/)
+  // install: the commands of its own version, pinned by the schema; of
+  // another hub than the card's, named by vet with the fix.
+  assert.match(broken((h) => ({ ...h, install: withInstall({ ...h, tag: 'v0.4.1' }, rule, 'indexit').install })), /v0\.4\.2\.json: does not match #History:\n\s+install\.0\.command/)
+  assert.match(broken((h) => ({ ...h, install: h.install.map((c) => ({ ...c, command: c.command.replaceAll('octolab/skills', 'acme/skills') })) })), /v0\.4\.2\.json: install is not what the rule of octolab\/skills gives for indexit v0\.4\.2, .*; rewrite the hub: octolab-skills rewrite --root <hub checkout>/)
+  assert.match(broken((h) => { const { install, ...rest } = h; return rest }), /v0\.4\.2\.json: no install, the commands of its version, which skills-action v0\.3\.0 to v0\.3\.3 did not write; rewrite the hub: octolab-skills rewrite --root <hub checkout>/)
   assert.match(broken((h) => ({ ...h, slogan: 'Something else' })), /history\/indexit\/v0\.4\.2\.json: slogan differ from catalog\/indexit\/index\.json/)
   assert.match(broken((h) => ({ ...h, repository_id: 1 })), /repository 1, the record 1230552290/)
   // Every common field: the publisher and the notes, which follow the changelog neighbour.
@@ -519,11 +542,11 @@ test('vet checks the history: the schema of a version file, its name and reposit
   const recPath = join(noted, 'catalog', 'indexit', 'index.json')
   const rec = { ...json(recPath), neighbors: { changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/', slogan: 'Telegram, exported' } } }
   writeFileSync(recPath, formatRecord(rec))
-  writeFileSync(join(noted, 'history', 'indexit', 'v0.4.2.json'), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', notes: notesOf(rec) })))
+  writeFileSync(join(noted, 'history', 'indexit', 'v0.4.2.json'), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', notes: notesOf(rec), rule })))
   const withNotes = vet({ hub: noted, mode: 'strict' })
   assert.ok(withNotes.ok, withNotes.problems.join('\n'))
   assert.match(broken((h, root) => {
-    writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify({ ...h, tag: 'v0.4.1', repository_id: 2 }))
+    writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify(withInstall({ ...h, tag: 'v0.4.1', repository_id: 2 }, rule, 'indexit')))
     return null
   }), /history\/indexit\/v0\.4\.1\.json: repository 2/)
   // A history without its tool: a revoke takes it with it.
@@ -536,4 +559,28 @@ test('vet checks the history: the schema of a version file, its name and reposit
   const v = vet({ hub: none, mode: 'strict' })
   assert.ok(v.ok)
   assert.ok(v.warnings.some((w) => /version v0\.4\.2 without a history file/.test(w)))
+})
+
+test('check refuses a hub without a known site, and without one at all: publish would refuse it after the release', async () => {
+  const { p, wc } = workingCopy('indexit')
+  const src = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
+  const none = await check({ tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
+  assert.ok(none.refusals.includes('catalog-repository: required; the hub, owner/name, whose site the card links to (octolab/skills)'))
+  assert.equal(none.preview.link, null)
+  const other = await check({ catalog: 'acme/skills', tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
+  assert.ok(other.refusals.includes('catalog-repository acme/skills: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: octolab/skills'))
+  const ok = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
+  assert.deepEqual(ok.refusals, [])
+  assert.equal(ok.preview.link.url, 'https://skills.octolab.org/tools/indexit/')
+})
+
+test('describe leaves a card of schema 2 to rewrite, and needs no gate for it', async () => {
+  const root = hubCopy('target')
+  const path = join(root, 'catalog', 'indexit', 'index.json')
+  const { digest, link, ...old } = json(path)
+  writeFileSync(path, JSON.stringify({ ...old, schema: 2 }))
+  const res = await describe({ root, gate: null }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
+  assert.deepEqual(res.skipped, [{ tool: 'indexit', reason: 'the card is of schema 2, which skills-action v0.3.0 to v0.3.3 wrote; rewrite the hub first: octolab-skills rewrite --root <hub checkout>' }])
+  assert.ok(![...res.changes.keys()].some((p) => p.includes('/indexit/')))
+  await assert.rejects(describe({ root, gate: GATE, repository: 'acme/skills' }, { sourceFor: targetSourceFor, git: noTags, log: quiet }), /the hub acme\/skills: no site of a skills catalog this action knows/)
 })

@@ -40,7 +40,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.3
+        uses: octomation/skills-action@v0.3.4
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -93,7 +93,7 @@ is specific to skills.
 | `binary` | the tool | the command that installs them, when `embedded` is `true` |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
-| `catalog-repository` | | the hub, `owner/name`; required by `publish`, no default. `check` with `token` also checks the gate |
+| `catalog-repository` | | the hub, `owner/name`; required by `publish`, `check` and `link`, no default: its site makes the card's link. `check` with `token` also checks the gate |
 | `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
 | `tag` | | `publish`, `link`: the release tag, `vX.Y.Z`; empty: the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release), resolved through the API; `check`: the tag to come, empty: the pushed tag on a tag push |
 | `links` | | `publish`: the links of the neighbour hubs, as the job `links` merges them |
@@ -131,12 +131,12 @@ preview of the record and its warnings, and refuses exactly where `publish`
 would refuse or write `null`. At a terminal, from a clone of the action:
 
 ```bash
-node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3
+node bin/octolab-skills.mjs check --hub octolab/skills --tool indexit --path ../indexit --tag v0.4.3
 ```
 
 The repository comes from the `origin` of the working copy or
 `--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
-`--hub owner/name` with `CATALOG_TOKEN` checks the gate too.
+`--hub owner/name` is required, and with `CATALOG_TOKEN` checks the gate too.
 
 ## 🔗 Link for the other hubs
 
@@ -161,16 +161,23 @@ See [Describe](https://skills-action.octolab.org/describe/).
 
 ## 🩺 Vet a hub checkout
 
-`vet` checks every record against `schema/record.cue`, and `provenance.json`,
-`plugin.json` and `marketplace.json` against the record. It reads files only
-and needs `cue` v0.18.0, which the action installs and verifies itself.
+`vet` checks every card against `schema/record.cue` and the rule of
+addresses, and `provenance.json`, `plugin.json` and `marketplace.json`
+against the card. It reads files only and needs `cue` v0.18.0, which the
+action installs and verifies itself. A card of schema 2, which v0.3.0 to
+v0.3.3 wrote, is refused; `rewrite` brings a hub's cards to schema 1 in
+place, the plugins and skills byte for byte:
+
+```bash
+node bin/octolab-skills.mjs rewrite --root ../skills --repository octolab/skills
+```
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@v0.3.3
+  uses: octomation/skills-action@v0.3.4
   with:
     command: vet
-    mode: transition # or strict, once every tool has a record of schema 2
+    mode: transition # or strict, once every tool has a card
 ```
 
 | Input | Default | |
@@ -188,7 +195,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.3.3
+  uses: octomation/skills-action@v0.3.4
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -202,7 +209,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.3.3
+  uses: octomation/skills-action@v0.3.4
   with:
     command: inspect
     tool: maintainer
@@ -232,7 +239,7 @@ GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
 itself; install it from the hub, or copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.3.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.3/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.4.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.4/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.2
@@ -242,6 +249,7 @@ The workflow of its own becomes the layout `cd.hub.yml`; `tag` replaces
 `SKILLS_HUB_TOKEN`; `catalog-repository` is required; names are admitted in
 `PUB_SKILLS` instead of `catalog.json`; extra skills are an input; the old
 catalog check is now `vet`, `discovery` and `octolab-skills claude-validate`.
-See [Migrating from v0.2](https://skills-action.octolab.org/migrate/).
+See [Migrating](https://skills-action.octolab.org/migrate/): from v0.2, and
+the move of a hub to the card of schema 1 in v0.3.4 with `rewrite`.
 
 <p align="right">made with ❤️ for everyone by <a href="https://www.octolab.org/">OctoLab</a></p>

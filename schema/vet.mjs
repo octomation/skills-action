@@ -4,15 +4,19 @@
 //
 //   node schema/vet.mjs <hub> [--mode transition|strict]
 //
-// transition (the default) accepts both forms a hub holds while publishers
-// move to this contract: records of schema 2 and the hand-written records of
-// schema 1, an entry of marketplace.json whose description is the one of
-// catalog.json `tools`, which an old pin writes back, and a plugin.json off
-// the rule under a derived record, which an old pin writes too. Under a published record plugin.json follows the rule in
-// both modes: the new action wrote it. strict accepts the new
-// rule only: every tool has a record of schema 2, and every entry of
-// marketplace.json and every plugin.json follow it. It doesn't read
-// catalog.json at all.
+// Every card is schema 1 with its digest and link, in both modes: a card of
+// schema 2, which skills-action v0.3.0 to v0.3.3 wrote, is refused with the
+// fix, a publication again or `octolab-skills rewrite`. A card's link and a
+// file's install are the ones the rule of addresses (address.mjs) gives at
+// the hub of the card's url, its digest the one of provenance.json, and a
+// card behind its provenance.json is refused: the tool publishes again.
+// transition (the default) accepts what an old pin of the publishers still
+// writes: an entry of marketplace.json whose description is the one of
+// catalog.json `tools`, and a plugin.json off the rule under a derived
+// record. Under a published record plugin.json follows the rule in both
+// modes: the new action wrote it. strict accepts the new rule only: every
+// tool has a card, and every entry of marketplace.json and every
+// plugin.json follow it. It doesn't read catalog.json at all.
 //
 // It needs cue v0.18.0 on PATH, or its path in CUE_BIN, and nothing else: it
 // runs from a copy of this folder.
@@ -22,6 +26,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AddressError, cardURL, HUBS, hubRule, linkOf, ruleOfURL, versionInstallOf } from './address.mjs'
 import { parseFrontmatter } from './frontmatter.mjs'
 
 const SCHEMA = fileURLToPath(new URL('./record.cue', import.meta.url))
@@ -182,6 +187,32 @@ function checkTags(hub, versions, problems, warnings, mode) {
   return tags.length
 }
 
+// hubOfCheckout is the rule of the hub a checkout is: the one hub of its
+// cards' links; without a card, the hub of its origin on GitHub when that
+// is a hub with a site; else the one hub with a site this package knows.
+// null when the cards name several hubs or nothing decides.
+function hubOfCheckout(hub, records) {
+  const named = new Set()
+  for (const [tool, rec] of records) {
+    const r = ruleOfURL(rec.link.url, tool)
+    if (r) named.add(r.hub)
+  }
+  if (named.size) return named.size === 1 ? hubRule([...named][0]) : null
+  const top = spawnSync('git', ['-C', hub, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' })
+  if (top.status === 0 && realpathSync(top.stdout.trim()) === realpathSync(hub)) {
+    const url = spawnSync('git', ['-C', hub, 'remote', 'get-url', 'origin'], { encoding: 'utf8' })
+    const repo = url.status === 0 ? /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url.stdout.trim())?.[1] : null
+    const rule = repo ? hubRule(repo) : null
+    if (rule) return rule
+  }
+  const known = Object.keys(HUBS)
+  return known.length === 1 ? hubRule(known[0]) : null
+}
+
+// REWRITE is the command that brings the cards and the history of a hub
+// checkout to the form of this version.
+const REWRITE = 'octolab-skills rewrite --root <hub checkout>'
+
 // The fields a history file shares with the record of its version: the
 // common ones of every hub, then the fields of the channel. notes is the
 // changelog neighbour of the record, { url, slogan }.
@@ -196,11 +227,12 @@ function notesOf(rec) {
 }
 
 // checkHistory checks history/<tool>/<tag>.json: each
-// file against #History, named by its tag, of the repository of the record;
-// the file of the record's version equal to the record; a record without the
-// file of its version is a warning (a publisher on an old pin writes none).
-// Returns the number of files.
-function checkHistory(hub, records, plugins, problems, warnings) {
+// file against #History, named by its tag, of the repository of the record,
+// its install the commands the rule gives at the hub of the card; the file
+// of the record's version equal to the record; a record without the file of
+// its version is a warning (a publisher on an old pin writes none). Returns
+// the number of files.
+function checkHistory(hub, records, plugins, problems, warnings, hubRuleOf) {
   let count = 0
   const root = join(hub, 'history')
   for (const tool of dirs(root)) {
@@ -212,17 +244,36 @@ function checkHistory(hub, records, plugins, problems, warnings) {
       const file = readJSON(path, problems)
       if (!file) continue
       count++
+      if (file.install === undefined) {
+        problems.push(`${rel}: no install, the commands of its version, which skills-action v0.3.0 to v0.3.3 did not write; rewrite the hub: ${REWRITE}`)
+        continue
+      }
       const err = cueVet('#History', path)
       if (err) {
         problems.push(`${rel}: does not match #History:\n${err.replace(/^/gm, '    ')}`)
         continue
       }
       if (name !== `${file.tag}.json`) problems.push(`${rel}: holds ${file.tag}; the file of a version is <tag>.json`)
-      if (rec?.schema === 2 && file.repository_id !== rec.repository_id) problems.push(`${rel}: repository ${file.repository_id}, the record ${rec.repository_id}`)
+      if (file.skills[0] !== tool) problems.push(`${rel}: the skills of ${file.skills[0]} first; the file of ${tool} names ${tool} first`)
+      if (rec && file.repository_id !== rec.repository_id) problems.push(`${rel}: repository ${file.repository_id}, the record ${rec.repository_id}`)
+      // The rule of the card's hub; a tool without a card, the rule of the
+      // hub the checkout is.
+      const rule = rec ? ruleOfURL(rec.link.url, tool) : hubRuleOf()
+      if (!rule) {
+        if (!rec) problems.push(`${rel}: no card of ${tool} and no hub with a site this package knows for the checkout (${Object.keys(HUBS).join(', ')}), so its install cannot be checked; rewrite the hub: ${REWRITE} --repository owner/name`)
+        continue
+      }
+      if (file.skills[0] !== tool) continue
+      try {
+        const want = versionInstallOf(rule, tool, file.tag, file.skills)
+        if (JSON.stringify(file.install) !== JSON.stringify(want)) problems.push(`${rel}: install is not what the rule of ${rule.hub} gives for ${tool} ${file.tag}, ${JSON.stringify(want)}; rewrite the hub: ${REWRITE}`)
+      } catch (e) {
+        if (!(e instanceof AddressError)) throw e
+        problems.push(`${rel}: ${e.message}`)
+      }
     }
   }
   for (const [tool, rec] of records) {
-    if (rec.schema !== 2) continue
     const rel = `history/${tool}/${rec.tag}.json`
     const path = join(hub, rel)
     if (!existsSync(path)) {
@@ -260,11 +311,8 @@ export function vet({ hub, mode = 'transition' }) {
   if (mode === 'transition' && existsSync(join(hub, 'catalog.json'))) {
     manual = readJSON(join(hub, 'catalog.json'), problems)?.tools ?? null
   }
-  const counts = { 1: 0, 2: 0, published: 0, derived: 0 }
+  const counts = { published: 0, derived: 0 }
   const records = new Map()
-  // Records of a schema newer than this package: describe leaves them as they
-  // are, so the transition mode does not check them.
-  const newer = new Set()
   const versions = new Map()
   let digests = 0
 
@@ -275,37 +323,49 @@ export function vet({ hub, mode = 'transition' }) {
     if (!existsSync(path)) continue
     const rec = readJSON(path, problems)
     if (!rec) continue
-    let definition
-    if (rec.schema === 2) definition = mode === 'strict' ? '#RecordStrict' : '#RecordV2'
-    else if (rec.schema === 1 && mode === 'transition') definition = '#RecordV1'
-    else if (rec.schema === 1) {
-      problems.push(`${rel}: schema 1; the strict mode accepts schema 2 only`)
-      continue
-    } else if (Number.isInteger(rec.schema) && rec.schema > 2 && mode === 'transition') {
-      warnings.push(`${rel}: schema ${rec.schema} is newer than this package; not checked`)
-      newer.add(tool)
-      continue
-    } else {
-      problems.push(`${rel}: unknown schema ${JSON.stringify(rec.schema)}`)
+    if (rec.schema === 2) {
+      problems.push(`${rel}: a card of schema 2, which skills-action v0.3.0 to v0.3.3 wrote; the card is schema 1 now, with its digest and link: publish ${tool} again, or rewrite the hub: ${REWRITE}`)
       continue
     }
-    const err = cueVet(definition, path)
+    if (rec.schema === 1 && typeof rec.name === 'string' && rec.profile === undefined) {
+      problems.push(`${rel}: a hand-written record of hub-kit, which no version reads any more; describe gives the tool a derived card (octolab-skills describe), or publish ${tool} again`)
+      continue
+    }
+    if (rec.schema !== 1) {
+      problems.push(`${rel}: unknown schema ${JSON.stringify(rec.schema ?? null)}; a card is schema 1`)
+      continue
+    }
+    const err = cueVet('#Record', path)
     if (err) {
-      problems.push(`${rel}: does not match ${definition}:\n${err.replace(/^/gm, '    ')}`)
+      problems.push(`${rel}: does not match #Record:\n${err.replace(/^/gm, '    ')}`)
       continue
     }
-    const name = rec.schema === 2 ? rec.project.name : rec.name
-    if (name !== tool) problems.push(`${rel}: names ${name}, but lies under catalog/${tool}`)
-    if (rec.schema === 2 && rec.thumb === 'thumb.png') {
+    if (rec.project.name !== tool) {
+      problems.push(`${rel}: names ${rec.project.name}, but lies under catalog/${tool}`)
+      continue
+    }
+    // The link: the one the rule of addresses gives at the hub of its url.
+    const rule = ruleOfURL(rec.link.url, tool)
+    if (!rule) problems.push(`${rel}: link.url ${rec.link.url} is not the card of ${tool} in a hub this package knows (${cardURL({ site: '<site>' }, tool)}); publish ${tool} again, or rewrite the hub: ${REWRITE}`)
+    else {
+      try {
+        const want = linkOf(rule, tool, rec.skills.map((k) => k.name), rec.surface)
+        if (JSON.stringify(rec.link) !== JSON.stringify(want)) problems.push(`${rel}: link is not what the rule of ${rule.hub} gives for ${tool}, ${JSON.stringify(want)}; publish ${tool} again, or rewrite the hub: ${REWRITE}`)
+      } catch (e) {
+        if (!(e instanceof AddressError)) throw e
+        problems.push(`${rel}: ${e.message}`)
+        continue
+      }
+    }
+    if (rec.thumb === 'thumb.png') {
       const bad = thumbProblem(join(hub, 'catalog', tool, 'thumb.png'))
       if (bad) problems.push(`catalog/${tool}/thumb.png: ${bad}; the record names it`)
     }
-    counts[rec.schema]++
-    if (rec.schema === 2) counts[rec.profile]++
+    counts[rec.profile]++
     records.set(tool, rec)
   }
 
-  // Plugins: provenance.json and, under a record of schema 2, plugin.json.
+  // Plugins: provenance.json and, under a card, plugin.json.
   const plugins = dirs(join(hub, 'plugins'))
   const descriptions = new Map()
   for (const tool of plugins) {
@@ -317,7 +377,6 @@ export function vet({ hub, mode = 'transition' }) {
       problems.push(`${base}/provenance.json: missing`)
       continue
     }
-    if (newer.has(tool)) continue
     const err = cueVet('#Provenance', provPath)
     if (err) {
       problems.push(`${base}/provenance.json: does not match #Provenance:\n${err.replace(/^/gm, '    ')}`)
@@ -330,26 +389,26 @@ export function vet({ hub, mode = 'transition' }) {
 
     const rec = records.get(tool)
     if (!rec) {
-      if (mode === 'strict') problems.push(`${base}: no record catalog/${tool}/index.json of schema 2`)
+      if (mode === 'strict') problems.push(`${base}: no card catalog/${tool}/index.json`)
       else if (!existsSync(join(hub, 'catalog', tool, 'index.json'))) {
         warnings.push(`${base}: no record yet; describe in the hub writes a derived one`)
       }
       continue
     }
-    if (rec.schema !== 2) continue
 
-    // The record and the artifact name one release. An old pin can publish
-    // a newer version without touching the record: a derived record is then
-    // stale until describe runs, and so is a published one while old pins
-    // are allowed. Under the strict rule it is an error. A stale
-    // record skips the comparison of the skills, which the newer version
-    // may have changed, but not the check of plugin.json below.
-    // A record behind the artifact is a warning in either mode; the next
-    // publication of the tool brings it up.
+    // The card and the artifact name one release, and the card carries the
+    // digest of what it installs. An old pin can publish a newer version
+    // without touching the card: the card is then behind the artifact, and
+    // a page built from it would show one version and install another. It
+    // is refused in either mode; a publication again of the tool brings it
+    // up. A stale card skips the comparison of the skills and the digest,
+    // which the newer version may have changed, but not the check of
+    // plugin.json below.
     const stale = []
     if (rec.tag !== prov.source.tag) stale.push(`tag ${rec.tag}, provenance.json ${prov.source.tag}`)
     if (rec.sha !== prov.source.commit) stale.push(`sha ${rec.sha}, provenance.json ${prov.source.commit}`)
-    if (stale.length) warnings.push(`catalog/${tool}/index.json: ${stale.join('; ')}: the record is behind the artifact; the next publication of ${tool} brings it up`)
+    if (stale.length) problems.push(`catalog/${tool}/index.json: ${stale.join('; ')}: the card is behind ${base}; publish ${tool} again: run the Hubs workflow (cd.hub.yml) of ${rec.repository} by hand with an empty tag`)
+    else if (rec.digest !== prov.digest.value) problems.push(`catalog/${tool}/index.json: digest ${rec.digest}, provenance.json ${prov.digest.value}; publish ${tool} again, or rewrite the hub: ${REWRITE}`)
     if (rec.repository.toLowerCase() !== prov.source.repository.toLowerCase()) {
       // provenance.json keeps the name at publication; the record the current
       // one. The same id behind both is checked by publish and describe.
@@ -361,7 +420,7 @@ export function vet({ hub, mode = 'transition' }) {
       problems.push(`catalog/${tool}/index.json: skills ${recSkills.join(', ')}, provenance.json ${provSkills.join(', ')}`)
     }
 
-    // plugin.json follows the rule under a record of schema 2.
+    // plugin.json follows the rule under a card.
     const pjRel = join(base, '.claude-plugin', 'plugin.json')
     const pjPath = join(hub, pjRel)
     if (!existsSync(pjPath)) {
@@ -459,10 +518,11 @@ export function vet({ hub, mode = 'transition' }) {
     }
   }
 
-  const histories = checkHistory(hub, records, plugins, problems, warnings)
+  let ruleOfHub
+  const histories = checkHistory(hub, records, plugins, problems, warnings, () => (ruleOfHub === undefined ? (ruleOfHub = hubOfCheckout(hub, records)) : ruleOfHub))
   const tags = checkTags(hub, versions, problems, warnings, mode)
   const summary =
-    `${records.size} records (schema 2: ${counts[2]}, ${counts.published} published, ${counts.derived} derived; schema 1: ${counts[1]}), ` +
+    `${records.size} cards (${counts.published} published, ${counts.derived} derived), ` +
     `${plugins.length} plugins, ${digests} skill folders hashed, ${histories} history files, ${tags} tags, ${entries} marketplace entries, mode ${mode}`
   return { ok: problems.length === 0, problems, warnings, summary }
 }

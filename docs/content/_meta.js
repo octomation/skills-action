@@ -16,7 +16,7 @@ export default {
   vet: 'Vet a hub checkout',
   discovery: 'Discovery in the hub',
   inspect: 'Inspect a published plugin',
-  migrate: 'Migrating from v0.2',
+  migrate: 'Migrating',
   versions: 'Versions and pinning',
   releaseHistory: { title: 'Changelog', type: 'separator' },
   // release breadcrumbs link to routes without the trailing slash of the export

@@ -1,13 +1,19 @@
-// The record of a tool in a skills hub, catalog/<tool>/index.json schema 2
-// (docs/content/record.md), and the files its rule derives from it:
+// The record of a tool in a skills hub, the card catalog/<tool>/index.json of
+// schema 1 (docs/content/record.md), and the files its rule derives from it:
 // plugins/<tool>/.claude-plugin/plugin.json and the tool's entry of
-// .claude-plugin/marketplace.json. The core comes from scripts/core.mjs; this
-// module adds the fields of the channel and the profile.
+// .claude-plugin/marketplace.json. The core comes from scripts/core.mjs, the
+// link of the card and the commands of a version from schema/address.mjs;
+// this module adds the fields of the channel and the profile.
 
 import { parseFrontmatter } from '../schema/frontmatter.mjs'
+import { linkOf, versionInstallOf } from '../schema/address.mjs'
 import { isSkillName } from './lib.mjs'
 
-export const SCHEMA = 2
+// The number of the card of every hub. skills-action v0.3.0 to v0.3.3 wrote
+// the same card, without digest and link, as schema 2: the check refuses it
+// and names the fix, rewrite (scripts/rewrite.mjs) or a publication again.
+export const SCHEMA = 1
+export const SCHEMA_OF_V030 = 2
 export const PLATFORMS = ['macos', 'linux', 'windows']
 export const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const AXES = /^(kind|theme|family|status)--/
@@ -123,8 +129,10 @@ const URL_RE = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?([/?
 export const isHttpsURL = (s) => typeof s === 'string' && URL_RE.test(s)
 
 // assemble builds the record from the core of the channel (core.mjs, without
-// icon) and the fields of the channel, in the order of the schema.
-export function assemble({ profile, publisher, tool, core, skills, range, platforms, surface, guide }) {
+// icon) and the fields of the channel, in the order of the schema: digest,
+// the digest of the main skill as provenance.json holds it, and link, the
+// card's own link by the rule of the hub (linkOf of address.mjs), close it.
+export function assemble({ profile, publisher, tool, core, skills, range, platforms, surface, guide, digest, rule }) {
   const { project, ...top } = core
   const rec = {
     schema: SCHEMA,
@@ -144,7 +152,9 @@ export function assemble({ profile, publisher, tool, core, skills, range, platfo
     platforms: profile === 'derived' ? null : platforms,
     surface: profile === 'derived' ? null : surface,
     guide: profile === 'derived' ? null : guide,
+    digest,
   }
+  rec.link = linkOf(rule, tool, skills.map((s) => s.name), rec.surface)
   return rec
 }
 
@@ -192,8 +202,10 @@ export const historyPath = (tool, tag) => `history/${tool}/${tag}.json`
 // historyOf builds the history file of the version a record describes, in
 // the order of #History in schema/record.cue. listedAt is when the version appeared in
 // the hub (absent when not known); notes is { url, slogan } of the
-// changelog link of this publication, if there was one.
-export function historyOf(record, { listedAt = null, notes = null } = {}) {
+// changelog link of this publication, if there was one; rule is the hub's,
+// for install, the commands that install exactly this version.
+export function historyOf(record, { listedAt = null, notes = null, rule }) {
+  const skills = record.skills.map((s) => s.name)
   return {
     schema: HISTORY_SCHEMA,
     repository_id: record.repository_id,
@@ -206,9 +218,18 @@ export function historyOf(record, { listedAt = null, notes = null } = {}) {
     ...(notes ? { notes } : {}),
     profile: record.profile,
     publisher: record.publisher,
-    skills: record.skills.map((s) => s.name),
+    skills,
     ...(record.tool_version_range ? { tool_version_range: record.tool_version_range } : {}),
+    install: versionInstallOf(rule, skills[0], record.tag, skills),
   }
+}
+
+// withInstall is a file of the history with the commands of its version, in
+// their place at the end, every other key as it was: rewrite brings a file
+// of v0.3.0 to v0.3.3 to this form with it. tool is the folder of the file.
+export function withInstall(file, rule, tool) {
+  const { install: _, ...rest } = file
+  return { ...rest, install: versionInstallOf(rule, tool, file.tag, file.skills) }
 }
 
 // notesOf is the notes of a history file from its record: the url and the
@@ -223,7 +244,7 @@ export function notesOf(record) {
 // The neighbours the skills catalog shows and the fields it takes from each
 // (#Neighbors in schema/record.cue). The order is the order of the record.
 export const NEIGHBORS = {
-  brew: ['url', 'install', 'service', 'service_url'],
+  brew: ['url', 'install', 'life', 'service', 'service_url'],
   install: ['url', 'install', 'since', 'platforms'],
   vanity: ['url', 'install'],
   changelog: ['url', 'slogan'],
@@ -231,7 +252,12 @@ export const NEIGHBORS = {
 
 // The ids of ready commands in the open list every hub shares; an element
 // of install[] with another id is skipped without a word.
-export const COMMAND_IDS = ['brew', 'curl', 'go-install', 'go-get', 'claude', 'codex', 'skills', 'binary']
+export const COMMAND_IDS = ['brew', 'curl', 'wget', 'go-install', 'go-get', 'claude', 'codex', 'skills', 'binary']
+
+// The roles of a command of the life of an installed package, the open list
+// every hub shares: an element of life[] with another role is skipped
+// without a word.
+export const LIFE_ROLES = ['upgrade', 'remove', 'start', 'stop']
 
 // a stable tag without leading zeros
 const STABLE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -270,6 +296,26 @@ function commandsOf(list, warn, at) {
       continue
     }
     kept.push({ id, command: c.command })
+  }
+  return kept.length ? kept : null
+}
+
+// lifeOf keeps the elements of life[] with a known role and a good command,
+// in their order, by the rules of commandsOf.
+function lifeOf(list, warn, at) {
+  const kept = []
+  for (const c of list) {
+    const role = c && typeof c === 'object' && !Array.isArray(c) ? c.role : undefined
+    if (typeof role !== 'string') {
+      warn(at, 'an element without a role: dropped')
+      continue
+    }
+    if (!LIFE_ROLES.includes(role)) continue
+    if (!isLine(c.command) || runes(c.command) > 512) {
+      warn(at, `the ${role} command is not one line of at most 512 characters: dropped`)
+      continue
+    }
+    kept.push({ role, command: c.command })
   }
   return kept.length ? kept : null
 }
@@ -317,6 +363,13 @@ export function neighborsOf(raw) {
       else {
         const list = commandsOf(l.install, warn, `${field}.install`)
         if (list) checked.install = list
+      }
+    }
+    if (Object.hasOwn(l, 'life')) {
+      if (!Array.isArray(l.life)) warn(`${field}.life`, 'not a list: dropped')
+      else {
+        const list = lifeOf(l.life, warn, `${field}.life`)
+        if (list) checked.life = list
       }
     }
     for (const [name, ok] of Object.entries(FACTS)) {

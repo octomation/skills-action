@@ -1,6 +1,6 @@
 ---
 title: "Vet a hub checkout"
-description: "Check a skills hub checkout with skills-action vet: every record and history file against schema/record.cue, provenance.json, plugin.json and marketplace.json against the record, in the transition or the strict mode."
+description: "Check a skills hub checkout with skills-action vet: every card and history file against schema/record.cue and the rule of addresses, provenance.json, plugin.json and marketplace.json against the card, in the transition or the strict mode; and rewrite, which brings the cards of schema 2 to schema 1."
 ---
 
 # Vet a hub checkout
@@ -12,7 +12,7 @@ on the checkout it has written.
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@v0.3.3
+  uses: octomation/skills-action@v0.3.4
   with:
     command: vet
     mode: transition
@@ -32,30 +32,40 @@ the sha256 pinned in the action, on Linux and macOS, x64 and arm64.
 | `mode` | `transition` | `transition` or `strict`; see [Modes](#modes) |
 
 `vet` has no outputs: it prints a `warning:` line per warning, a `FAIL` line
-per problem and a summary, and fails the step on any problem. A hub of three
-hand-written records, before its first `describe`:
+per problem and a summary, and fails the step on any problem. The hub
+octolab/skills as v0.3.3 left it, before its [rewrite](#rewrite), in part:
 
 ```text
-warning: .claude-plugin/marketplace.json: indexit has the description of catalog.json; the next publication of indexit restores the rule
-warning: .claude-plugin/marketplace.json: maintainer has the description of catalog.json; the next publication of maintainer restores the rule
-warning: .claude-plugin/marketplace.json: reminders has the description of catalog.json; the next publication of reminders restores the rule
-OK 3 records (schema 2: 0, 0 published, 0 derived; schema 1: 3), 3 plugins, 3 skill folders hashed, 0 history files, 3 tags, 3 marketplace entries, mode transition
+FAIL catalog/indexit/index.json: a card of schema 2, which skills-action v0.3.0 to v0.3.3 wrote; the card is schema 1 now, with its digest and link: publish indexit again, or rewrite the hub: octolab-skills rewrite --root <hub checkout>
+FAIL history/indexit/v0.4.2.json: no install, the commands of its version, which skills-action v0.3.0 to v0.3.3 did not write; rewrite the hub: octolab-skills rewrite --root <hub checkout>
+FAIL 38 problem(s); 0 cards (0 published, 0 derived), 7 plugins, 9 skill folders hashed, 31 history files, 31 tags, 7 marketplace entries, mode transition
+```
+
+and after it:
+
+```text
+OK 7 cards (4 published, 3 derived), 7 plugins, 9 skill folders hashed, 31 history files, 31 tags, 7 marketplace entries, mode transition
 ```
 
 ## What it checks
 
-- Every `catalog/<tool>/index.json`: `cue vet -c` against `#RecordV2`
-  (`#RecordStrict` in the strict mode), a record of schema 1 against
-  `#RecordV1`; the record's name equals its folder; every file it reads is a
-  JSON object.
+- Every `catalog/<tool>/index.json`: a card of `schema: 1`, `cue vet -c`
+  against `#Record`, which holds every command of `link` to its form with
+  the card's name and skills; the card's name equals its folder; its `link`
+  is the one [the rule of addresses](/record/#the-link) gives at the hub of
+  its `url`; every file it reads is a JSON object. A card of schema 2 is
+  refused with its fix, [rewrite](#rewrite) or a publication again, and so
+  is a hand-written record of hub-kit (`describe`, or a publication again).
 - `catalog/<tool>/thumb.png`, when the record names it: a PNG whose first
   chunk is `IHDR` of 2400×1260 or 1200×630, at most 2 MiB.
 - Every `plugins/<tool>/provenance.json` against `#Provenance`, and every
   skill folder it lists hashed (`octolab-skill-sha256-v1`) to its recorded
-  digest, with no folder it doesn't list. Under a
-  record of schema 2, its `tag` and `sha` equal the provenance's, and, when
-  they do, so does the list of skills.
-- `plugin.json` under a record of schema 2 against `#Plugin` and
+  digest, with no folder it doesn't list. The card's `tag` and `sha` equal
+  the provenance's: a card behind it is refused, and the fix is a
+  publication again of the tool (its `Hubs` workflow, run by hand with an
+  empty tag). When they are equal, so are the list of skills and the card's
+  `digest` and `digest.value` of the provenance.
+- `plugin.json` under a card against `#Plugin` and
   [the rule](/record/#pluginjson-and-the-marketplace-entry), except
   `keywords`, which need the API. A wrong `name` or `repository` is an error
   in both modes.
@@ -65,7 +75,11 @@ OK 3 records (schema 2: 0, 0 published, 0 derived; schema 1: 3), 3 plugins, 3 sk
   belongs to the hub and is not checked.
 
 - Every `history/<tool>/<tag>.json` against `#History`: the file is named
-  by its `tag`, its `repository_id` is the record's, and the file of the
+  by its `tag`, names the tool first in `skills`, its `repository_id` is the
+  record's, its `install` is the commands the rule gives for that version at
+  the hub of the card (for a tool without a card, at the hub the checkout
+  is: the hub of the other cards, else of its `origin`, else the one hub
+  with a site), and the file of the
   record's version equals the record in the fields they share
   (`repository_id`, `tag`, `sha`, `published_at`, `slogan`, `links`,
   `notes` against the record's `neighbors.changelog` `{url, slogan}`,
@@ -81,26 +95,48 @@ OK 3 records (schema 2: 0, 0 published, 0 derived; schema 1: 3), 3 plugins, 3 sk
 
 ## Modes
 
-`transition` accepts what a hub holds while publishers move to v0.3.0 and old
-pins of v0.1 and v0.2 still publish; `strict` accepts the new rule only, once
-every tool has a record of schema 2 and `catalog.json` lost its `tools`.
+`transition` accepts what a hub holds while old pins of v0.1 and v0.2 still
+publish; `strict` accepts the new rule only, once every tool has a card and
+`catalog.json` lost its `tools`. A card is schema 1 in both modes.
 
 | | `transition` (default) | `strict` |
 | :-- | :-- | :-- |
-| a record of schema 1 | accepted | error |
+| a card of schema 2, or a hand-written record | error, naming the fix | error, naming the fix |
 | a folder `plugins/<tool>/` without a record | warning | error |
 | a description in `marketplace.json` equal to `tools[<tool>].description` of `catalog.json` | warning: the tool's next publication restores it | error |
 | `plugin.json` off the rule under a `derived` record (an old pin wrote it) | warning: the tool's next publication restores it | error |
 | `plugin.json` off the rule under a `published` record (the new action wrote it) | error | error |
 | a wrong `name` or `repository` in `plugin.json` | error; the name of `provenance.json` and another case are allowed | error; exactly `https://github.com/<repository of the record>` |
-| a record behind `provenance.json`, `published` or `derived` | warning: the tool's next publication brings it up | warning |
+| a card behind `provenance.json`, `published` or `derived` | error: publish the tool again | error |
 | `catalog.json` | only `tools[*].description` is read | not read |
 
-A tool published by an old pin after its record was published usually turns
-the hub's CI red in both modes: the old pin writes `plugin.json` with the
-author OctoLab, off the rule under a `published` record, until the tool
-publishes again with v0.3.0: see
+A tool published by an old pin after its card was written turns the hub's CI
+red in both modes: the card is behind the artifact, and the old pin writes
+`plugin.json` with the author OctoLab, off the rule under a `published`
+card, until the tool publishes again with this version: see
 [Running it again](/publish/#running-it-again).
+
+## Rewrite
+
+`rewrite` brings the cards and the history files of a hub checkout to the
+form of this version, in place and offline: a card of schema 2 becomes
+schema 1 with the `digest` of `provenance.json` and its
+[link](/record/#the-link), and every `history/<tool>/<tag>.json` gets
+`install`. The plugins, the skills, `plugin.json` and `marketplace.json` stay
+byte for byte. The hub is `--repository`, else the `origin` of the checkout;
+a hub without a known site is refused.
+
+```bash
+npx --yes github:octomation/skills-action#v0.3.4 rewrite --root . --repository octolab/skills
+npx --yes github:octomation/skills-action#v0.3.4 vet . --mode transition
+```
+
+It leaves, and names, a card behind its `provenance.json` (publish that tool
+again), a card of another tool than its folder, a folder that is not a name,
+a file of the history of another tool or tag, and anything that is not a
+regular file or a directory: it follows no symbolic link and writes nothing
+outside `--root`. It exits 1 when it left anything. A second run writes
+nothing.
 
 ## Without the action
 
@@ -111,9 +147,12 @@ publishes again with v0.3.0: see
 node schema/vet.mjs ../skills --mode strict
 ```
 
-The definitions also work with `cue vet` directly: `#Record` (both forms),
-`#RecordStrict`, `#RecordV2`, `#RecordV1`, `#Provenance`, `#Plugin`,
-`#Marketplace`, `#Gate`, `#History`, `#Link` and `#LinksFile`:
+The definitions also work with `cue vet` directly: `#Record`, `#Provenance`,
+`#Plugin`, `#Marketplace`, `#Gate`, `#History`, `#Link` and `#LinksFile`.
+`#Record` and `#History` pin every command of a card and of a version to
+its form, so a reader that runs only `cue vet` takes no other command; the
+site of a hub and the name of its marketplace are a pattern there, and
+`vet` holds them to the rule of the hub:
 
 ```bash
 cue vet -c -d '#Record' schema/record.cue catalog/indexit/index.json
@@ -126,16 +165,16 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the hub
-  uses: octomation/skills-action@v0.3.3
+  uses: octomation/skills-action@v0.3.4
   with:
     command: vet
 - name: Validate the plugins with Claude Code
-  run: npx --yes github:octomation/skills-action#v0.3.3 claude-validate
+  run: npx --yes github:octomation/skills-action#v0.3.4 claude-validate
 - name: Inspect every published plugin
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
-      npx --yes github:octomation/skills-action#v0.3.3 inspect "$(basename "${dir}")"
+      npx --yes github:octomation/skills-action#v0.3.4 inspect "$(basename "${dir}")"
     done
 ```
 
@@ -155,6 +194,7 @@ octolab-skills check                                 the working copy before the
 octolab-skills publish                               a released tag into the hub (the action's environment)
 octolab-skills link [--hub <hub>]                    the link of a tool, or of every tool of a hub checkout; see Link
 octolab-skills describe <hub> [options]              the first fill of a hub checkout, once, by its owner; see Describe
+octolab-skills rewrite [--root <hub>] [--repository owner/name]  the cards and the history of a hub checkout in this version's form, in place; see Rewrite
 octolab-skills vet <hub> [--mode transition|strict]  the hub checkout against the schema; needs cue
 octolab-skills claude-validate                       claude plugin validate on the hub checkout; needs claude
 octolab-skills inspect <tool>                        the published record of a tool as JSON, offline

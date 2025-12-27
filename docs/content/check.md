@@ -38,9 +38,10 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.3.3
+        uses: octomation/skills-action@v0.3.4
         with:
           command: check
+          catalog-repository: octolab/skills
           tool: maintainer
           extra-skills: review
           platforms: macos linux
@@ -50,7 +51,7 @@ jobs:
 ```
 
 The [skills-action skill](/connect/) writes the job and the step. Give
-`check` the same channel inputs as `publish`; `if: ${{ !cancelled() }}`
+`check` the same hub and channel inputs as `publish`; `if: ${{ !cancelled() }}`
 runs it even when the check of another hub failed first.
 
 ## Inputs
@@ -63,7 +64,7 @@ runs it even when the check of another hub failed first.
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 | `github-token` | `github.token` | reads the repository's settings |
-| `catalog-repository` | | the hub, `owner/name`; with `token`, `check` also checks the gate |
+| `catalog-repository` | | the hub, `owner/name`; required: its site makes the card's link, and a hub without a known site is refused. With `token`, `check` also checks the gate |
 | `token` | | a token that reads the hub's Actions variables; optional |
 
 ## Outputs
@@ -81,7 +82,9 @@ lines of the log, one per field.
 
 The preview has the fields of the record known before a release:
 `repository_id`, `repository`, `project` with `project.name`, `thumb`,
-`skills`, `tool_version_range`, `platforms`, `surface` and `guide`. It has no
+`skills`, `tool_version_range`, `platforms`, `surface`, `guide`, the `digest`
+of the main skill as the working copy holds it and the card's
+[`link`](/record/#the-link). It has no
 `schema`, `profile`, `publisher`, `tag`, `sha`, `published_at`, `slogan` or
 `links`: a release gives those, and the schema of the record does not apply to
 the preview. Skills, `README.md` and `docs/public/thumb.png` come from the
@@ -127,6 +130,9 @@ check: OK
   `embedded` or `mcp` not `true` or `false`, `binary` not a command name,
   `extra-skills` with a repeated name, a name that is not a skill name, or the
   name of the tool;
+- `catalog-repository` missing, or a hub without a known site: the card
+  carries its link to the hub's catalog, and `publish` refuses such a hub
+  after the release;
 - the gate `PUB_SKILLS`: a name without an entry or admitted for another
   repository. Only with `catalog-repository` and a `token` that reads the
   hub's variables; without them `check` notes that the gate is not checked,
@@ -177,9 +183,9 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.3"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.3 https://github.com/octomation/skills-action "$d"
-node "$d/bin/octolab-skills.mjs" check --tool indexit --path . --tag v0.4.3
+d="${TMPDIR:-/tmp}/skills-action-0.3.4"
+[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+node "$d/bin/octolab-skills.mjs" check --hub octolab/skills --tool indexit --path . --tag v0.4.3
 ```
 
 | Option | |
@@ -188,7 +194,7 @@ node "$d/bin/octolab-skills.mjs" check --tool indexit --path . --tag v0.4.3
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
 | `--repository owner/name` | the repository; the `origin` of the working copy by default |
-| `--hub owner/name` | the hub; with `CATALOG_TOKEN` in the environment, check the gate too |
+| `--hub owner/name` | the hub; required; with `CATALOG_TOKEN` in the environment, check the gate too |
 | `--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
 
 The token comes from `GITHUB_TOKEN` when it is set; without it the requests to

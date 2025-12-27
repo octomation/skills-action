@@ -1,15 +1,17 @@
 ---
 title: "The record"
-description: "The record of a tool in a skills hub, schema 2: every field and where it comes from, the profiles published and derived, the neighbours, the history files, and the rule of plugin.json and the marketplace entry."
+description: "The card of a tool in a skills hub, schema 1: every field and where it comes from, the digest and the link it carries, the profiles published and derived, the neighbours, the history files with their commands, and the rule of plugin.json and the marketplace entry."
 ---
 
 # The record
 
-Every tool of a hub has a record, `catalog/<tool>/index.json`, of `schema: 2`.
-Its core describes the project and is built from the repository, its release
-and the files at the tag, never from an input; the fields of the channel
-describe the skills. `schema/record.cue` of the action defines it, and
-[`vet`](/vet/) checks it. Two commands write it, each in its profile:
+Every tool of a hub has a record, its card, `catalog/<tool>/index.json`, of
+`schema: 1`, the number of the card of every OctoLab hub. Its core describes
+the project and is built from the repository, its release and the files at
+the tag, never from an input; the fields of the channel describe the skills;
+`digest` and `link` say what the card installs and how. `schema/record.cue`
+of the action defines one form of it, and [`vet`](/vet/) checks it. Two
+commands write it, each in its profile:
 
 | Profile | Written by | Where |
 | :-- | :-- | :-- |
@@ -34,7 +36,7 @@ As maintainer v0.6.2 is published:
   "links": {
     "release": "https://github.com/octomation/maintainer/releases/tag/v0.6.2"
   },
-  "publisher": "octomation/skills-action@v0.3.0",
+  "publisher": "octomation/skills-action@v0.3.4",
   "project": {
     "name": "maintainer",
     "title": "I'm a maintainer",
@@ -68,15 +70,29 @@ As maintainer v0.6.2 is published:
   "platforms": [ "macos", "linux" ],
   "surface": { "embedded": true, "binary": "maintainer", "mcp": false },
   "guide": "https://maintainer.octolab.org/agents/",
+  "digest": "sha256:51ce06ce5be3b04642a67d6e3de63307b09e81a9cf8285c690c4b039df8d86fa",
+  "link": {
+    "url": "https://skills.octolab.org/tools/maintainer/",
+    "install": [
+      { "id": "claude", "command": "claude plugin marketplace add octolab/skills && claude plugin install maintainer@octolab" },
+      { "id": "codex", "command": "codex plugin marketplace add octolab/skills && codex plugin add maintainer@octolab" },
+      { "id": "skills", "command": "npx skills add octolab/skills --skill maintainer --skill review" },
+      { "id": "binary", "command": "maintainer skill install --agent claude-code" }
+    ]
+  },
   "neighbors": {
     "brew": {
       "url": "https://brew.octolab.org/maintainer/",
-      "install": [ { "id": "brew", "command": "brew install octolab/tap/maintainer" } ],
+      "install": [ { "id": "brew", "command": "brew install --formula octolab/tap/maintainer" } ],
+      "life": [ { "role": "upgrade", "command": "brew upgrade --formula octolab/tap/maintainer" } ],
       "service": true
     },
     "install": {
       "url": "https://install.octolab.org/catalog/maintainer/",
-      "install": [ { "id": "curl", "command": "curl -sSf https://install.octolab.org/maintainer | sh -s -- -b ~/.local/bin" } ],
+      "install": [
+        { "id": "curl", "command": "curl -sSf https://install.octolab.org/maintainer | sh -s -- -b ~/.local/bin" },
+        { "id": "wget", "command": "wget -qO- https://install.octolab.org/maintainer | sh -s -- -b ~/.local/bin" }
+      ],
       "since": "v0.6.2",
       "platforms": [ "darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64" ]
     }
@@ -125,7 +141,7 @@ channel carries `thumb`, not `icon`: a record with `icon` is invalid.
 
 | Field | Source in `published` | Source in `derived` |
 | :-- | :-- | :-- |
-| `schema` | `2` | `2` |
+| `schema` | `1` | `1` |
 | `profile` | `published` | `derived` |
 | `publisher` | `octomation/skills-action@vX.Y.Z`, the version of the action that ran | the same |
 | `project.name` | the input `tool`; the key of `PUB_SKILLS` | the folder `plugins/<tool>/` |
@@ -136,20 +152,72 @@ channel carries `thumb`, not `icon`: a record with `icon` is invalid.
 | `platforms` | the input `platforms`; empty: `null` | `null` |
 | `surface` | the inputs `embedded`, `binary`, `mcp`; `binary` is `null` exactly when `embedded` is `false` | `null` |
 | `guide` | the input `guide`, an https URL; empty: `null` | `null` |
+| `digest` | the digest of the main skill, `digest.value` of `provenance.json` (`octolab-skill-sha256-v1`) | the same, from `provenance.json` in the hub |
+| `link` | the card's own link, by the [rule of addresses](#the-link) | the same |
 | `neighbors` | the input `links`, as the job `links` merged it; absent without links | the links files of `describe --links`; absent without them |
 
 In the `derived` profile the core comes from the same sources, at the tag of
-`provenance.json`: the repository is found by the id of the previous record,
-or, for a hand-written record of schema 1 or none, by the id the gate
-`PUB_SKILLS` gives for the tool. A tag without a GitHub release leaves
+`provenance.json`: the repository is found by the id of the previous card,
+or, for a record of another form or none, by the id the gate `PUB_SKILLS`
+gives for the tool. A tag without a GitHub release leaves
 `published_at`, `slogan` and `links.release` `null` there; in `published`
 they are required, since `publish` refuses a tag without a release.
 
+## The link
+
+`link` is the card's own link, in the shape every hub shares,
+`{ url, install, life? }`: the card of the tool in the hub's catalog and the
+commands that install its current version, each whole: it adds the
+marketplace, which changes nothing when it is already added from the same
+source, then installs. The skills channel carries no `life`. The rule of
+addresses is the one [`link`](/link/) gives the other hubs, from the same
+code (`schema/address.mjs`), for the hub `octolab/skills`, whose catalog is
+`https://skills.octolab.org` and whose marketplace is `octolab`:
+
+| `id` | Command |
+| :-- | :-- |
+| `url` | `https://skills.octolab.org/tools/<tool>/` |
+| `claude` | `claude plugin marketplace add octolab/skills && claude plugin install <tool>@octolab` |
+| `codex` | `codex plugin marketplace add octolab/skills && codex plugin add <tool>@octolab` |
+| `skills` | `npx skills add octolab/skills --skill <tool> --skill <extra>…`, every skill, the main one first |
+| `binary` | `<binary> skill install --agent claude-code`, only when `surface.embedded` is `true`; a `derived` card has none |
+
+The schema holds each command to this form, the name and the skills of the
+card included, and `vet` to the rule of its hub: a page built from the card
+shows these commands as they are and derives none.
+
+A second run of the line of `claude` changes nothing from Claude Code
+2.1.68; Claude Code 2.0.77 and others before 2.1.68 refuse to add a
+marketplace that is already added, so there one runs only the part after
+`&&`. The hub's CI runs the lines of `claude` and `codex` of every card
+twice on the CLIs it pins. The lines with `&&` need a shell that has it:
+PowerShell 7 or later, cmd, bash or zsh.
+
+## Schema 2
+
+skills-action v0.3.0 to v0.3.3 wrote the same card as `schema: 2`, without
+`digest` and `link`; no earlier form of it had been written. `vet` refuses
+such a card and names the fix: publish the tool again, or rewrite the hub
+checkout once, in place and offline:
+
+```bash
+npx --yes github:octomation/skills-action#v0.3.4 rewrite --root . --repository octolab/skills
+```
+
+`rewrite` writes `schema: 1`, the `digest` of `provenance.json` and the
+`link` into every card, and `install` into every history file; every other
+field and file stays as it is, the plugins and skills byte for byte. It
+leaves a card behind its `provenance.json` (publish that tool again), a card
+of another tool than its folder, a folder that is not a name and anything
+that is not a regular file, names each, and follows no symbolic link. Run
+`vet` after it.
+
 ## What is not in the record
 
-- The version, the digests and the path of each skill in the repository:
-  `plugins/<tool>/provenance.json`. The record's `tag` and `sha` equal its
-  `source.tag` and `source.commit`.
+- The version, the digest of every skill and the path of each skill in the
+  repository: `plugins/<tool>/provenance.json`. The record's `tag` and `sha`
+  equal its `source.tag` and `source.commit`, and its `digest` equals
+  `digest.value`; `vet` refuses a card behind it.
 - When the tool joined the hub and its versions: the hub tags
   `<tool>--vX.Y.Z` and the [history files](#history).
 - Keywords and the description for agents: `plugin.json` and
@@ -163,13 +231,16 @@ keeps of each:
 
 | Neighbour | Fields |
 | :-- | :-- |
-| `brew` | `url`, `install`, `service`, `service_url` |
+| `brew` | `url`, `install`, `life`, `service`, `service_url` |
 | `install` | `url`, `install`, `since`, `platforms` |
 | `vanity` | `url`, `install` |
 | `changelog` | `url`, `slogan` |
 
 `url` is an https URL and is required; `install` is a list of
-`{id, command}`; `service` is a boolean; `service_url` and `slogan` (at most
+`{id, command}` (the ids known to every hub: `brew`, `curl`, `wget`,
+`go-install`, `go-get`, `claude`, `codex`, `skills`, `binary`); `life` is a
+list of `{role, command}` (the roles `upgrade`, `remove`, `start`, `stop`);
+`service` is a boolean; `service_url` and `slogan` (at most
 48 characters) are one line; `since` is a tag; `platforms` is a list of
 `os/arch`. Anything else is dropped; see
 [The neighbours](/publish/#the-neighbours). A record holds what the publisher
@@ -195,12 +266,26 @@ As maintainer v0.6.2 was published again:
     "release": "https://github.com/octomation/maintainer/releases/tag/v0.6.2"
   },
   "profile": "published",
-  "publisher": "octomation/skills-action@v0.3.0",
+  "publisher": "octomation/skills-action@v0.3.4",
   "skills": [
     "maintainer",
     "review"
   ],
-  "tool_version_range": ">=0.6.2 <0.7.0"
+  "tool_version_range": ">=0.6.2 <0.7.0",
+  "install": [
+    {
+      "id": "claude",
+      "command": "claude plugin marketplace add octolab/skills#maintainer--v0.6.2 && claude plugin install maintainer@octolab"
+    },
+    {
+      "id": "codex",
+      "command": "codex plugin marketplace add octolab/skills --ref maintainer--v0.6.2 && codex plugin add maintainer@octolab"
+    },
+    {
+      "id": "skills",
+      "command": "npx skills add octolab/skills#maintainer--v0.6.2 --skill maintainer --skill review"
+    }
+  ]
 }
 ```
 
@@ -213,6 +298,18 @@ As maintainer v0.6.2 was published again:
   again, or a derived version turning `published`, keeps it.
 - `notes`, `{url, slogan}`, is the `changelog` neighbour of that
   publication, when there was one.
+- `install` is the commands that install exactly that version, by the hub
+  tag `<tool>--vX.Y.Z` of its publication: the marketplace at that tag for
+  Claude Code and Codex, and the skills CLI at that tag. The binary has no
+  command here: it installs the skills of its own version, whatever version
+  of the hub one names, so a version of its skills is a version of the tool.
+- Pinning a version pins the whole marketplace `octolab`, not one tool: the
+  agent then serves every tool as the hub held it at that tag, and a tool
+  absent at that tag is not found. Afterwards the card's commands and the
+  commands of other versions are refused, since the marketplace is already
+  added from another source ("source doesn't match"). The way back is
+  `claude plugin marketplace remove octolab`, or
+  `codex plugin marketplace remove octolab`, then the card's command.
 
 `publish` writes the file of a new version, rewrites it on a publication
 again, and writes only it for a tag older than the hub's version;

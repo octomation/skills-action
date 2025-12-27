@@ -21,7 +21,7 @@
           owner: __HUB_OWNER__
           repositories: __HUB_NAME__
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.3
+        uses: octomation/skills-action@v0.3.4
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}

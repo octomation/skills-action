@@ -16,7 +16,7 @@ one input, `links`.
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.3
+        uses: octomation/skills-action@v0.3.4
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -40,8 +40,8 @@ neighbour, never a failed release.
 {
   "url": "https://skills.octolab.org/tools/maintainer/",
   "install": [
-    { "id": "claude", "command": "claude plugin install maintainer@octolab" },
-    { "id": "codex", "command": "codex plugin add maintainer@octolab" },
+    { "id": "claude", "command": "claude plugin marketplace add octolab/skills && claude plugin install maintainer@octolab" },
+    { "id": "codex", "command": "codex plugin marketplace add octolab/skills && codex plugin add maintainer@octolab" },
     { "id": "skills", "command": "npx skills add octolab/skills --skill maintainer --skill review" },
     { "id": "binary", "command": "maintainer skill install --agent claude-code" }
   ],
@@ -49,18 +49,28 @@ neighbour, never a failed release.
 }
 ```
 
+`url` and `install` are the card's own link, written by the same code
+(`schema/address.mjs`) into [`link` of the card](/record/#the-link):
+
 - `url` is the card of the tool, `<site of the hub>/tools/<tool>/`.
-- `install` lists the commands, the main one first: the plugin of the hub's
-  marketplace for Claude Code and for Codex, the skills CLI with every skill,
-  the main one first, and the tool's own binary, only when `embedded` is
-  `true`. The marketplace serves the current version, so the commands pin
-  none: at publication that is the tag published.
+- `install` lists the commands, the main one first, each whole: it adds the
+  hub's marketplace, which changes nothing when it is already added from
+  the same source, then installs the plugin, for Claude Code and for Codex;
+  the skills CLI with every skill, the main one first; and the tool's own
+  binary, only when `embedded` is `true`. The marketplace serves the current
+  version, so the commands pin none: at publication that is the tag
+  published. The commands of one version are in the
+  [history](/record/#history). A second run of a line changes nothing from
+  Claude Code 2.1.68; on an older Claude Code, which refuses a marketplace
+  already added, run the part after `&&`. The lines need PowerShell 7 or
+  later, cmd, bash or zsh.
 - `skills` names the skills, the main one first.
 
 The addresses follow a rule the action knows per hub. Today one hub has it:
 `octolab/skills`, whose site is `https://skills.octolab.org` and whose
 marketplace is `octolab`, the name in its `.claude-plugin/marketplace.json`,
-repeated in the action so that `link` reads no hub.
+repeated in the action so that `link` reads no hub. `check` and `publish`
+refuse a hub without the rule, since the card carries its link.
 
 ## No link
 
@@ -112,8 +122,8 @@ their next release; [`describe`](/describe/) reads such files of the other
 hubs in the same way.
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.3"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.3 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.3.4"
+[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" link --hub ../skills > skills.links.json
 ```
 
@@ -128,11 +138,11 @@ node "$d/bin/octolab-skills.mjs" link --hub ../skills > skills.links.json
 }
 ```
 
-The links come from the records `catalog/<tool>/index.json` of schema 2, at
-the tag of each record; the `binary` command follows the record's `surface`,
-so a derived record, whose `surface` is `null`, has none. A record without
-`repository_id`, a hand-written one of schema 1, is skipped with a note on
-stderr. Several tools of one repository give one link, of the main tool: the
+The links come from the cards `catalog/<tool>/index.json` of schema 1, at
+the tag of each card; the `binary` command follows the card's `surface`, so
+a derived card, whose `surface` is `null`, has none. Anything else, a card
+of schema 2 of a hub not yet [rewritten](/vet/#rewrite) included, is skipped
+with a note on stderr. Several tools of one repository give one link, of the main tool: the
 one whose name is the name of the repository (case aside), else the one of
 the newest tag, a tie by name order; a notice names the others. The hub is the `origin` of the checkout, `--repository owner/name`
 or `octolab/skills` by default.

@@ -12,8 +12,9 @@
 //
 // link reads no hub. Its network is the publisher's own repository through
 // the API: is it public, is the tag there and released, are the skills at
-// the tag. The url and the commands follow from the inputs by the rules
-// below; they are the public part of the contract of this channel.
+// the tag. The url and the commands follow from the inputs by the rule of
+// schema/address.mjs, the one the card carries; they are the public part
+// of the contract of this channel.
 //
 // Environment of the action:
 //   TOOL, EXTRA_SKILLS, EMBEDDED, BINARY   inputs of the channel
@@ -27,40 +28,22 @@
 import { mkdirSync, readdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
+import { AddressError, hubRule, HUBS, isName, linkOf as cardLinkOf } from '../schema/address.mjs'
 import { client } from './github.mjs'
 import { compareVersions, isMain, parseVersion } from './lib.mjs'
 import { PublishError, escape, latestTag, writeOutputs } from './publish.mjs'
-import { parseInputs } from './record.mjs'
+import { parseInputs, SCHEMA } from './record.mjs'
 import { githubSource } from './source.mjs'
 
-// HUBS: the public rule of the addresses of the skills catalogs. The card of
-// a tool is <site>/tools/<tool>/; the plugin marketplace of the hub is named
-// in .claude-plugin/marketplace.json of the hub, and repeated here so that
-// link reads no hub. A hub not in this list gives no link.
-export const HUBS = {
-  'octolab/skills': { site: 'https://skills.octolab.org', marketplace: 'octolab' },
-}
+// The rule of addresses lives in address.mjs, the code the card is written
+// with: link gives the neighbours the card's own link, and the names of the
+// skills after it.
+export { HUBS, hubRule, cardURL } from '../schema/address.mjs'
 
-export const hubRule = (hub) => HUBS[(hub || '').toLowerCase()] || null
-
-export const cardURL = (rule, tool) => `${rule.site}/tools/${tool}/`
-
-// commands are the ready commands of a tool for its card's neighbours, the
-// main one first (the ids of #Command in schema/record.cue): the plugin of the marketplace for Claude Code
-// and for Codex, the skills CLI by name for every skill, and the tool's own
-// binary when it installs its skills itself.
-export function commands({ hub, rule, tool, skills, surface }) {
-  const list = [
-    { id: 'claude', command: `claude plugin install ${tool}@${rule.marketplace}` },
-    { id: 'codex', command: `codex plugin add ${tool}@${rule.marketplace}` },
-    { id: 'skills', command: `npx skills add ${hub} ${skills.map((s) => `--skill ${s}`).join(' ')}` },
-  ]
-  if (surface?.embedded && surface.binary) list.push({ id: 'binary', command: `${surface.binary} skill install --agent claude-code` })
-  return list
-}
-
-export function linkOf({ hub, rule, tool, skills, surface }) {
-  return { url: cardURL(rule, tool), install: commands({ hub, rule, tool, skills, surface }), skills }
+// linkOf is the link for the neighbours: the link of the card, { url,
+// install }, then skills, the names of the skills, the main one first.
+export function linkOf({ rule, tool, skills, surface }) {
+  return { ...cardLinkOf(rule, tool, skills, surface), skills }
 }
 
 // link computes the link of one tool, or null when there is none to give:
@@ -123,7 +106,7 @@ export async function link(inputs, { source, hub, log = console.log }) {
       throw new PublishError(`link: ${repo.full_name}@${tag} has no skills/${name}/SKILL.md`)
     }
   }
-  return linkOf({ hub, rule, tool, skills: names, surface: ch.surface })
+  return linkOf({ rule, tool, skills: names, surface: ch.surface })
 }
 
 // mainOf picks the main entity of a repository with several tools: the one
@@ -144,9 +127,10 @@ export function mainOf(entries) {
   })[0]
 }
 
-// linksOfHub reads every record of a hub checkout and gives the links file
-// of `link --hub`. A record without repository_id (hub-kit, schema 1) gives none:
-// the neighbours match by id; it is named in skipped. Several tools of one
+// linksOfHub reads every card of a hub checkout and gives the links file
+// of `link --hub`. Anything but a card of schema 1 of its folder's tool
+// gives none (a card of schema 2 is rewritten first); it is named in
+// skipped. Several tools of one
 // repository give the link of the main one (mainOf); notes name the others.
 export function linksOfHub(root, hub) {
   const rule = hubRule(hub)
@@ -162,19 +146,23 @@ export function linksOfHub(root, hub) {
       continue
     }
     const record = JSON.parse(readFileSync(path, 'utf8'))
-    if (record.schema !== 2 || !Number.isSafeInteger(record.repository_id)) {
-      skipped.push({ tool, reason: `record of schema ${record.schema} has no repository_id` })
+    if (record.schema !== SCHEMA || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isName(tool)) {
+      skipped.push({ tool, reason: `not a card of schema ${SCHEMA} of ${tool}${record.schema === 2 ? ': a card of schema 2, rewrite the hub first' : ''}` })
       continue
     }
     const skills = (record.skills || []).map((s) => s.name)
+    let link
+    try {
+      link = { repository: record.repository, ...linkOf({ rule, tool, skills, surface: record.surface }) }
+    } catch (e) {
+      // a name the rule refuses: this card is skipped, the others go on
+      if (!(e instanceof AddressError)) throw e
+      skipped.push({ tool, reason: e.message })
+      continue
+    }
     const id = String(record.repository_id)
     if (!by.has(id)) by.set(id, [])
-    by.get(id).push({
-      tool: record.project.name,
-      tag: record.tag,
-      repository: record.repository,
-      link: { repository: record.repository, ...linkOf({ hub, rule, tool: record.project.name, skills, surface: record.surface }) },
-    })
+    by.get(id).push({ tool: record.project.name, tag: record.tag, repository: record.repository, link })
   }
   const links = {}
   const notes = []

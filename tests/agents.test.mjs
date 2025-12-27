@@ -287,7 +287,8 @@ test('no release workflow: the minimal cd.yml; no CI on pull requests: ci.hub.ym
   assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f)), before)
   const ci = wfText(repo, 'ci.hub.yml')
   assert.ok(ci.startsWith(ASSETS('ci.hub.yml').split('      # hub:check end')[0]))
-  assert.match(ci, /# hub:check:skills v1[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
+  // check needs the hub: its site makes the card's link
+  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          catalog-repository: octolab\/skills\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
 })
 
 test('the areas of other channels stay; ours goes in the order of the channels; a newer one is left', () => {
@@ -485,8 +486,17 @@ test('the check command connect prints carries the options of the connection', (
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
   const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
   const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
-  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool`)
+  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --hub octolab/skills`)
   // false is the default and is left out; --repository given wins over origin; another hub is named.
   const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
   assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
+})
+
+test('the area Check skills without the hub is replaced by the same version that names it', () => {
+  const v1 = '      # hub:check:skills v1\n      - name: Check skills\n        uses: octomation/skills-action@v0.3.3\n        with:\n          command: check\n          tool: mytool\n      # /hub:check:skills\n'
+  const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v1}      # hub:check end\n`
+  const next = ASSETS('check.region.yml').replaceAll('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
+  const r = checkJob(ci, next, 'ci.yml')
+  assert.ok(r.text.includes(next), r.text)
+  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*\+           catalog-repository: octolab\/skills/)
 })

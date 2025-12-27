@@ -1,9 +1,9 @@
 ---
-title: "Migrating from v0.2"
-description: "What the workflows that call skills-action change for v0.3.0: the cd.hub.yml layout with a GitHub App token, the input tag, catalog-repository required, admission in PUB_SKILLS, check before the tag, and the hub's checks split into vet, discovery and claude-validate."
+title: "Migrating"
+description: "What the workflows that call skills-action change for v0.3.0: the cd.hub.yml layout with a GitHub App token, the input tag, catalog-repository required, admission in PUB_SKILLS, check before the tag, and the hub's checks split into vet, discovery and claude-validate; and the move to v0.3.4, the card in schema 1 and the rewrite of a hub."
 ---
 
-# Migrating from v0.2
+# Migrating
 
 v0.3.0 is a minor release before 1.0, so callers change their workflows (see
 [Versions and pinning](/versions/)). The hub's registry `catalog.json` gives
@@ -67,7 +67,7 @@ hub got it, and `warnings`. The outputs of v0.2 stay as they were.
 | the catalog check: registry, generated files, payloads, tags, `claude plugin validate` | [`command: vet`](/vet/) on the checkout, `octolab-skills claude-validate` and [`inspect`](/inspect/) per tool |
 | the input `discovery` of `check`, a comparison with the skills CLI | the command [`discovery`](/discovery/) with the input `listing`: a saved listing of the CLI's `resolveSource`, not the output of `add --json` |
 | `octolab-skills generate` from `catalog.json` | removed: `publish` writes `plugin.json` and the tool's entry of `marketplace.json` by the rule |
-| hand-written records, `catalog/<tool>/index.json` of schema 1 | [`describe`](/describe/), run once by the hub's owner, writes a derived record and the history of every tool; after that only publications write records |
+| hand-written records of hub-kit, `catalog/<tool>/index.json` | [`describe`](/describe/), run once by the hub's owner, writes a derived record and the history of every tool; after that only publications write records |
 
 The hub runs no workflow that writes records: no schedule, no
 `repository_dispatch`. The order of the move:
@@ -100,5 +100,24 @@ Published releases are frozen, and v0.3.0 reads them as they are:
 - [`inspect`](/inspect/) has the same inputs and outputs and reads every
   publication since v0.1;
 - the digest `octolab-skill-sha256-v1` is unchanged;
-- a hand-written record of schema 1 at `catalog/<tool>/index.json` is
-  accepted by `vet` in the `transition` mode until `describe` replaces it.
+- a hand-written record of hub-kit at `catalog/<tool>/index.json` was
+  accepted by `vet` in the `transition` mode until `describe` replaced it;
+  since v0.3.4 `vet` refuses it and names `describe`.
+
+## v0.3.3 to v0.3.4
+
+v0.3.4 breaks within v0.3, as the series may until its contract settles:
+the card is `schema: 1`, the number of every hub, with `digest` and `link`;
+every history file carries `install`. The hub moves first, in one change:
+
+1. Its CI moves to v0.3.4 (`vet`, `claude-validate`, `inspect`).
+2. Its owner runs [`rewrite`](/vet/#rewrite) on a checkout, runs `vet`, and
+   commits the cards and history files it wrote; the plugins and skills do
+   not change. A card behind its `provenance.json` is left: that tool
+   publishes again.
+3. Tools move their pin to v0.3.4 and pass `catalog-repository` to `check`
+   (the area `Check skills` v2 of the skill does). A tool that publishes
+   with v0.3.3 after the move writes a card of schema 2 and turns `vet` red
+   until it publishes again with v0.3.4, or the hub is rewritten again.
+
+Read the [release notes](/changelog/v0.3.4/) for every breaking part.

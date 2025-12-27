@@ -1,14 +1,14 @@
-// The record of a tool in a skills hub, catalog/<tool>/index.json, and the
-// other files of the hub this package writes or reads.
+// The record of a tool in a skills hub, the card catalog/<tool>/index.json,
+// and the other files of the hub this package writes or reads.
 //
-//   cue vet -c -d '#Record'       schema/record.cue catalog/<tool>/index.json
-//   cue vet -c -d '#RecordStrict' schema/record.cue catalog/<tool>/index.json
+//   cue vet -c -d '#Record' schema/record.cue catalog/<tool>/index.json
 //
-// #Record accepts both forms a hub holds during the move to this contract:
-// the record of schema 2 this package writes and the hand-written record of
-// schema 1 (hub-kit). #RecordStrict accepts schema 2 only: the rule once the
-// old pins are gone. schema/vet.mjs runs both over a hub checkout, together
-// with the rules a schema can't see across files.
+// The card is schema 1, the number of the card of every hub; it names one
+// form. skills-action v0.3.0 to v0.3.3 wrote the same card, without digest
+// and link, as schema 2: #Record refuses it, and schema/vet.mjs names the
+// fix, a publication again or `octolab-skills rewrite`. schema/vet.mjs runs
+// #Record over a hub checkout, together with the rules a schema can't see
+// across files.
 //
 // The common core of the hubs (version 1) is defined here, in
 // this file, and nowhere else: no shared schema is imported. #URL
@@ -24,21 +24,14 @@ import (
 	"time"
 )
 
-// A record in either form a hub may hold today.
-#Record: #RecordV2 | #RecordV1
-
-// A record under the new rule only.
-#RecordStrict: #RecordV2
-
 // ---------------------------------------------------------------------------
-// Schema 2: the record of this package.
+// The card, schema 1.
 
-#RecordV2: {
+#Record: {
 	_core
 
-	// The number of the record schema of the skills channel. Schema 1 is the
-	// hand-written record of hub-kit at the same path.
-	schema!: 2
+	// The number of the card of every hub.
+	schema!: 1
 	// Who wrote the record: `publish` in the workflow of the publisher, or
 	// `describe` in the hub for a tool that has no record of this contract.
 	profile!: "published" | "derived"
@@ -55,7 +48,7 @@ import (
 	// a hub has a published version, the tag of provenance.json, so a record
 	// of either profile names one; the state "no version" is not in the
 	// channel.
-	tag!: =~"^v\\d+\\.\\d+\\.\\d+$"
+	tag!: #StableTag
 
 	// The fields of the channel.
 
@@ -73,6 +66,30 @@ import (
 	surface!: #Surface | null
 	// The page about agents on the site of the project, input guide.
 	guide!: #URL | null
+	// What the card installs: the digest of the main skill, the value of
+	// digest in plugins/<tool>/provenance.json (octolab-skill-sha256-v1).
+	digest!: #Digest
+	// The card's own link, by the rule of addresses of the hub
+	// (docs/content/record.md): the card of the tool in the catalog and the
+	// commands that install its current version, each whole, in this order:
+	//
+	//   claude  claude plugin marketplace add <hub> && claude plugin install <tool>@<marketplace>
+	//   codex   codex plugin marketplace add <hub> && codex plugin add <tool>@<marketplace>
+	//   skills  npx skills add <hub> --skill <tool> [--skill <extra>]...
+	//   binary  <binary> skill install --agent claude-code    embedded only
+	//
+	// What link prints for the neighbours is the same url and commands.
+	link!: #CardLink & {
+		url!: =~"^https://[^/]+/tools/\(project.name)/$"
+		install!: [
+			{id!: "claude", command!: =~"^claude plugin marketplace add \(_hub) && claude plugin install \(project.name)@\(_marketplace)$"},
+			{id!: "codex", command!: =~"^codex plugin marketplace add \(_hub) && codex plugin add \(project.name)@\(_marketplace)$"},
+			{id!: "skills", command!: =~"^npx skills add \(_hub) \(_skillArgs)$"},
+			if surface != null if surface.embedded {{id!: "binary", command!: "\(surface.binary) skill install --agent claude-code"}},
+		]
+		life?: _|_
+	}
+	_skillArgs: strings.Join([for s in skills {"--skill \(s.name)"}], " ")
 	// What the neighbour hubs show of this project, as the publisher passed
 	// it at publication: the declared neighbours of the skills
 	// catalog with their declared fields only. Absent: no neighbour is known,
@@ -97,6 +114,21 @@ import (
 	}
 }
 
+// The link of a card, the shape every hub shares: url, the page of the
+// project in the catalog; install, the ways to install the current version,
+// each a whole command line; life, the commands of an installed package by
+// their role, which the skills channel does not carry.
+#CardLink: {
+	url!:     #URL
+	install!: [#Command, ...#Command]
+	life?: [...#LifeCommand]
+}
+
+// A hub as the commands name it, owner/name in lower case, and the name of
+// its marketplace.
+_hub:         "[a-z0-9-]+/[a-z0-9._-]+"
+_marketplace: "[a-z0-9]+(-[a-z0-9]+)*"
+
 // ---------------------------------------------------------------------------
 // Neighbours. The skills catalog declares which hubs it shows and what it
 // takes from each; publish trims the links it gets
@@ -112,6 +144,7 @@ import (
 #NeighborBrew: close({
 	url!:         #URL
 	install?:     [...#Command]
+	life?:        [...#LifeCommand]
 	service?:     bool
 	service_url?: #Line
 })
@@ -136,14 +169,26 @@ import (
 
 // A ready command to get the project: the first one of a list is
 // the main one. The list of ids is open: a consumer skips an id it does not
-// know. Known in version 1: brew, curl, go-install, go-get, claude, codex,
-// skills, binary.
+// know. Known in version 1: brew, curl, wget, go-install, go-get, claude,
+// codex, skills, binary.
 #Command: close({
 	id!:      =~"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-	command!: #Line
+	command!: #Line & strings.MaxRunes(512)
+})
+
+// A command of the life of an installed package, by its role. The list of
+// roles is open in the same way: known in version 1, upgrade, remove, start,
+// stop.
+#LifeCommand: close({
+	role!:    =~"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+	command!: #Line & strings.MaxRunes(512)
 })
 
 #Tag:    string & =~"^\\S+$"
+
+// #StableTag is a release vX.Y.Z without leading zeros: the tag of a card
+// and of a history file, which their commands name in the hub tag.
+#StableTag: string & =~"^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 #OsArch: =~"^[a-z0-9]+/[a-z0-9_]+$"
 
 // The link this channel gives its neighbours: `link` prints it for
@@ -152,11 +197,11 @@ import (
 #Link: close({_link})
 
 _link: {
-	// The card of the tool in the skills catalog (docs/content/link.md).
-	url!: #URL
-	// claude, codex, skills, and binary when the tool installs its skills
-	// itself (docs/content/link.md).
-	install?: [#Command, ...#Command]
+	// The card's own link (#Record): the card of the tool in the skills
+	// catalog and the commands claude, codex, skills, and binary when the
+	// tool installs its skills itself (docs/content/link.md).
+	url!:     #URL
+	install!: [#Command, ...#Command]
 	// The names of the skills, the main one first.
 	skills!: [#SkillName, ...#SkillName]
 }
@@ -179,7 +224,7 @@ _link: {
 	// Whose release; equal to the record's.
 	repository_id!: int & >0
 	// The version and its commit; a release of this channel is vX.Y.Z.
-	tag!: =~"^v\\d+\\.\\d+\\.\\d+$"
+	tag!: #StableTag
 	sha!: =~"^[0-9a-f]{40}$"
 	// When GitHub published the release; null for a derived version whose
 	// release is not known.
@@ -204,6 +249,22 @@ _link: {
 	// first, and for which versions of the tool (absent when not known).
 	skills!: [#SkillName, ...#SkillName]
 	tool_version_range?: #Line
+	// The commands that install exactly this version, by the hub tag
+	// <tool>--<tag> of its publication; the tool is the main skill, the
+	// first of skills:
+	//
+	//   claude  claude plugin marketplace add <hub>#<tool>--<tag> && claude plugin install <tool>@<marketplace>
+	//   codex   codex plugin marketplace add <hub> --ref <tool>--<tag> && codex plugin add <tool>@<marketplace>
+	//   skills  npx skills add <hub>#<tool>--<tag> --skill <tool> [--skill <extra>]...
+	//
+	// No binary: the binary of a tool installs the skills of its own
+	// version, and no command of it names a version of the hub.
+	install!: [
+		{id!: "claude", command!: =~"^claude plugin marketplace add \(_hub)#\(_ref) && claude plugin install \(skills[0])@\(_marketplace)$"},
+		{id!: "codex", command!: =~"^codex plugin marketplace add \(_hub) --ref \(_ref) && codex plugin add \(skills[0])@\(_marketplace)$"},
+		{id!: "skills", command!: =~"^npx skills add \(_hub)#\(_ref) \(strings.Join([for s in skills {"--skill \(s)"}], " "))$"},
+	]
+	_ref: "\(skills[0])--\(strings.Replace(tag, ".", "\\.", -1))"
 
 	if published_at == null {
 		slogan!: null
@@ -359,23 +420,6 @@ _core: {
 // One line of text: not empty, no white space at the
 // edges, no two spaces in a row, no white space but U+0020, no controls.
 #Line: string & !="" & !~"^ " & !~" $" & !~"  " & !~"[\\p{Cc}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}]"
-
-// ---------------------------------------------------------------------------
-// Schema 1: the hand-written record of hub-kit, read as it is until describe
-// in the hub replaces it with a derived record.
-// It is never written again.
-
-#RecordV1: {
-	schema!:     1
-	name!:       #SkillName
-	repository!: #Repository
-	publisher!:  string
-	hub!: {
-		skill!: string
-		...
-	}
-	...
-}
 
 // ---------------------------------------------------------------------------
 // Files next to the record. Their formats do not change.

@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 1,
   "profile": "published",
   "repository_id": 1230552290,
   "repository": "octopot/indexit",
@@ -48,5 +48,27 @@
     "binary": "indexit",
     "mcp": false
   },
-  "guide": "https://indexit.octolab.org/guide/agents/"
+  "guide": "https://indexit.octolab.org/guide/agents/",
+  "digest": "sha256:d6313ee1681aec12b80bb90c41c9588beac9189eecbbb172b0377782d40bec87",
+  "link": {
+    "url": "https://skills.octolab.org/tools/indexit/",
+    "install": [
+      {
+        "id": "claude",
+        "command": "claude plugin marketplace add octolab/skills && claude plugin install indexit@octolab"
+      },
+      {
+        "id": "codex",
+        "command": "codex plugin marketplace add octolab/skills && codex plugin add indexit@octolab"
+      },
+      {
+        "id": "skills",
+        "command": "npx skills add octolab/skills --skill indexit"
+      },
+      {
+        "id": "binary",
+        "command": "indexit skill install --agent claude-code"
+      }
+    ]
+  }
 }

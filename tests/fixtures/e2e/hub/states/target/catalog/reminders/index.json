@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 1,
   "profile": "published",
   "repository_id": 1477481831,
   "repository": "tact-app/reminders",
@@ -47,5 +47,27 @@
     "binary": "remindersctl",
     "mcp": true
   },
-  "guide": "https://reminders.octolab.org/agents/"
+  "guide": "https://reminders.octolab.org/agents/",
+  "digest": "sha256:63efb29243f9587172d489220ae66894c282db3925810108893e46325c02dcd3",
+  "link": {
+    "url": "https://skills.octolab.org/tools/reminders/",
+    "install": [
+      {
+        "id": "claude",
+        "command": "claude plugin marketplace add octolab/skills && claude plugin install reminders@octolab"
+      },
+      {
+        "id": "codex",
+        "command": "codex plugin marketplace add octolab/skills && codex plugin add reminders@octolab"
+      },
+      {
+        "id": "skills",
+        "command": "npx skills add octolab/skills --skill reminders --skill sync"
+      },
+      {
+        "id": "binary",
+        "command": "remindersctl skill install --agent claude-code"
+      }
+    ]
+  }
 }

@@ -293,7 +293,8 @@ export function checkCommand({ repo, inputs, repository = null, hub = HUB }) {
   let cmd = `node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${inputs.tool}`
   for (const [k, q] of Object.entries(opt)) if (inputs[k] !== undefined && inputs[k] !== '') cmd += ` --${k} ${q(inputs[k])}`
   if (repository) cmd += ` --repository ${repository}`
-  if (hub && hub !== HUB) cmd += ` --hub ${hub}`
+  // check needs the hub: its site makes the card's link
+  if (hub) cmd += ` --hub ${hub}`
   return cmd
 }
 

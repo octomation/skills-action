@@ -330,7 +330,7 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
 
   const record = gh.json('catalog/indexit/index.json')
   assert.deepEqual(JSON.parse(out.record), record)
-  assert.equal(record.schema, 2)
+  assert.equal(record.schema, 1)
   assert.equal(record.profile, 'published')
   assert.equal(record.publisher, PUBLISHER)
   assert.equal(record.repository_id, ID)
@@ -351,6 +351,18 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
   assert.deepEqual(record.platforms, ['macos', 'linux'])
   assert.deepEqual(record.surface, { embedded: true, binary: 'indexit', mcp: false })
   assert.equal(record.guide, 'https://indexit.octolab.org/docs/')
+  // What the card installs, the digest of provenance.json, and its own link.
+  assert.equal(record.digest, prov.digest.value)
+  assert.deepEqual(record.link, {
+    url: 'https://skills.octolab.org/tools/indexit/',
+    install: [
+      { id: 'claude', command: 'claude plugin marketplace add octolab/skills && claude plugin install indexit@octolab' },
+      { id: 'codex', command: 'codex plugin marketplace add octolab/skills && codex plugin add indexit@octolab' },
+      { id: 'skills', command: 'npx skills add octolab/skills --skill indexit' },
+      { id: 'binary', command: 'indexit skill install --agent claude-code' },
+    ],
+  })
+  assert.deepEqual(Object.keys(record).slice(-3), ['guide', 'digest', 'link'])
   // UTF-8 as is, the form of plugin.json and of the catalog's stubs.
   assert.match(gh.text('catalog/indexit/index.json'), /"emoji": "📦"/)
 
@@ -783,6 +795,12 @@ test('refuses a tag without a release', async () => {
   await assert.rejects(run(gh), /no GitHub release for v0\.2\.0/)
 })
 
+test('refuses a hub without a known site before it reads anything: the card carries its link there', async () => {
+  const gh = fakeGitHub()
+  await assert.rejects(publish({ ...INPUTS, catalog: 'acme/skills' }, gh.deps()), /catalog-repository acme\/skills: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: octolab\/skills/)
+  assert.equal(gh.calls.rest.length, 0)
+})
+
 test('refuses missing tool or tag', async () => {
   await assert.rejects(publish({ tag: 'v0.2.0' }, fakeGitHub().deps()), /required/)
 })
@@ -972,7 +990,13 @@ test('a new version writes its history file in the same commit, listed now', asy
   await publish({ ...INPUTS }, { ...gh.deps(), now: () => new Date('2026-12-06T10:00:00.123Z') })
   const h = gh.json('history/indexit/v0.2.0.json')
   assert.equal(gh.tags['indexit--v0.2.0'], gh.head().oid)
-  assert.deepEqual(Object.keys(h), ['schema', 'repository_id', 'tag', 'sha', 'published_at', 'listed_at', 'slogan', 'links', 'profile', 'publisher', 'skills', 'tool_version_range'])
+  assert.deepEqual(Object.keys(h), ['schema', 'repository_id', 'tag', 'sha', 'published_at', 'listed_at', 'slogan', 'links', 'profile', 'publisher', 'skills', 'tool_version_range', 'install'])
+  // The commands that install exactly this version, by its hub tag.
+  assert.deepEqual(h.install, [
+    { id: 'claude', command: 'claude plugin marketplace add octolab/skills#indexit--v0.2.0 && claude plugin install indexit@octolab' },
+    { id: 'codex', command: 'codex plugin marketplace add octolab/skills --ref indexit--v0.2.0 && codex plugin add indexit@octolab' },
+    { id: 'skills', command: 'npx skills add octolab/skills#indexit--v0.2.0 --skill indexit' },
+  ])
   assert.equal(h.listed_at, '2026-12-06T10:00:00Z')
   assert.equal(h.sha, SHA)
   assert.deepEqual(h.skills, ['indexit'])
@@ -983,8 +1007,19 @@ test('links: the declared neighbours with their declared fields; the own link an
   const gh = fakeGitHub()
   const links = JSON.stringify({
     skills: { url: 'https://skills.octolab.org/tools/indexit/' },
-    brew: { url: 'https://brew.octolab.org/indexit/', name: 'indexit', service: true, install: [{ id: 'brew', command: 'brew install octolab/tap/indexit' }] },
-    install: { url: 'https://install.octolab.org/catalog/indexit/', since: 'v0.2.0', platforms: ['darwin/arm64', 'linux amd64'] },
+    brew: {
+      url: 'https://brew.octolab.org/indexit/',
+      name: 'indexit',
+      service: true,
+      install: [{ id: 'brew', command: 'brew install --formula octolab/tap/indexit' }],
+      life: [{ role: 'upgrade', command: 'brew upgrade --formula octolab/tap/indexit' }, { role: 'reboot', command: 'x' }, { role: 'stop', command: 'two\nlines' }, { command: 'no role' }],
+    },
+    install: {
+      url: 'https://install.octolab.org/catalog/indexit/',
+      install: [{ id: 'curl', command: 'curl -sSf https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }, { id: 'wget', command: 'wget -qO- https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }],
+      since: 'v0.2.0',
+      platforms: ['darwin/arm64', 'linux amd64'],
+    },
     vanity: { url: 'http://go.octolab.org/indexit' },
     changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' },
     mystery: { url: 'https://x.example/' },
@@ -992,12 +1027,15 @@ test('links: the declared neighbours with their declared fields; the own link an
   const out = await run(gh, { links })
   const record = gh.json('catalog/indexit/index.json')
   assert.deepEqual(record.neighbors, {
-    brew: { url: 'https://brew.octolab.org/indexit/', install: [{ id: 'brew', command: 'brew install octolab/tap/indexit' }], service: true },
-    install: { url: 'https://install.octolab.org/catalog/indexit/', since: 'v0.2.0' },
+    // life of brew: a known role kept, an unknown one skipped, a bad
+    // command and an element without a role dropped with a warning
+    brew: { url: 'https://brew.octolab.org/indexit/', install: [{ id: 'brew', command: 'brew install --formula octolab/tap/indexit' }], life: [{ role: 'upgrade', command: 'brew upgrade --formula octolab/tap/indexit' }], service: true },
+    // wget is a known id
+    install: { url: 'https://install.octolab.org/catalog/indexit/', install: [{ id: 'curl', command: 'curl -sSf https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }, { id: 'wget', command: 'wget -qO- https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }], since: 'v0.2.0' },
     changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' },
   })
   const fields = JSON.parse(out.warnings).filter((w) => w.code === 'neighbors').map((w) => w.field)
-  assert.deepEqual(fields.sort(), ['neighbors.install.platforms', 'neighbors.vanity'])
+  assert.deepEqual(fields.sort(), ['neighbors.brew.life', 'neighbors.brew.life', 'neighbors.install.platforms', 'neighbors.vanity'])
   assert.deepEqual(gh.json('history/indexit/v0.2.0.json').notes, { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' })
 })
 

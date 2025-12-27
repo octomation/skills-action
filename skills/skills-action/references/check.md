@@ -19,6 +19,9 @@ record the hub will hold, without the fields a release gives (`tag`, `sha`,
 - `skills[i].summary`, `skills[i].platforms`: `metadata.summary` is not one line of
   at most 160 characters, `metadata.platforms` names something else.
 - `platforms`, `guide`, `surface.*`, `extra-skills`: an input of the workflow.
+- `catalog-repository`: missing, or a hub without a known site; the card
+  carries its link to the hub's catalog (`octolab/skills`). The step
+  `Check skills` v1 lacks the input: run this skill again for v2.
 - `PUB_SKILLS`: a name is not admitted, or admitted for another repository (only
   with `catalog-repository` and `token`).
 
