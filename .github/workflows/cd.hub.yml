@@ -48,7 +48,7 @@ jobs:
       # hub:link:changelog v1
       - name: Link changelog
         continue-on-error: true
-        uses: octomation/changelog-action@8fe00c7879e1349929441f8e6fbe4f65b1590d7c # v0.2.1
+        uses: octomation/changelog-action@4fe6f9b7e97656bedf9697887005613a8283a9db # v0.2.2
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
