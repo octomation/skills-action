@@ -48,10 +48,11 @@ jobs:
       # hub:link:changelog v1
       - name: Link changelog
         continue-on-error: true
-        uses: octomation/changelog-action@4fe6f9b7e97656bedf9697887005613a8283a9db # v0.2.2
+        uses: octomation/changelog-action@1f8ba5c97e89b0266649750baf43c991204ce99f # v0.2.2
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
+          catalog-repository: octolab/changelog
           link-file: .hub-links/changelog.json
           notes-url: https://skills-action.octolab.org/changelog/{tag}/
       # /hub:link:changelog
