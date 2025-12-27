@@ -13,13 +13,15 @@ The showcase itself holds only data. Read this before changing anything.
 
 ```text
 action.yml               node24 action: command check, link, publish, vet, inspect or discovery
-scripts/action.mjs       the action's entry point: inputs to commands
+scripts/action.mjs       the action's entry point: inputs to commands, the step summary
+scripts/attention.mjs    warnings and notices: annotations, and the block Needs attention of the summary
 bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
 scripts/core.mjs         the core of a record from the repository, shared by the hubs
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
+scripts/ownership.mjs    ownership.yml for publish and check: claim, refuse, the early check
 scripts/describe.mjs     describe: the records and history of a hub checkout, locally, once
 scripts/link.mjs         link: #SkillsRef of a tool for the other channels; --hub for all
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
@@ -34,6 +36,7 @@ schema/contract.mjs      the number and type of the contract, cue vet of the pac
 schema/inventory.cue     the inventory of the skills channel: provenance.json, plugin.json, marketplace.json
 schema/vet.mjs           checks a showcase checkout against the package and the inventory
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
+schema/ownership.mjs     the line grammar of ownership.yml, the same in the five hub actions; for vet.mjs too
 tests/                   unit tests on a fake GitHub API, end to end on snapshots
 tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
 tests/fixtures/e2e/      the showcase and the publishers offline; see tests/e2e.test.mjs
@@ -78,6 +81,21 @@ reports to Slack through `.github/actions/notify` with the organization
 secret `SLACK_WEBHOOK`, `doctor` included, except `ci` and `cd.docs` on pull
 requests; an empty secret skips the message.
 
+## ownership.yml
+
+A showcase holds its plugin names in `ownership.yml` at its root:
+`<name>: {"<repository id>": "owner/repo"}`, one line per name, sorted
+bytewise, nothing else, LF and a final newline; the grammar and its fixed
+messages are those of `schema/ownership.mjs` and the same in the five hub
+actions. The id decides; the label is for people. `publish` claims a free
+name in the same commit as the record, refuses a name of another id, writes
+a stale label again with a notice, and fails closed on a missing or
+malformed file or on records of the name that disagree with it; `vet`
+refuses a record without a line or of another id; `check` says yours, free
+or held. Only removing a line frees a name: a maintainer's commit, never a
+revoke. The gate `PUB_SKILLS` never reads the file, and the contract of
+Hugs (`schema/hugs/`) does not know it.
+
 ## Versions
 
 A release is a signed tag `vX.Y.Z`, never moved or deleted. Consumers pin the
@@ -92,17 +110,17 @@ its inputs, outputs and what it accepts. The series starts at `v0.1.0`: the
 contract is not stable until it has been proven in practice, and 1.0.0 is a
 separate decision.
 
-| Change | v0.3, now | After 1.0 | Examples |
+| Change | Before 1.0 | After 1.0 | Examples |
 |:-------|:----------|:----------|:---------|
 | a fix inside; callers change nothing | patch | patch | retry logic, an error message, a dependency bump of a step |
 | something new; existing calls work as before | patch | minor | a new optional input or output |
-| callers must change their workflow, or a release that passed before is now refused | patch, named as breaking | major | an input renamed, removed or made required, a new token permission, a stricter skill contract, a schema a hub must follow |
+| callers must change their workflow, or a release that passed before is now refused | minor, named as breaking | major | an input renamed, removed or made required, a new token permission, a stricter skill contract, a schema a hub must follow |
 
-The current minor, v0.3, is the series that breaks the contract until it
-settles: every release in it is a patch, a breaking one included, and its
-release note and tag message name each breaking part plainly, `breaking:`
-first. The next minor, or 1.0.0, is a separate decision, taken when the
-contract holds.
+Before 1.0, a release that breaks the contract opens the next minor: v0.3
+broke it in patches while it settled, and the gate of repository ids opens
+v0.4. A fix or something new is a patch of the current minor. The release
+note and tag message name each breaking part plainly, `breaking:` first.
+1.0.0 is a separate decision, taken when the contract holds.
 
 A change of the catalog layout or of `provenance.json` must keep reading
 what is already published: published releases are frozen. The card and the
@@ -150,7 +168,7 @@ This project's agent skills are published to the skills hub with `octomation/ski
 - Give every skill `metadata.summary`: one line of at most 160 characters for people, next to the description for agents; and `metadata.platforms` (`macos linux windows`, separated by spaces): the tool's platforms for the main skill, the same or fewer for an extra skill.
 - The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills` and the `skills` job, and `extra-skills` in `Link skills` too; change them everywhere. `catalog-repository` names the hub in `Link skills` and the `skills` job; `publish` writes only to a hub whose `hugs.json` is of the type `skills`.
 - A release that was published keeps its skills: to change them, release a new version. Running `Hubs` by hand with the tag of the current release writes the card again from the repository; with an older tag it adds that version to the history of the hub.
-- When `publish` is refused because the hub does not admit the name, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`). Once it has run, rerun the failed job.
+- When `publish` is refused because the hub does not admit this repository, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`, one key per repository, whatever tools and skills it publishes). Once it has run, rerun the failed job. When it is refused because the plugin name, the tool, is held by another repository in the hub's `ownership.yml`, name the tool otherwise, or ask the hub's maintainer to move the line; the first publication claims a free name, and `Check skills` with the hub says whether it is yours, free or held. An extra skill may share its name with a skill of another plugin.
 <!-- /hub:skills -->
 
 Immutable releases are on for the repository: while a published release
@@ -207,8 +225,8 @@ used again; our own rule is stricter: releases and tags stay.
    [kamil.samigullin.info](https://kamil.samigullin.info/) with
    [changelog-action](https://changelog-action.octolab.org/): one record of
    the release with the slogan, the description, `docs/public/thumb.png` and
-   a link to the note on the site. The changelog repository admits
-   `skills-action` in `PUB_CHANGELOG`; the job mints its token from the
+   a link to the note on the site. The changelog repository admits the
+   repository of skills-action, by its id, in `PUB_CHANGELOG`; the job mints its token from the
    organization secrets `OCTOLAB_RELEASER_CLIENT_ID` and
    `OCTOLAB_RELEASER_KEY`: without them a tag fails the job, a dispatch only
    warns.

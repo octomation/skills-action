@@ -1,6 +1,6 @@
 // The inventory of a skills showcase: the files of the plugins and of the
-// marketplace this action writes next to the records, and the value of its
-// gate. The card catalog/<tool>/index.json and the file of a version
+// marketplace this action writes next to the records, and the value of the
+// gate publish reads. The card catalog/<tool>/index.json and the file of a version
 // history/<tool>/<tag>.json are not here: they are records of the contract
 // of Hugs, checked with its package, a copy of which lies in schema/hugs/:
 //
@@ -68,11 +68,13 @@ import "strings"
 	source!:      "./plugins/\(name)"
 }
 
-// The value of PUB_SKILLS, the gate of the showcase: a name the showcase
-// admits and the id of the only repository that may publish it. A tool and
-// each of its extra skills are separate names; several names may lead to
-// one id.
-#Gate: [#SkillName]: int & >0
+// The value of PUB_SKILLS, the gate: the decimal id of a repository the
+// showcase admits to publish, and its owner/repo for people reading it. The
+// id decides; the value decides nothing (a repository is renamed or moved,
+// its id stays). One key admits a repository whatever it publishes: the
+// gate holds no names. Only publish reads it; that a plugin name belongs to
+// one repository is a rule of the showcase, on its cards (schema/vet.mjs).
+#Gate: [=~"^[1-9][0-9]*$"]: =~"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
 
 // The name of a tool or a skill, as the Agent Skills format allows it.
 #SkillName: =~"^[a-z0-9]+(-[a-z0-9]+)*$" & strings.MaxRunes(64)

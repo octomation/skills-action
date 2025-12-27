@@ -41,7 +41,7 @@ As rocket v1.2.0 of the synthetic family of the contract is published:
   "links": {
     "release": "https://github.com/acme/rocket/releases/tag/v1.2.0"
   },
-  "written_by": "octomation/skills-action@v0.3.4",
+  "written_by": "octomation/skills-action@v0.4.0",
   "project": {
     "name": "rocket",
     "title": "Rocket",
@@ -127,7 +127,7 @@ channel carries `thumb`, not `icon`: a record with `icon` is invalid.
 | `type` | `skills` | the same |
 | `profile` | `published` | `derived` |
 | `written_by` | `octomation/skills-action@vX.Y.Z`, the version of the action that wrote the card | the same |
-| `project.name` | the input `tool`; the key of `PUB_SKILLS` | the folder `plugins/<tool>/` |
+| `project.name` | the input `tool`, the plugin name, which belongs to the repository of its line in `ownership.yml` | the folder `plugins/<tool>/` |
 | `neighbors` | the input `links`: the links of the other channels of the release; `[]` without them. See [The neighbours](#the-neighbours) | the links files of `describe --links`; `[]` without them |
 | `skills[].name` | `tool`, then `extra-skills` in order; the folders `skills/<name>` at the tag | the skills of `provenance.json` in order, the main one first |
 | `skills[].summary` | `metadata.summary` of the skill's `SKILL.md`, one line of at most 160 characters, or `null` | the same, from the copy in the showcase |
@@ -140,8 +140,9 @@ channel carries `thumb`, not `icon`: a record with `icon` is invalid.
 
 In the `derived` profile the core comes from the same sources, at the tag of
 `provenance.json`: the repository is found by the id of the previous card,
-or, for a record of another form or none, by the id the gate `PUB_SKILLS`
-gives for the tool. A tag without a GitHub release leaves
+or, for a record of another form or none, by the id its files of versions
+name, else by the repository `provenance.json` names (see
+[Describe](/describe/#the-repository-of-a-tool)). A tag without a GitHub release leaves
 `published_at`, `slogan` and `links.release` `null` there; in `published`
 they are required, since `publish` refuses a tag without a release.
 
@@ -206,7 +207,7 @@ the package. As rocket v1.2.0 was published:
     "url": "https://rocket.acme.example/changelog/v1.2.0/",
     "slogan": "Launch from anywhere"
   },
-  "written_by": "octomation/skills-action@v0.3.4",
+  "written_by": "octomation/skills-action@v0.4.0",
   "ref": "rocket--v1.2.0",
   "skills": [
     "rocket"

@@ -14,18 +14,24 @@
 // that saves the listing.
 //
 // Every skill that a plugins/<tool>/provenance.json lists must be found once,
-// under plugins/<tool>/skills/<name>, by its name; nothing else may be found;
-// a name declared twice, a pluginName other than the tool, or a tool with no
-// entry in .claude-plugin/marketplace.json is a problem.
+// under plugins/<tool>/skills/<name>; nothing else may be found; a skill
+// listed twice, a pluginName other than the tool, or a tool with no entry in
+// .claude-plugin/marketplace.json is a problem. A skill is the pair (plugin,
+// name): a name is unique inside its plugin only. The same name in two
+// plugins is a notice, not a problem: the marketplace keeps them apart as
+// <plugin>:<name>, but the skills CLI installs only the first of two skills
+// of one name, and lists the others as its duplicates.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+import { sameSkill } from '../schema/vet.mjs'
 import { MARKETPLACE, PLUGINS, isMain, provenanceSkills } from './lib.mjs'
 
 const readJSON = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
-// published returns name → { tool, path } of every skill the hub publishes.
+// publishedSkills returns `<tool>/<name>` → { tool, name, path } of every
+// skill the hub publishes: a skill is the pair of its plugin and its name.
 export function publishedSkills(hub) {
   const out = new Map()
   const dir = join(hub, PLUGINS)
@@ -33,9 +39,17 @@ export function publishedSkills(hub) {
   for (const tool of tools) {
     const prov = join(dir, tool, 'provenance.json')
     if (!existsSync(prov)) continue
-    for (const name of provenanceSkills(readJSON(prov)).keys()) out.set(name, { tool, path: `${PLUGINS}/${tool}/skills/${name}` })
+    for (const name of provenanceSkills(readJSON(prov)).keys()) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` })
   }
   return out
+}
+
+// pluginOf is the plugin of a found skill: its pluginName, else the plugin
+// of its path plugins/<tool>/skills/<name>, else null.
+const pluginOf = (s) => {
+  if (typeof s.pluginName === 'string' && s.pluginName) return s.pluginName
+  const m = typeof s.path === 'string' ? /^plugins\/([^/]+)\/skills\/([^/]+)$/.exec(s.path) : null
+  return m && m[2] === s.name ? m[1] : null
 }
 
 // listingSkills reads the saved listing: an array of SkillInfo or an object
@@ -77,28 +91,49 @@ export function discovery({ hub, listing }) {
   } catch {
     problems.push(`${MARKETPLACE}: missing or not JSON`)
   }
+  // name → the published skills of that name; a name in several plugins
+  // is shown with its plugin, <plugin>:<name>.
+  const byName = new Map()
+  for (const w of want.values()) byName.set(w.name, [...(byName.get(w.name) || []), w])
+  const label = (w) => (byName.get(w.name).length > 1 ? `${w.tool}:${w.name}` : w.name)
+  const notices = []
+  for (const [name, ws] of byName) if (ws.length > 1) notices.push(sameSkill(name, ws.map((w) => w.tool)))
   const seen = new Set()
+  // covered: the published skills the CLI names as duplicates of a found
+  // skill of the same name in another plugin; it lists, and installs, the
+  // first only (the notice above).
+  const covered = new Set()
   for (const s of found) {
-    if (seen.has(s.name)) problems.push(`${s.name}: listed twice`)
-    seen.add(s.name)
-    if (s.duplicates?.length) problems.push(`${s.name}: declared again in ${s.duplicates.join(', ')}; the skills CLI installs only the first`)
-    const w = want.get(s.name)
+    const candidates = byName.get(s.name) || []
+    const plugin = pluginOf(s)
+    // The skill by its plugin; a found skill outside every plugin, or
+    // under a plugin that does not publish it, is compared with the only
+    // published skill of its name, when there is one.
+    const w = (plugin && want.get(`${plugin}/${s.name}`)) || (candidates.length === 1 ? candidates[0] : null)
     if (!w) {
-      problems.push(`${s.name}: found by the skills CLI${s.path ? ` at ${s.path}` : ''}, but no provenance.json of the hub lists it`)
+      problems.push(`${s.name}: found by the skills CLI${s.path ? ` at ${s.path}` : ''}, but no provenance.json of the hub lists it${candidates.length > 1 ? ` there (it lists ${candidates.map((c) => c.path).join(', ')})` : ''}`)
       continue
     }
-    if (s.path === undefined) warnings.push(`${s.name}: the listing has no path (a well-known source?); not compared`)
-    else if (s.path !== w.path) problems.push(`${s.name}: found at ${s.path}, published at ${w.path}`)
-    if (s.pluginName !== undefined && s.pluginName !== w.tool) problems.push(`${s.name}: plugin ${s.pluginName}, published under ${w.tool}`)
+    const key = `${w.tool}/${w.name}`
+    if (seen.has(key)) problems.push(`${label(w)}: listed twice`)
+    seen.add(key)
+    for (const d of s.duplicates || []) {
+      const other = candidates.find((c) => c !== w && c.path === d)
+      if (other) covered.add(`${other.tool}/${other.name}`)
+      else problems.push(`${label(w)}: declared again in ${d}; the skills CLI installs only the first`)
+    }
+    if (s.path === undefined) warnings.push(`${label(w)}: the listing has no path (a well-known source?); not compared`)
+    else if (s.path !== w.path) problems.push(`${label(w)}: found at ${s.path}, published at ${w.path}`)
+    if (s.pluginName !== undefined && s.pluginName !== w.tool) problems.push(`${label(w)}: plugin ${s.pluginName}, published under ${w.tool}`)
   }
-  for (const [name, w] of want) if (!seen.has(name)) problems.push(`${name}: published at ${w.path}, but the skills CLI does not find it`)
+  for (const [key, w] of want) if (!seen.has(key) && !covered.has(key)) problems.push(`${label(w)}: published at ${w.path}, but the skills CLI does not find it`)
   for (const tool of new Set([...want.values()].map((w) => w.tool))) {
     if (!market.has(tool)) problems.push(`${tool}: no entry in ${MARKETPLACE}`)
     else if (market.get(tool) !== `./${PLUGINS}/${tool}`) problems.push(`${tool}: ${MARKETPLACE} points at ${JSON.stringify(market.get(tool))}, not ./${PLUGINS}/${tool}`)
   }
   const version = Array.isArray(listing) ? null : listing.version || null
   const summary = `${found.length} skill(s) found${version ? ` by skills ${version}` : ''}, ${want.size} published, ${market.size} marketplace entries`
-  return { ok: problems.length === 0, problems, warnings, summary }
+  return { ok: problems.length === 0, problems, warnings, notices, summary }
 }
 
 function main() {
@@ -115,6 +150,7 @@ function main() {
     process.exit(1)
   }
   const res = discovery({ hub, listing })
+  for (const n of res.notices || []) console.log(`notice: ${n}`)
   for (const w of res.warnings) console.log(`warning: ${w}`)
   for (const p of res.problems) console.log(`FAIL ${p}`)
   console.log(`${res.ok ? 'OK' : `FAIL ${res.problems.length} problem(s);`} ${res.summary}`)

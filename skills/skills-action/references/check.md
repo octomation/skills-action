@@ -20,8 +20,16 @@ card the hub will hold, without the fields a release gives (`tag`, `sha`,
 - `skills[i].summary`, `skills[i].platforms`: `metadata.summary` is not one line of
   at most 160 characters, `metadata.platforms` names something else.
 - `platforms`, `guide`, `surface.*`, `extra-skills`: an input of the workflow.
-- `PUB_SKILLS`: a name is not admitted, or admitted for another repository (only
-  with `catalog-repository` and `token`).
+- `PUB_SKILLS`: the repository's id is not a key of the gate, or the gate is not of
+  its form `{"<repository id>": "owner/repo"}` (only with `catalog-repository` and
+  `token`).
+- `ownership.yml`: `<tool>: held by <label> (repository <id>)`, the plugin name is
+  another repository's line in the hub's file: name the tool otherwise, or the hub's
+  maintainer moves the line; or the file does not parse (only with
+  `catalog-repository`; the public file needs no token). `<tool>: yours` and
+  `<tool>: free, claimed by the first publication; a maintainer can reserve it now`
+  are notes; `<hub>: ownership.yml is missing; …` and `not checked: ownership.yml
+  of <hub> is not readable` are warnings, not passes: say so to the user.
 - `hugs.json`: the hub has none, or it is of another type or an older contract
   (only with `catalog-repository` and `token`); its owner adds it.
 

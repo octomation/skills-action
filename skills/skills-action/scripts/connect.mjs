@@ -12,7 +12,7 @@
 //   4. the CI workflow (on pull_request): the job hub-check and the step
 //      Check skills in its area, or ci.hub.yml when there is none;
 //   5. what is left to people: the secrets of the App token and the admission
-//      of the names in the hub's gate PUB_SKILLS.
+//      of this repository, by its id, in the hub's gate PUB_SKILLS.
 // The templates name this action by its version only; connect pins it by the
 // commit of that version's tag, @<sha> # vX.Y.Z, and keeps a pin of the same
 // version that the workflows hold already. No SHA is written in the skill.
@@ -33,29 +33,39 @@ import { connect, parseBlock } from './agents.mjs'
 import { Refusal, asset, cdHub, checkJob, hubJob, makesRelease } from './hubfiles.mjs'
 import { parseWorkflow } from './workflows.mjs'
 
-// admission is the one command an owner runs; the same text publish puts in
-// its refusal.
 // The names the hub accepts (the skill contract): kebab-case, at most 64
 // characters, not all digits. A repository and a hub are owner/name of GitHub.
 export const isSkillName = (n) => typeof n === 'string' && n.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n) && !/^\d+$/.test(n)
 export const isRepository = (r) => typeof r === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(r) && !/\/\.\.?$/.test(r)
 
-export function admission(hub, names, repository) {
+// FORM is the jq test of the form of the gate: an object whose keys are all
+// repository ids and whose values are all strings. The commands write
+// nothing to a variable of another form, so a gate of both forms is never
+// made.
+const FORM = 'type == "object" and all(to_entries[]; (.key | test("^[1-9][0-9]*$")) and (.value | type == "string"))'
+const NOT_FORM = 'error("PUB_SKILLS is not in the form {\\"<repository id>\\": \\"owner/repo\\"}")'
+
+// admission is the one command an owner runs; the same text publish puts in
+// its refusal. The gate PUB_SKILLS admits publishers:
+// {"<repository id>": "owner/repo"}, and holds no names. The command reads the variable, adds the pair of this repository and
+// writes it back with PATCH, which keeps the repositories it is shared with;
+// when the organization has no such variable (404) it creates it, shared
+// with the hub alone; then it reads the value back. Every step fails closed,
+// and the value stays in shell variables: never printed or saved.
+export function admission(hub, repository) {
   if (!isRepository(hub)) throw new Error(`hub: ${hub} is not owner/name`)
   if (!isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
-  for (const n of names) if (!isSkillName(n)) throw new Error(`${n} is not a skill name`)
   const [org, name] = hub.split('/')
-  const list = JSON.stringify(names)
-  // jq refuses a name the gate gives to another repository (one name, one
-  // repository); the value goes from jq to gh through a shell variable only
-  // when reading the gate and jq succeeded and gave a value, so a refusal or
-  // a failed read leaves the gate as it was.
-  const program = `. as $g | ${list} as $n | ($n | map(select($g[.] != null and $g[.] != $id))) as $taken | if ($taken | length) > 0 then error("taken by another repository: \\($taken | join(", "))") else $g + ($n | map({(.): $id}) | add) end`
+  const api = `orgs/${org}/actions/variables/PUB_SKILLS`
   return (
-    `id=$(gh api repos/${repository} --jq .id) && ` +
-    `cur=$(gh variable get PUB_SKILLS --org ${org}) && [ -n "$cur" ] && ` +
-    `gate=$(printf '%s' "$cur" | jq -c --argjson id "$id" '${program}') && [ -n "$gate" ] && ` +
-    `gh variable set PUB_SKILLS --org ${org} --visibility selected --repos ${name} --body "$gate"`
+    `id=$(gh api repos/${repository} -q .id) && ` +
+    `if cur=$(gh variable get PUB_SKILLS --org ${org} 2>/dev/null); then ` +
+    `v=$(printf '%s' "$cur" | jq -ce --arg id "$id" --arg r ${repository} 'if ${FORM} then . + {($id): $r} else ${NOT_FORM} end') && ` +
+    `gh api -X PATCH ${api} -f value="$v" >/dev/null; ` +
+    `else gh api ${api} 2>&1 >/dev/null | grep -q 'HTTP 404' && ` +
+    `v=$(jq -nc --arg id "$id" --arg r ${repository} '{($id): $r}') && ` +
+    `gh variable set PUB_SKILLS --org ${org} --visibility selected --repos ${name} --body "$v"; fi && ` +
+    `gh variable get PUB_SKILLS --org ${org} | jq -e --arg id "$id" '.[$id] != null' >/dev/null`
   )
 }
 
@@ -262,16 +272,15 @@ export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) 
 
 // leftover is what a person does: no value of a secret or of the gate is
 // read or printed, only the commands.
-export function leftover({ tool, extra, hub, repository }) {
-  const names = [tool, ...extra]
+export function leftover({ hub, repository }) {
   const app = `The job skills of cd.hub.yml mints the hub's token with the GitHub App of ${SECRETS.join(' and ')} (secrets: inherit from cd.yml). Its installation on ${hub} must have Contents: write and Variables: read; if Variables is missing, add it in the App's settings and accept it in the installation.`
   if (!repository) {
-    return [app, `The repository has no origin on GitHub: rerun with --repository <owner>/<name> to get the command for the admission of ${names.join(', ')} in PUB_SKILLS of ${hub}.`]
+    return [app, `The repository has no origin on GitHub: rerun with --repository <owner>/<name> to get the command for its admission in PUB_SKILLS of ${hub}.`]
   }
   return [
     app,
-    `An owner of the organization of ${hub} admits ${names.join(', ')} for this repository in PUB_SKILLS (the value stays in shell variables, never shown or saved):`,
-    `  ${admission(hub, names, repository)}`,
+    `An owner of the organization of ${hub} admits this repository in PUB_SKILLS, by its id; one admission covers everything it publishes there (the value stays in shell variables, never shown or saved):`,
+    `  ${admission(hub, repository)}`,
     '  Until it is done, publish is refused with this same command in its message; then rerun the failed job.',
   ]
 }
@@ -280,8 +289,9 @@ export function leftover({ tool, extra, hub, repository }) {
 // connection, the same inputs the areas carry. The values are checked
 // before: names, platforms and owner/name need no quoting beyond the
 // double quotes of a list; a guide URL goes in single quotes, which it
-// cannot hold.
-export function checkCommand({ repo, inputs, repository = null }) {
+// cannot hold. With the hub, check says where the plugin name stands in its
+// ownership.yml: yours, free or held (the public file needs no token).
+export function checkCommand({ repo, inputs, repository = null, hub = null }) {
   const opt = {
     'extra-skills': (v) => `"${v}"`,
     platforms: (v) => `"${v}"`,
@@ -293,6 +303,7 @@ export function checkCommand({ repo, inputs, repository = null }) {
   let cmd = `node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${inputs.tool}`
   for (const [k, q] of Object.entries(opt)) if (inputs[k] !== undefined && inputs[k] !== '') cmd += ` --${k} ${q(inputs[k])}`
   if (repository) cmd += ` --repository ${repository}`
+  if (hub) cmd += ` --hub ${hub}`
   return cmd
 }
 
@@ -383,8 +394,8 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
   for (const n of [...notes, ...wf.notes]) write(`note: ${n}\n`)
 
   write('\nLeft to people:\n')
-  for (const l of leftover({ tool, extra, hub: opts.hub, repository })) write(`${l}\n`)
-  write(`\nNow run check and fix what it refuses:\n  ${checkCommand({ repo, inputs, repository })}\n`)
+  for (const l of leftover({ hub: opts.hub, repository })) write(`${l}\n`)
+  write(`\nNow run check and fix what it refuses; it also says whether the plugin name ${inputs.tool} is yours, free (the first publication claims it; a maintainer of ${opts.hub} can reserve it now with its line in ownership.yml) or held in ${opts.hub}:\n  ${checkCommand({ repo, inputs, repository, hub: opts.hub })}\n`)
   return { tool, text, notes: [...notes, ...wf.notes], files }
 }
 

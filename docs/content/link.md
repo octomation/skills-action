@@ -16,7 +16,7 @@ input, `links`.
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.4
+        uses: octomation/skills-action@v0.4.0
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -111,8 +111,8 @@ tools it already holds, without waiting for their next release;
 way, and drops `repository`.
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.4"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.4.0"
+[ -d "$d" ] || git clone --depth 1 --branch v0.4.0 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" link --hub ../skills --repository example/skills > skills.links.json
 ```
 

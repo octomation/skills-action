@@ -12,7 +12,16 @@
 // again. plugin.json and the entry of .claude-plugin/marketplace.json follow
 // the rule of the card; every tool has a card; the file of the card's
 // version agrees with the card; the tags <tool>--vX.Y.Z of the checkout name
-// published versions, and the ref of a file of a version is one of them. A
+// published versions, and the ref of a file of a version is one of them.
+// A plugin name belongs to one repository, the one its line of
+// ownership.yml gives (schema/ownership.mjs): the file is there and parses,
+// every plugin name with records (its card, the files of its versions, its
+// plugin) has a line, and every card and file of a version names the id of
+// that line; a line without records reserves the name. publish claims a
+// free name and refuses a held one by the same file. A skill name is unique inside its
+// plugin only: the same name in two plugins is a notice, as the skills
+// CLI installs only the first of two skills of one name. vet reads no
+// PUB_SKILLS: the gate admits publishers, the showcase checks names. A
 // record of a contract before Hugs (with link or publisher) is refused with
 // its fix, a publication again, in both modes. vet knows no address and
 // no command: Hugs makes them.
@@ -30,11 +39,12 @@
 // It reads files only; it neither writes nor calls an API.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONTRACT, CueRunError, INVENTORY, TYPE, vetFiles } from './contract.mjs'
 import { parseFrontmatter } from './frontmatter.mjs'
+import { FILE as OWNERSHIP, MISSING, parse as parseOwnership, recordProblem } from './ownership.mjs'
 
 function usage(msg) {
   if (msg) process.stderr.write(`vet: ${msg}\n`)
@@ -251,7 +261,6 @@ function checkHistory(hub, records, plugins, problems, refs) {
       }
       if (name !== `${file.tag}.json`) problems.push(`${rel}: holds ${file.tag}; the file of a version is <tag>.json`)
       if (file.skills[0] !== tool) problems.push(`${rel}: the skills of ${file.skills[0]} first; the file of ${tool} names ${tool} first`)
-      if (rec && file.repository_id !== rec.repository_id) problems.push(`${rel}: repository ${file.repository_id}, the card ${rec.repository_id}`)
       if (file.ref !== null) refs.push([rel, file.ref])
     }
   }
@@ -278,6 +287,49 @@ function checkHistory(hub, records, plugins, problems, refs) {
     if (differ.length) problems.push(`${rel}: ${differ.join(', ')} differ from catalog/${tool}/index.json`)
   }
   return count
+}
+
+// checkOwnership checks ownership.yml against the records: the file is there
+// and parses; every name with records has a line; every card and file of a
+// version names the repository of its line. A record that cannot be read is
+// the problem of its own check above. Returns the number of lines.
+function checkOwnership(hub, problems) {
+  const path = join(hub, OWNERSHIP)
+  // a directory or a link of that name is no file of the showcase
+  if (!existsSync(path) || !lstatSync(path).isFile()) {
+    problems.push(MISSING)
+    return 0
+  }
+  const { names, error } = parseOwnership(readFileSync(path, 'utf8'))
+  if (error) {
+    problems.push(error)
+    return 0
+  }
+  const held = new Set([...dirs(join(hub, 'catalog')), ...dirs(join(hub, 'history')), ...dirs(join(hub, 'plugins'))])
+  const idOf = (path) => {
+    try {
+      const v = JSON.parse(readFileSync(path, 'utf8'))
+      return Number.isSafeInteger(v?.repository_id) ? v.repository_id : null
+    } catch {
+      return null
+    }
+  }
+  for (const name of [...held].sort()) {
+    if (!names.has(name)) {
+      problems.push(recordProblem(names, name, null))
+      continue
+    }
+    const files = [`catalog/${name}/index.json`]
+    if (existsSync(join(hub, 'history', name))) for (const f of readdirSync(join(hub, 'history', name)).sort()) if (f.endsWith('.json')) files.push(`history/${name}/${f}`)
+    for (const rel of files) {
+      if (!existsSync(join(hub, rel))) continue
+      const id = idOf(join(hub, rel))
+      if (id === null) continue
+      const wrong = recordProblem(names, name, id)
+      if (wrong) problems.push(`${rel}: ${wrong}`)
+    }
+  }
+  return names.size
 }
 
 export function vet({ hub, mode = 'transition' }) {
@@ -328,6 +380,7 @@ export function vet({ hub, mode = 'transition' }) {
   // Plugins: provenance.json and, under a card, plugin.json.
   const plugins = dirs(join(hub, 'plugins'))
   const descriptions = new Map()
+  const skillNames = new Map()
   for (const tool of plugins) {
     const base = join('plugins', tool)
     const provPath = join(hub, base, 'provenance.json')
@@ -343,6 +396,7 @@ export function vet({ hub, mode = 'transition' }) {
       continue
     }
     if (prov.tool !== tool) problems.push(`${base}/provenance.json: names ${prov.tool}`)
+    skillNames.set(tool, prov.skills ? Object.keys(prov.skills) : [tool])
     descriptions.set(tool, agentDescription(hub, tool, problems))
     digests += checkDigests(hub, tool, prov, problems)
     versions.set(tool, prov.version)
@@ -474,18 +528,36 @@ export function vet({ hub, mode = 'transition' }) {
     }
   }
 
+  // A skill name is unique inside its plugin (provenance.json keys them);
+  // across plugins it may repeat: a notice, not a problem.
+  const notices = []
+  const byName = new Map()
+  for (const [tool, names] of skillNames) for (const name of names) byName.set(name, [...(byName.get(name) || []), tool])
+  for (const [name, tools] of [...byName].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (tools.length > 1) notices.push(sameSkill(name, tools))
+  }
+
   const refs = []
   const histories = checkHistory(hub, records, plugins, problems, refs)
   const tags = checkTags(hub, versions, refs, problems, warnings, mode)
+  const lines = checkOwnership(hub, problems)
   const summary =
     `${records.size} cards (${counts.published} published, ${counts.derived} derived), ` +
-    `${plugins.length} plugins, ${digests} skill folders hashed, ${histories} files of versions, ${tags} tags, ${entries} marketplace entries, mode ${mode}`
-  return { ok: problems.length === 0, problems, warnings, summary }
+    `${plugins.length} plugins, ${digests} skill folders hashed, ${histories} files of versions, ${tags} tags, ${entries} marketplace entries, ${lines} lines of ${OWNERSHIP}, mode ${mode}`
+  return { ok: problems.length === 0, problems, warnings, notices, summary }
 }
+
+// sameSkill is the notice of one skill name in several plugins: each is
+// published and installed as <plugin>:<name> by the marketplace, but the
+// skills CLI (npx skills add) installs only the first of two skills of one
+// name. A known limitation, not an error.
+export const sameSkill = (name, tools) =>
+  `skill ${name} is in the plugins ${tools.join(', ')}; the marketplace keeps them apart (${tools.map((t) => `${t}:${name}`).join(', ')}), but the skills CLI installs only the first of two skills of one name`
 
 // report prints the result of vet the way the command does and returns the
 // exit code.
-export function report({ problems, warnings, summary }, write = (s) => process.stdout.write(s)) {
+export function report({ problems, warnings, notices = [], summary }, write = (s) => process.stdout.write(s)) {
+  for (const n of notices) write(`notice: ${n}\n`)
   for (const w of warnings) write(`warning: ${w}\n`)
   for (const p of problems) write(`FAIL ${p}\n`)
   if (problems.length) {

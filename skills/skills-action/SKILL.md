@@ -12,9 +12,9 @@ license: MIT
 compatibility: Needs Node.js 22 or later and git; gh for the steps left to people.
 metadata:
   author: octomation
-  version: "0.3.4"
+  version: "0.4.0"
   tool: skills-action
-  tool-version-range: ">=0.3.4 <0.4.0"
+  tool-version-range: ">=0.4.0 <0.5.0"
   platforms: "macos linux windows"
   summary: "Connects a repository to the OctoLab skills hub: AGENTS.md blocks, the hub workflows, and a check of what the project lacks."
 ---
@@ -80,22 +80,27 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 
 3. Tell the user what is left to people, as the script prints it: the GitHub App of
    the secrets `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY` installed on
-   the hub with Contents: write and Variables: read, and the admission of every name
-   in the hub's gate `PUB_SKILLS` by an owner of the hub's organization. Never read,
-   print or write the value of a secret or of `PUB_SKILLS`.
+   the hub with Contents: write and Variables: read, and the admission of the
+   repository, by its id, in the hub's gate `PUB_SKILLS` by an owner of the hub's
+   organization: one key per repository, `{"<repository id>": "owner/repo"}`, whatever
+   tools and skills it publishes. Never read, print or write the value of a secret or
+   of `PUB_SKILLS`.
 
 4. Run `check` on the working copy and show the user what the project lacks:
 
    ```sh
-   d="${TMPDIR:-/tmp}/skills-action-0.3.4"
-   [ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+   d="${TMPDIR:-/tmp}/skills-action-0.4.0"
+   [ -d "$d" ] || git clone --depth 1 --branch v0.4.0 https://github.com/octomation/skills-action "$d"
    node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
    ```
 
    `connect.mjs` prints this command at its end with every option of the
    connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
-   `--guide`, `--repository`): run that
-   line, with `<skills-action>` replaced by `$d`.
+   `--guide`, `--repository`) and `--hub`: run that
+   line, with `<skills-action>` replaced by `$d`. With the hub, `check` says
+   whether the plugin name is yours, free or held in the hub's `ownership.yml`;
+   a held name is a refusal: the user names the tool otherwise, or asks the hub's
+   maintainer to move the line.
 
    It reads the repository (description, topics, release) from the GitHub API.
    Without network, do not build a stand-in for it: tell the user that `check`
@@ -145,11 +150,17 @@ Say them to the user when they matter:
 
 ## Revoke
 
-`scripts/revoke.mjs` takes tools off the hub: their names leave `PUB_SKILLS`, and one
-commit of the hub removes their records, plugins, marketplace entries and history,
-after the hub's own check. It is for an owner of the hub's organization (gh with the
-right to write the organization's variables); run it only when the user asks, and
-show them the plan first with `--dry-run`:
+`scripts/revoke.mjs` takes tools off the hub: one commit of the hub removes their
+records, plugins, marketplace entries and history, after the hub's own check. It is
+for an owner of the hub (git with the right to push to it); run it only when the user
+asks, and show them the plan first with `--dry-run`. It does not touch `PUB_SKILLS`:
+the gate admits repositories, not tools. It prints, and never runs, the command that
+removes the tool's repository from the gate; tell the user that this is their separate
+decision and that it stops every product of that repository, not only the revoked
+tool; that while the repository stays admitted, the tool returns with its next
+publish unless its workflow is disconnected; and that the name is not freed: its line
+in the hub's `ownership.yml` stays until a maintainer removes it in a commit of its
+own. Do not run that command unless they ask.
 
 ```sh
 node <this skill>/scripts/revoke.mjs <name>... --reason <text> --hub-repository <owner/name> [--hub <dir>] [--dry-run] [--no-push]
@@ -159,14 +170,14 @@ node <this skill>/scripts/revoke.mjs <name>... --reason <text> --hub-repository 
   commit; `--hub-repository` is the hub, required;
 - `--hub <dir>`: a local clone of the hub, on `main`; without it the script clones
   the hub into a temporary folder;
-- `--dry-run`: print the plan (the change of `PUB_SKILLS`, the files removed, the
-  commit message) and write nothing; without it the script acts: it fast-forwards
+- `--dry-run`: print the plan (the files removed, the commit message, the command
+  of the gate) and write nothing; without it the script acts: it fast-forwards
   the clone, commits and pushes;
 - `--no-push`: commit locally, do not push; a run without it pushes that commit.
 
-Options of the skills channel: `--extra-skills "a b"` names extra skills of a tool
-the hub no longer records, `--repository <owner>/<name>` the tool's repository when
-the hub holds no record of it any more (both with one name only),
+Options of the skills channel: `--repository <owner>/<name>` names the tool's
+repository when the hub holds no record of it any more, for the command of the gate
+(with one name only),
 and `--action <dir>` a checkout of skills-action for the hub's check, which otherwise
 runs the version of this skill pinned to the commit of its tag
 (run with `npx`; it needs `cue` on `PATH`). A `--hub`

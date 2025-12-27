@@ -33,13 +33,19 @@ showcase, from the root of the tool's repository, and name the showcase,
 4. names what is left to people: the GitHub App of the secrets
    `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`, installed on the
    showcase with Contents: write and Variables: read, and the admission of
-   every name in the showcase's gate `PUB_SKILLS` by an owner of its
-   organization, with the command to run;
+   the repository, by its id, in the showcase's gate `PUB_SKILLS` by an owner
+   of its organization, with the command to run: one admission covers every
+   tool and skill the repository publishes there (see
+   [The gate](/publish/#the-gate));
 5. runs [`check`](/check/) on the working copy and explains what the project
    lacks: `connect.mjs` prints the command with every option of the
    connection, `--extra-skills`, `--platforms`, `--embedded`, `--binary`,
-   `--mcp`, `--guide` and `--repository` (given, or read from the origin);
-   `check` needs no showcase.
+   `--mcp`, `--guide` and `--repository` (given, or read from the origin),
+   and `--hub`: `check` then says whether the plugin name is yours, free or
+   held in the showcase's [`ownership.yml`](/publish/#ownershipyml), read
+   without a token when the showcase is public. A free name is claimed by
+   the first publication; a maintainer of the showcase can reserve it now
+   with its line.
 
 It changes only `AGENTS.md`, the workflow files and the metadata of the
 skills, never reads or prints a secret or the value of `PUB_SKILLS`, and
@@ -66,11 +72,11 @@ an object by channel, is replaced in an existing file; a step of another
 form is refused, naming its line.
 
 The areas call the action pinned to the commit of the skill's own version,
-v0.3.4, with the version in a comment: the skill names its version only
+v0.4.0, with the version in a comment: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
 Without network, or before the tag exists, it pins the tag, marked on the
-same line, `@v0.3.4 # pin: sha after release`, with a note, and the next
+same line, `@v0.4.0 # pin: sha after release`, with a note, and the next
 run with network pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
@@ -122,8 +128,7 @@ showcase's history. See
 ## Revoke
 
 `revoke.mjs` of the skill takes tools off the showcase. It is for an owner of
-the showcase's organization, with `gh` allowed to write the organization's variables;
-there is no workflow for it. The command line is the same in every hub
+the showcase, with `git` allowed to push to it; there is no workflow for it. The command line is the same in every hub
 action's skill:
 
 ```bash
@@ -136,10 +141,9 @@ node ~/.claude/skills/skills-action/scripts/revoke.mjs <name>... --reason "<why>
 | `<name>...` | the tools to take off, at least one |
 | `--reason` | one line that says why; it goes into the commit; required |
 | `--hub <dir>` | a local clone of the showcase, clean and on `main`; without it the script clones the showcase into a temporary folder |
-| `--dry-run` | print the plan (the change of `PUB_SKILLS`, the files removed, the commit message) and write nothing: no fetch, no commit, no variable |
+| `--dry-run` | print the plan (the files removed, the commit message, the command of the gate) and write nothing: no fetch, no commit |
 | `--no-push` | commit locally and do not push; a run without it pushes that commit |
-| `--extra-skills "a b"` | extra skills of a tool the showcase no longer records; with one name only |
-| `--repository <owner/name>` | the tool's repository when the showcase holds no card of it any more; with one name only |
+| `--repository <owner/name>` | the tool's repository when the showcase holds no card or file of a version of it any more, for the command of the gate; with one name only |
 | `--hub-repository <owner/name>` | the showcase; required; the origin of `--hub` must be it, or nothing is read or changed |
 | `--action <dir>` | a checkout of skills-action for the showcase's check |
 
@@ -150,14 +154,29 @@ result, then:
    tool's entry of `marketplace.json` for every name, and checks the result
    with [`vet`](/vet/) of the version of the skill pinned to the commit of
    its tag (run with `npx`, with `cue` on `PATH`), or of the checkout of
-   `--action`; a failed check undoes the change, and neither the showcase
-   nor `PUB_SKILLS` changes;
-2. it removes from `PUB_SKILLS` the names given to each tool's repository:
-   the main skill, `--extra-skills` and the skills of the card; the value
-   goes to `gh` through stdin and is never printed;
-3. it makes one commit, `chore(<tool>, ...): revoke`, with `Reason:`,
-   `Removed:` and `Names off PUB_SKILLS:` in its body, and pushes it to
-   `main` unless `--no-push`.
+   `--action`; a failed check undoes the change;
+2. it makes one commit, `chore(<tool>, ...): revoke`, with `Reason:` and
+   `Removed:` in its body, and pushes it to `main` unless `--no-push`.
+
+It neither reads nor changes `PUB_SKILLS`: the gate admits repositories, not
+tools, and whether the tool's repository stays admitted is the owner's
+separate decision. For each repository of the revoked tools, by the
+`repository_id` of the card or of a file of a version, or by `--repository`,
+it prints the command that removes its key, and does not run it. Removing
+the key stops every product of that repository in the showcases that read
+the organization's `PUB_SKILLS`, not only the revoked tool; the message
+names the other tools of that repository in this showcase. While the
+repository stays admitted, the tool returns with the publisher's next
+`publish`, unless its key is withdrawn or its release workflow is
+disconnected from the showcase. A revoke does not free the plugin name: its
+line in [`ownership.yml`](/publish/#ownershipyml) stays, and the name stays
+held by its repository. Removing the line frees it, a maintainer's commit
+of its own; only then may another admitted repository claim it.
+
+```text
+PUB_SKILLS of example: revoke neither reads nor changes it. Whether acme/rocket stays admitted to publish is a separate decision of the owner. While it is admitted, rocket returns with its next publish, unless its key is withdrawn or its workflow is disconnected from the hub. The line of rocket in ownership.yml stays: revoke does not free a name; removing its line does, a maintainer's commit. Withdrawing its admission stops every product of that repository in the showcases that read PUB_SKILLS of example, not only rocket (in this hub also pilot). If so, an owner of example runs:
+  id=700000001 && cur=$(gh variable get PUB_SKILLS --org example) && v=$(printf '%s' "$cur" | jq -ce --arg id "$id" '…') && gh api -X PATCH orgs/example/actions/variables/PUB_SKILLS -f value="$v" >/dev/null && gh variable get PUB_SKILLS --org example | jq -e --arg id "$id" '.[$id] == null' >/dev/null
+```
 
 A second run finishes an interrupted one and does nothing when all is done.
 The showcase tags `<tool>--v*` stay, as a trace of what was published.
@@ -170,9 +189,9 @@ tool's skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
 release. Without a showcase, copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.4.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.4/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.4.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.4.0/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its
-`metadata.tool-version-range` is `>=0.3.0 <0.4.0`: the skill writes workflows
+`metadata.tool-version-range` is `>=0.4.0 <0.5.0`: the skill writes workflows
 for that series.

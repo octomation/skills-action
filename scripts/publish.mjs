@@ -4,8 +4,9 @@
 // by the contract of Hugs (schema/hugs/), checked with cue before anything
 // is written, and the plugin, the marketplace entry and the tag of the
 // showcase. It refuses on the showcase (hugs.json: its type and the contract
-// it accepts), the input links, identity, the gate, the signature and the
-// artifact; an error of form in the core or a bad input of the channel
+// it accepts), the input links, identity, the gate (it admits the
+// repository by its id), the holder of the plugin name in ownership.yml of
+// the showcase, the signature and the artifact; an error of form in the core or a bad input of the channel
 // writes the field as null (surface: its defaults) with a warning.
 //
 // The action runs it from the tool's release workflow. Environment:
@@ -30,6 +31,7 @@
 import { appendFileSync } from 'node:fs'
 
 import { CueRunError, showcaseProblem, vetValue } from '../schema/contract.mjs'
+import { warning } from './attention.mjs'
 import { buildCore } from './core.mjs'
 import { ensureCue } from './cue.mjs'
 import { client } from './github.mjs'
@@ -44,12 +46,12 @@ import {
   digestFiles,
   formatJSON,
   isMain,
-  isSkillName,
   parseVersion,
   provenanceRecord,
   provenanceSkills,
   recordedSkills,
 } from './lib.mjs'
+import { FILE as OWNERSHIP, ownershipFor } from './ownership.mjs'
 import { NeighborsError, assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
 import { githubSource } from './source.mjs'
 
@@ -64,8 +66,20 @@ function fail(message) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// parseGate reads the value of PUB_SKILLS: a JSON object of names and
-// repository ids. Anything else is a refusal: the gate fails closed.
+// The gate PUB_SKILLS admits publishers, nothing else: a JSON object of
+// repository ids (decimal, as strings) to "owner/repo". A repository whose
+// id is a key may publish whatever it publishes; the value is for people
+// reading the variable and decides nothing (a repository is renamed or
+// moved, its id stays). No name is in the gate: that a plugin name belongs
+// to one repository is a rule of the showcase, its ownership.yml
+// (scripts/ownership.mjs, and vet).
+const GATE_FORM = '{"<repository id>": "owner/repo"}'
+const GATE_KEY = /^[1-9][0-9]*$/
+const GATE_VALUE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+// parseGate reads the value of the gate. Anything else than its form is a
+// refusal: the gate fails closed. The messages are fixed: no key or value
+// of the gate reaches a log.
 export function parseGate(raw, name = GATE) {
   if (raw === null || raw === undefined || raw === '') fail(`${name}: the hub has no such variable`)
   let gate
@@ -76,29 +90,85 @@ export function parseGate(raw, name = GATE) {
   }
   if (!gate || typeof gate !== 'object' || Array.isArray(gate)) fail(`${name}: not a JSON object`)
   for (const [k, v] of Object.entries(gate)) {
-    if (!isSkillName(k)) fail(`${name}: ${k} is not a skill name`)
-    if (!Number.isSafeInteger(v) || v <= 0) fail(`${name}: ${k} is not a repository id`)
+    if (!GATE_KEY.test(k) || !Number.isSafeInteger(Number(k))) fail(`${name}: a key is not a repository id; the gate is ${GATE_FORM}`)
+    if (typeof v !== 'string' || !GATE_VALUE.test(v)) fail(`${name}: a value is not an owner/repo string; the gate is ${GATE_FORM}`)
   }
   return gate
 }
 
+// admits tells whether the gate admits the repository { id, full_name }:
+// its id is a key. That is the whole check. renamed tells that the value of
+// the key is not the current owner/repo of the repository: the value is for
+// people and decides nothing, so it only asks for an update.
+export function admits(gate, repo) {
+  const key = String(repo.id)
+  if (!Object.hasOwn(gate, key)) return { admitted: false, renamed: false }
+  return { admitted: true, renamed: gate[key].toLowerCase() !== String(repo.full_name).toLowerCase() }
+}
+
+// remote tells whether a hub is a repository of GitHub, owner/name: only
+// then do the messages carry the commands of its owner.
+const remote = (hub) => typeof hub === 'string' && hub.includes('/') && !hub.startsWith('local:')
+
+// renamedNotice is the message of an admitted repository whose value in the
+// gate is not its current owner/repo; it names no value of the gate.
+export function renamedNotice(hub, repo, name = GATE) {
+  return `${name}: the value of the key of ${repo.full_name} is not its owner/repo (renamed or moved?); the id admits it and the value decides nothing${remote(hub) ? `; an owner may update it: ${admission(hub, repo.full_name)}` : ''}`
+}
+
+// renamedWarning is the annotation of renamedNotice: a warning of the gate
+// with the command that updates the value, when the hub has one.
+export function renamedWarning(hub, repo) {
+  return warning(renamedNotice(hub, repo), { title: GATE, command: remote(hub) ? admission(hub, repo.full_name) : undefined })
+}
+
+// gateRefusal is the refusal of a repository the gate does not admit, or of
+// a hub that cannot read the gate (raw empty), with the command of an owner
+// of the hub's organization.
+export function gateRefusal(hub, repo, raw) {
+  if (raw === null || raw === undefined || raw === '') {
+    const how = remote(hub) ? `; an owner of the organization of ${hub} shares it with the showcase: ${sharing(hub)}; or, when the organization has none, creates it with the admission of ${repo.full_name}: ${admission(hub, repo.full_name)}` : ''
+    return `${GATE}: the hub has no such variable${how}`
+  }
+  const how = remote(hub) ? `; an owner of the organization of ${hub} runs: ${admission(hub, repo.full_name)}` : ''
+  return `${GATE}: ${repo.full_name} (${repo.id}) is not admitted to publish${how}`
+}
+
+// FORM is the jq test of the form of the gate: an object whose keys are all
+// repository ids and whose values are all strings. The commands write
+// nothing to a variable of another form, so a gate of both forms is never
+// made.
+const FORM = 'type == "object" and all(to_entries[]; (.key | test("^[1-9][0-9]*$")) and (.value | type == "string"))'
+const NOT_FORM = 'error("PUB_SKILLS is not in the form {\\"<repository id>\\": \\"owner/repo\\"}")'
+
 // admission is the command an owner of the hub's organization runs to admit
-// names for a repository; publish puts it into its refusal. It reads and
-// writes the variable without printing its value.
-export function admission(hub, names, repository) {
+// a repository; publish puts it into its refusal, and connect.mjs of the
+// skill prints the same text. It reads the variable, adds the pair
+// {(id): "owner/repo"} and writes it back with PATCH, which keeps the
+// repositories it is shared with; when the organization has no such
+// variable (404) it creates it, shared with the hub alone. Then it reads the
+// value back. Every step fails closed, and the value stays in shell
+// variables: never printed or saved.
+export function admission(hub, repository) {
   const [org, name] = hub.split('/')
-  const list = JSON.stringify(names)
-  // jq refuses a name the gate gives to another repository (one name, one
-  // repository); the value goes from jq to gh through a shell variable only
-  // when reading the gate and jq succeeded and gave a value, so a refusal or
-  // a failed read leaves the gate as it was.
-  const program = `. as $g | ${list} as $n | ($n | map(select($g[.] != null and $g[.] != $id))) as $taken | if ($taken | length) > 0 then error("taken by another repository: \\($taken | join(", "))") else $g + ($n | map({(.): $id}) | add) end`
+  const api = `orgs/${org}/actions/variables/${GATE}`
   return (
-    `id=$(gh api repos/${repository} --jq .id) && ` +
-    `cur=$(gh variable get PUB_SKILLS --org ${org}) && [ -n "$cur" ] && ` +
-    `gate=$(printf '%s' "$cur" | jq -c --argjson id "$id" '${program}') && [ -n "$gate" ] && ` +
-    `gh variable set PUB_SKILLS --org ${org} --visibility selected --repos ${name} --body "$gate"`
+    `id=$(gh api repos/${repository} -q .id) && ` +
+    `if cur=$(gh variable get ${GATE} --org ${org} 2>/dev/null); then ` +
+    `v=$(printf '%s' "$cur" | jq -ce --arg id "$id" --arg r ${repository} 'if ${FORM} then . + {($id): $r} else ${NOT_FORM} end') && ` +
+    `gh api -X PATCH ${api} -f value="$v" >/dev/null; ` +
+    `else gh api ${api} 2>&1 >/dev/null | grep -q 'HTTP 404' && ` +
+    `v=$(jq -nc --arg id "$id" --arg r ${repository} '{($id): $r}') && ` +
+    `gh variable set ${GATE} --org ${org} --visibility selected --repos ${name} --body "$v"; fi && ` +
+    `gh variable get ${GATE} --org ${org} | jq -e --arg id "$id" '.[$id] != null' >/dev/null`
   )
+}
+
+// sharing is the command that shares the organization's variable with the
+// hub, when the organization has one the hub cannot read.
+export function sharing(hub) {
+  const org = hub.split('/')[0]
+  return `gh api -X PUT orgs/${org}/actions/variables/${GATE}/repositories/$(gh api repos/${hub} -q .id)`
 }
 
 // releaseOf is the release in the form core.mjs reads: the API's answer and
@@ -127,7 +197,7 @@ async function verifyPublication(hub, ref, release) {
   if (!s || typeof s.repository !== 'string') return `${ref} has a provenance.json of ${tool} without its source`
   // A renamed repository (a rename reaches the hub by a publication
   // again) keeps its id: the record at the ref names it, and the gate has
-  // admitted every name for that id before this check.
+  // admitted that id before this check.
   let sameRepository = s.repository.toLowerCase() === repository.toLowerCase()
   // The record at the ref, or on main for an old hub tag whose record is of
   // another form or missing: main's record is the hub's word on it.
@@ -251,15 +321,17 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   if (inputs.callerId && String(repo.id) !== String(inputs.callerId)) {
     fail(`the workflow runs in repository ${inputs.callerId}, but the source is ${repo.full_name} (${repo.id})`)
   }
-  const gate = parseGate(await hub.variable(GATE))
-  const missing = names.filter((name) => !Object.hasOwn(gate, name))
-  if (missing.length) {
-    const how = hub.repository?.includes('/') && !hub.repository.startsWith('local:') ? `; an owner of the organization of ${hub.repository} runs: ${admission(hub.repository, missing, repo.full_name)}` : ''
-    fail(`${GATE}: no entry for ${missing.join(', ')}${how}; then rerun the failed job`)
-  }
-  for (const name of names) {
-    if (gate[name] !== repo.id) fail(`${GATE}: ${name} is admitted for another repository, not ${repo.full_name}; a name belongs to one repository`)
-  }
+  // The gate admits the repository by its id, whatever it publishes.
+  const raw = await hub.variable(GATE)
+  if (raw === null || raw === undefined || raw === '') fail(`${gateRefusal(hub.repository, repo, raw)}; then rerun the failed job`)
+  const { admitted, renamed } = admits(parseGate(raw), repo)
+  if (!admitted) fail(`${gateRefusal(hub.repository, repo, raw)}; then rerun the failed job`)
+  if (renamed) log(renamedWarning(hub.repository, repo))
+  // The plugin name belongs to one repository, by ownership.yml of the
+  // showcase (the rule vet runs there): before anything is read of the
+  // release, and again on the main each attempt writes on.
+  const early = await ownershipFor(hub, tool, repo, (await hub.state()).paths)
+  if (early.problem) fail(early.problem)
 
   // The signature and the release.
   const resolved = await source.resolveTag(tag)
@@ -313,7 +385,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const vet = await contract()
   const wrong = vet('#SkillsRecord', record, 'index.json')
   if (wrong.length) fail(`the card of ${tool} ${tag} does not pass #SkillsRecord of the contract; nothing is written:\n${wrong.join('\n')}`)
-  for (const w of warnings) log(`::warning::${escape(`${w.field}: ${w.class}${w.detail ? `: ${w.detail}` : ` (${w.code})`}`)}`)
+  for (const w of warnings) log(warning(`${w.field}: ${w.class}${w.detail ? `: ${w.detail}` : ` (${w.code})`}`))
 
   const ctag = catalogTag(tool, version)
   const base = { tool, version, repository: repo.full_name, tag, commit }
@@ -392,6 +464,17 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
 
   for (let attempt = 1; ; attempt++) {
     const state = await hub.state()
+    // ownership.yml at this head: a claim or a label written again goes in
+    // the same commit as the record.
+    const owner = await ownershipFor(hub, tool, repo, state.paths)
+    if (owner.problem) fail(owner.problem)
+    const claim = (changes) => {
+      if (owner.change) changes.set(OWNERSHIP, owner.change)
+      return changes
+    }
+    const told = (oid) => {
+      if (oid && owner.change && owner.notice) log(`::notice::${escape(dryRun ? `dry run: ${owner.notice}` : owner.notice)}`)
+    }
     const current = await hub.read(`${PLUGINS}/${tool}/provenance.json`)
     const prov = current && JSON.parse(current.toString('utf8'))
     if (prov && !parseVersion(prov.version || '')) fail(`${PLUGINS}/${tool}/provenance.json on main has an invalid version`)
@@ -411,8 +494,9 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
         // that version: without it the hub cannot serve the version, and
         // the channel refuses.
         if (!tagged) fail(`${tool} ${version} is older than ${prov.version} on main and the hub has no ${ctag}: the hub holds no artifact of that version; a history file needs one`)
-        const changes = new Map([[hpath, await historyFor(tagged ? null : utcNow(now))]])
+        const changes = claim(new Map([[hpath, await historyFor(tagged ? null : utcNow(now))]]))
         const oid = await commitIfChanged(`chore(${tool}): history ${tag}\n\n${sourceLine}\nPublished-by: ${publisher}`, changes, state)
+        told(oid)
         log(oid ? `${oid === DRY ? 'would write' : 'wrote'} ${hpath}; ${tool} ${prov.version} stays the current version` : `${hpath} is up to date`)
         return { decision: 'history', changed: Boolean(committed(oid)), ...outputs, 'catalog-commit': committed(oid) }
       }
@@ -429,14 +513,15 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
             await createTag(hub, ctag, oid, release)
           }
         }
-        const changes = await recordFiles(await readMarket(), state, tagged ? null : utcNow(now))
+        const changes = claim(await recordFiles(await readMarket(), state, tagged ? null : utcNow(now)))
         const oid = await commitIfChanged(`chore(${tool}): publish ${tag} again\n\n${sourceLine}\nPublished-by: ${publisher}`, changes, state)
+        told(oid)
         log(oid ? `${tool} ${tag}: the record is ${oid === DRY ? 'to be written again' : `written again (${oid})`}; the artifact and ${ctag} stay` : `${ctag} is already published; the record is up to date`)
         return { decision: oid ? 'publish' : 'unchanged', changed: Boolean(committed(oid)), ...outputs, 'catalog-commit': committed(oid) }
       }
       // A new version.
       if (tagged) fail(`${ctag} exists, but main holds ${tool} ${prov ? prov.version : 'nothing'}; the hub is not consistent`)
-      const changes = await recordFiles(await readMarket(), state, utcNow(now))
+      const changes = claim(await recordFiles(await readMarket(), state, utcNow(now)))
       const root = `${PLUGINS}/${tool}`
       for (const s of skills) for (const [rel2, bytes] of s.files) changes.set(`${root}/skills/${s.name}/${rel2}`, bytes)
       changes.set(
@@ -451,11 +536,13 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
       }\nPublished-by: ${publisher}`
       if (dryRun) {
         plan(message, changes)
+        told(DRY)
         log(`dry run: would tag the commit ${ctag}`)
         return { decision: 'publish', changed: false, ...outputs, 'catalog-commit': '' }
       }
       const created = await hub.commit(message, changes, state.oid)
       await requireVerified(hub, created.oid, wait)
+      told(created.oid)
       const oid = await createTag(hub, ctag, created.oid, release)
       log(`published ${tool} ${tag} as ${ctag} (${oid})`)
       return { decision: 'publish', changed: true, ...outputs, 'catalog-commit': oid }
@@ -498,7 +585,8 @@ export function inputsFromEnv(env) {
 }
 
 // OUTPUTS are the outputs of publish that action.yml declares; the warnings
-// go to the log as ::warning:: lines, not to an output.
+// go to the log as ::warning title=skills-action:: lines and to the block
+// Needs attention of the summary, not to an output.
 export const OUTPUTS = ['decision', 'changed', 'catalog-commit', 'catalog-tag', 'record', 'payload-digest', 'skills-digests']
 
 export function writeOutputs(out) {

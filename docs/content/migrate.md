@@ -1,15 +1,75 @@
 ---
 title: "Migrating"
-description: "What the workflows that call skills-action change: the cd.hub.yml layout with a GitHub App token, admission in PUB_SKILLS and check before the tag since v0.3.0; and the move to v0.3.4, the cards of contract 1 of Hugs, hugs.json of the showcase and the links as one array."
+description: "What the workflows that call skills-action change: the cd.hub.yml layout with a GitHub App token, admission in PUB_SKILLS and check before the tag since v0.3.0; the move to v0.3.4, the cards of contract 1 of Hugs, hugs.json of the showcase and the links as one array; and v0.4.0, a gate of repository ids."
 ---
 
 # Migrating
 
 The action is before 1.0, so callers change their workflows when a release
-says so (see [Versions and pinning](/versions/)). v0.3.4 writes the cards
+says so (see [Versions and pinning](/versions/)). v0.4.0 changes the form
+of the gate `PUB_SKILLS`: it admits repositories by id, and holds no names.
+v0.3.4 writes the cards
 and the files of versions of contract 1 of Hugs and keeps no backward
 compatibility: what v0.3.3 and earlier wrote is not read as a card, and a
 tool publishes again with this version to get one.
+
+## v0.3.4 to v0.4.0
+
+The gate `PUB_SKILLS` admits publishers, not names. Breaking for the owner
+of a showcase: the value of the variable changes its form.
+
+| v0.3.4 | v0.4.0 |
+| :-- | :-- |
+| `PUB_SKILLS` = `{"<name>": <repository id>}`: the tool and each extra skill of a repository, each a key | `PUB_SKILLS` = `{"<repository id>": "owner/repo"}`: one key per repository, whatever it publishes; the value is for people and decides nothing. A gate of the form before is refused: `PUB_SKILLS: a key is not a repository id; the gate is {"<repository id>": "owner/repo"}` |
+| one name, one repository, kept by the gate; a name reserved by a key of `PUB_SKILLS` | a plugin name belongs to the repository of its line in `ownership.yml` at the root of the showcase: the first publication claims it, a maintainer reserves one by hand, only removing the line frees it; `publish` refuses a name held by another repository, `vet` a record without a line or of another id |
+| a skill name unique across the showcase | unique inside its plugin; the same name in two plugins is a notice of `vet` and `discovery`, since the skills CLI installs only the first |
+| the admission command of `connect.mjs` and of a refusal, with `gh variable set`, refusing a name the gate gives to another repository | the command adds `{"<id>": "owner/repo"}` with `PATCH`, which keeps the sharing of the variable, creates it only when the organization has none, and reads it back |
+| `revoke.mjs` removes the names of a tool from `PUB_SKILLS`; `--extra-skills` | `revoke.mjs` does not touch `PUB_SKILLS`: it prints the command that removes the repository's key, for the owner to decide; `--extra-skills` is gone |
+| `describe --gate <file>` for a tool without a card | no `--gate`: the id of the line of `ownership.yml`, of the card, of the files of versions, else of the repository `provenance.json` names; a tool without a line gets one |
+
+Steps:
+
+1. Before the switch, run [`describe`](/describe/) of v0.4.0 in the
+   showcase, so that every plugin has a card that names its repository by
+   id, and commit the result. Review its `by-name` warnings: a plugin that
+   only `provenance.json` names is owned by that name until then, and a name
+   can move to another repository. Then seed `ownership.yml` from the
+   records: one line per plugin name, `<name>: {"<repository_id>":
+   "owner/repo"}`, the id of its card and files of versions and the
+   `repository` of its card, sorted by name (`describe` writes the lines of
+   the tools it describes). A name whose records name two ids is a conflict
+   for the owner to settle before the file is committed. v0.4.0 publishes to
+   no showcase without the file.
+2. The switch is one step, with no value of the variable that admits a
+   publisher under both versions: the owner rewrites `PUB_SKILLS` to the new form together with
+   moving every publisher's pin to v0.4.0. After the rewrite, v0.3.4 and older
+   refuse with `PUB_SKILLS: <k> is not a skill name`, where `<k>` is the first
+   key of the gate: an admitted repository id, printed in the publisher's
+   public log. So does a rerun of an old tag whose workflow pins such a
+   version: it publishes only after its workflow moves to v0.4.0. Before the
+   rewrite, v0.4.0 refuses with `PUB_SKILLS: a key is not a repository id; the
+   gate is {"<repository id>": "owner/repo"}`, and its admission command
+   refuses to write to a variable of the earlier form, so it never makes a gate
+   of both forms. The rewrite of a gate of the earlier form, for an
+   organization `acme`:
+
+   ```sh
+   ( set -e; v="$(gh variable get PUB_SKILLS --org acme)"; printf '%s' "$v" | jq -e 'type == "object" and all(.[]; type == "number")' >/dev/null; n="{}"; for id in $(printf '%s' "$v" | jq -r '[.[]] | unique | .[]'); do r="$(gh api repositories/$id -q .full_name)"; n="$(printf '%s' "$n" | jq -c --arg id "$id" --arg r "$r" '. + {($id): $r}')"; done; gh api -X PATCH orgs/acme/actions/variables/PUB_SKILLS -f value="$n" >/dev/null; gh variable get PUB_SKILLS --org acme | jq -e 'keys | all(test("^[1-9][0-9]*$"))' >/dev/null )
+   ```
+
+   It runs in a subshell that stops at the first failure: it refuses a value
+   that is not of the earlier form, takes each id of the earlier values once,
+   writes its current `owner/repo` from `gh api repositories/<id> -q .full_name`
+   as the value, writes the whole object back with `PATCH`, which keeps the
+   sharing, and reads it again to check that every key is an id. A repository
+   that published several names gets one key. The value is never printed.
+   When a value of the old gate is the id of a deleted repository, the
+   rewrite stops with `gh: Not Found (HTTP 404)` and writes nothing: the
+   owner removes that name from the old gate first, then runs it again.
+3. The showcase's CI moves `vet` and `discovery` to v0.4.0: `vet` refuses
+   a showcase without `ownership.yml`, a plugin with records and no line,
+   and a card or file of a version of another id than its line, and both report a skill name two plugins share as a notice. Neither reads
+   the gate.
 
 ## v0.3.3 to v0.3.4
 
@@ -66,7 +126,7 @@ actions move to the contract before or with this one.
 | `source-tag` and `source-sha` | `tag`; the action reads the commit of the tag itself. An empty `tag` means the newest stable release |
 | a token in a secret, such as `SKILLS_HUB_TOKEN`, with contents write on the hub | a GitHub App token minted in the job from `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`, without `permission-*`: Contents: write and Variables: read on the showcase, for the gate |
 | `catalog-repository` with a default | required for `publish` and `link`, no default |
-| the tool registered in a registry file of the hub | the tool and each extra skill admitted in the showcase's variable `PUB_SKILLS` by an owner of its organization |
+| the tool registered in a registry file of the hub | the tool's repository admitted, by its id, in the showcase's variable `PUB_SKILLS` by an owner of its organization |
 | the skill at a path of the registry | the skill at `skills/<tool>/`, each extra skill at `skills/<name>/`, extra skills in the input `extra-skills` |
 | description, homepage, license and keywords of the plugin from the registry | from the repository: its description, website, license and topics, and the main `SKILL.md` |
 | the catalog checked on the hub's side only | [`check`](/check/) on the working copy before the tag, in the job `hub-check` of CI |
@@ -76,11 +136,11 @@ actions move to the contract before or with this one.
 
 Steps:
 
-1. Ask an owner of the showcase's organization to admit your names in
+1. Ask an owner of the showcase's organization to admit your repository in
    `PUB_SKILLS`, and to install the GitHub App of
    `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY` on the showcase
-   with Contents: write and Variables: read. If the names are missing, the
-   first `publish` refuses with the command that admits them.
+   with Contents: write and Variables: read. If the repository is not
+   admitted, the first `publish` refuses with the command that admits it.
 2. Move the skill to `skills/<tool>/` if it lives elsewhere.
 3. Run the [skills-action skill](/connect/), or its script `connect.mjs`,
    with `--hub <showcase>` and the tool's channel inputs. It writes

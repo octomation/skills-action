@@ -23,15 +23,21 @@
 // provenance.json, with the facts of the publisher's tags; a fact that is
 // not known is null. A history file that exists stays as it is.
 //
-//   octolab-skills describe <showcase checkout> [--tool <tool>] [--gate <file>]
+//   octolab-skills describe <showcase checkout> [--tool <tool>]
 //       [--links <file>]... [--out <dir>] [--offline <snapshots>]
 //       [--repository owner/name]
 //
 // --repository: the showcase, owner/name, whose own link the neighbours
-// leave out; the origin of the checkout by default. --gate: the value of
-// PUB_SKILLS as a file (only a tool without a card needs its repository id
-// from it); --out: write the files there, in the layout of the showcase,
-// and leave the checkout as it is. GitHub is read with GET only, with
+// leave out; the origin of the checkout by default. --out: write the files
+// there, in the layout of the showcase, and leave the checkout as it is.
+// The repository of a tool is the one its line of ownership.yml gives;
+// without a line, the repository_id of its card; without a card, the one
+// the files of its versions name; without either, the repository
+// provenance.json names, read by its name from GitHub, with a warning that
+// names the id it found. A tool described without a line gets one, so the
+// fill passes vet; a line that gives another repository than a kept card
+// skips the tool. describe reads no PUB_SKILLS: the
+// gate admits publishers and holds no names. GitHub is read with GET only, with
 // GITHUB_TOKEN (or `gh auth token`). The cards and the files of versions
 // are checked with the contract (cue) before anything is written.
 
@@ -46,7 +52,8 @@ import { ensureCue } from './cue.mjs'
 import { client } from './github.mjs'
 import { localHub } from './hub.mjs'
 import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, provenanceSkills } from './lib.mjs'
-import { parseGate, releaseOf } from './publish.mjs'
+import { FILE as OWNERSHIP, parse as parseOwnership, recordProblem, serialize as serializeOwnership } from './ownership.mjs'
+import { releaseOf } from './publish.mjs'
 import { NeighborsError, assemble, formatRecord, historyOf, historyPath, neighborsOf, notesOf, skillMeta } from './record.mjs'
 import { githubSource, readTree, snapshotIndex, snapshotSource } from './source.mjs'
 
@@ -185,7 +192,7 @@ function releaseOnly(repository, tag, rel) {
 // one tool, or throws Skip.
 const OWN = { ofContract }
 
-async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher, log, showcase, vet }) {
+async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, showcase, vet, names }) {
   const prov = readJSON(await hub.read(`${PLUGINS}/${tool}/provenance.json`))
   if (!prov) skip('no provenance.json')
   if (prov.schema !== 1 || !prov.source?.tag || !prov.source?.commit) skip('provenance.json is not of schema 1')
@@ -197,20 +204,27 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
   const warnings = []
   const files = new Map()
   let record = rec
+  const line = names.get(tool)
+  let owner = null
   if (action === 'kept') {
+    const wrong = line ? recordProblem(names, tool, rec.repository_id) : null
+    if (wrong) skip(`catalog/${tool}/index.json: ${wrong}`)
+    if (!line) owner = { id: rec.repository_id, label: rec.repository }
     if (rec.tag !== prov.source.tag) warnings.push({ field: 'tag', class: 'warning', code: 'behind', detail: `the published record is of ${rec.tag}, the artifact of ${prov.source.tag}; the next publication brings it up` })
   } else {
     // Case 3: a derived record on the tag of the artifact.
-    let id = ofContract(rec) && Number.isSafeInteger(rec.repository_id) ? rec.repository_id : null
-    if (!id) {
-      if (!Object.hasOwn(gate(), tool)) skip(`PUB_SKILLS has no entry for ${tool}`)
-      id = gate()[tool]
-    }
-    const source = sourceFor(id)
+    // The repository: the id of its line, else of the card, else of the
+    // files of the versions, else the name of provenance.json.
+    let id = line ? line.id : ofContract(rec) && Number.isSafeInteger(rec.repository_id) ? rec.repository_id : await historyId(hub, tool)
+    const source = sourceFor(id ?? prov.source.repository)
     const repo = await source.repo()
-    if (repo.full_name.toLowerCase() !== prov.source.repository.toLowerCase()) {
+    if (id === null) {
+      id = repo.id
+      warnings.push({ field: 'repository_id', class: 'warning', code: 'by-name', detail: `no card or file of a version gives the repository of ${tool}: ${id}, read by the name ${prov.source.repository} of provenance.json; make sure it is the publisher's (a name can move to another repository, an id does not)` })
+    } else if (repo.full_name.toLowerCase() !== prov.source.repository.toLowerCase()) {
       warnings.push({ field: 'repository', class: 'warning', code: 'renamed', detail: `provenance.json names ${prov.source.repository}, the repository ${id} is ${repo.full_name}` })
     }
+    if (!line) owner = { id, label: repo.full_name }
     const tag = prov.source.tag
     const resolved = await source.resolveTag(tag)
     if (!resolved) skip(`${repo.full_name}: tag ${tag} of provenance.json not found`)
@@ -285,26 +299,67 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
     }
   }
   log(`${tool}: ${action} (${record.repository}@${record.tag}); history: ${written} new file(s) of ${versions.length} version(s)`)
-  return { files, warnings, action }
+  return { files, warnings, action, owner }
 }
 
-// needsGate tells whether describing a tool needs its repository id from the
-// gate: its record (if any) is not a card, and it is not skipped.
-async function needsGate(hub, tool) {
-  const prov = readJSON(await hub.read(`${PLUGINS}/${tool}/provenance.json`))
-  const rec = readJSON(await hub.read(`catalog/${tool}/index.json`))
-  if (!prov?.source?.tag || ['skipped', 'previous'].includes(decide(rec, OWN))) return false
-  return !(ofContract(rec) && Number.isSafeInteger(rec.repository_id))
+// historyId is the repository id the files of the versions of a tool name,
+// or null when there is none; files that name different ids are a skip:
+// a plugin name belongs to one repository, and vet refuses them.
+async function historyId(hub, tool) {
+  const { paths } = await hub.state()
+  const ids = new Set()
+  for (const p of paths.filter((x) => x.startsWith(`history/${tool}/`) && x.endsWith('.json'))) {
+    let file = null
+    try {
+      file = readJSON(await hub.read(p))
+    } catch {}
+    if (Number.isSafeInteger(file?.repository_id)) ids.add(file.repository_id)
+  }
+  if (ids.size > 1) skip(`the files of the versions of ${tool} name ${ids.size} repositories; a plugin name belongs to one repository: fix history/${tool}/ first`)
+  return ids.size ? [...ids][0] : null
+}
+
+// seedOwnership gives the lines the records of a hub without ownership.yml
+// hold: the repository_id of each card and file of a version, labelled by
+// the card's repository. A name whose records name two repositories stops
+// describe: a maintainer decides whose it is. A name without a card that
+// names its repository gets no line here; describing it claims one.
+export async function seedOwnership(hub) {
+  const { paths } = await hub.state()
+  const ids = new Map()
+  const labels = new Map()
+  const fileOf = async (p) => {
+    try {
+      return readJSON(await hub.read(p))
+    } catch {
+      return null
+    }
+  }
+  for (const p of paths.filter((x) => /^(catalog\/[^/]+\/index\.json|history\/[^/]+\/[^/]+\.json)$/.test(x)).sort()) {
+    const [dir, name] = p.split('/')
+    const v = await fileOf(p)
+    if (!Number.isSafeInteger(v?.repository_id) || v.repository_id <= 0) continue
+    if (!ids.has(name)) ids.set(name, new Set())
+    ids.get(name).add(v.repository_id)
+    if (dir === 'catalog' && typeof v.repository === 'string') labels.set(name, v.repository)
+  }
+  const names = new Map()
+  for (const [name, set] of ids) {
+    if (set.size > 1) throw new Error(`describe: ${OWNERSHIP} is missing, and the records of ${name} name the repositories ${[...set].join(', ')}: a maintainer writes the line of ${name}`)
+    const one = new Map([[name, { id: [...set][0], label: labels.get(name) }]])
+    // only lines of the grammar: a name or label it does not take stays out
+    if (labels.has(name) && !parseOwnership(serializeOwnership(one)).error) names.set(name, one.get(name))
+  }
+  return names
 }
 
 // describe computes the changes for the hub at `root`; it does not write.
 // Returns { changes: Map, described: [{tool, action}], skipped: [{tool,
-// reason}], warnings: [{tool, field, class, code, detail}] }. gate is the
-// value of PUB_SKILLS, read only when a chosen tool needs it (fail closed,
-// docs/content/publish.md, "The gate"); links is a list of links files;
+// reason}], warnings: [{tool, field, class, code, detail}] }. links is a
+// list of links files;
 // repository is the showcase, whose own link is left out of the
 // neighbours; cue gives the path of cue v0.18.0.
-export async function describe({ root, tool = null, gate = null, links = [], repository = null }, { sourceFor, git = hubGit(root), log = console.log, publisher = PUBLISHER, cue = () => ensureCue() } = {}) {
+export async function describe({ root, tool = null, links = [], repository = null }, { sourceFor, git = hubGit(root), log = console.log, publisher = PUBLISHER, cue = () => ensureCue() } = {}) {
   const bin = await cue()
   const vet = (definition, value, name) => vetValue(bin, definition, value, name)
   const hub = localHub(root)
@@ -312,21 +367,26 @@ export async function describe({ root, tool = null, gate = null, links = [], rep
   const tools = [...new Set(paths.filter((p) => /^plugins\/[^/]+\/provenance\.json$/.test(p)).map((p) => p.split('/')[1]))].sort()
   const chosen = tool ? tools.filter((t) => t === tool) : tools
   if (tool && !chosen.length) throw new Error(`${tool}: no plugins/${tool}/provenance.json in the hub`)
-  let parsed = null
-  const need = []
-  for (const t of chosen) if (await needsGate(hub, t)) need.push(t)
-  if (need.length) {
-    if (gate === null || gate === '') throw new Error(`gate: empty, but ${need.join(', ')} need their repository ids from PUB_SKILLS (--gate <file>); nothing is written`)
-    parsed = typeof gate === 'string' ? parseGate(gate, 'gate') : gate
-  }
-  const gateOf = () => parsed
+  // ownership.yml: the lines there; a missing file is seeded from the
+  // records first, then gets the lines of the tools described; a file that
+  // does not parse stops describe.
+  const held = await hub.read(OWNERSHIP)
+  const parsed = held ? parseOwnership(held.toString('utf8')) : { names: await seedOwnership(hub) }
+  if (parsed.error) throw new Error(`describe: ${parsed.error}`)
+  const names = parsed.names
   const changes = new Map()
   const described = []
   const skipped = []
   const warnings = []
+  let claimed = 0
   for (const t of chosen) {
     try {
-      const out = await describeTool(t, { hub, gate: gateOf, sourceFor, links, git, publisher, log, showcase: repository, vet })
+      const out = await describeTool(t, { hub, sourceFor, links, git, publisher, log, showcase: repository, vet, names })
+      if (out.owner) {
+        names.set(t, out.owner)
+        claimed++
+        log(`${t}: ${OWNERSHIP} gets its line, repository ${out.owner.id} (${out.owner.label}); review it with the rest`)
+      }
       for (const [p, b] of out.files) changes.set(p, b)
       warnings.push(...out.warnings.map((w) => ({ tool: t, ...w })))
       described.push({ tool: t, action: out.action })
@@ -336,6 +396,7 @@ export async function describe({ root, tool = null, gate = null, links = [], rep
       skipped.push({ tool: t, reason })
     }
   }
+  if (claimed || !held) changes.set(OWNERSHIP, Buffer.from(serializeOwnership(names)))
   // Only what differs from the checkout is a change.
   for (const [p, b] of [...changes]) {
     const cur = await hub.read(p)
@@ -395,7 +456,7 @@ export function originOf(root) {
 
 // parseArgs reads the options of the command line.
 export function parseArgs(args) {
-  const opts = { root: null, tool: null, gate: null, links: [], out: null, offline: null, repository: null }
+  const opts = { root: null, tool: null, links: [], out: null, offline: null, repository: null }
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     const value = () => {
@@ -404,7 +465,6 @@ export function parseArgs(args) {
     }
     if (a === '--tool') opts.tool = value()
     else if (a === '--repository') opts.repository = value()
-    else if (a === '--gate') opts.gate = readFileSync(value(), 'utf8').trim()
     else if (a === '--out') opts.out = resolve(value())
     else if (a === '--offline') opts.offline = resolve(value())
     else if (a === '--links') {
@@ -437,7 +497,8 @@ async function main() {
     let sourceFor
     if (opts.offline) {
       const index = snapshotIndex(opts.offline)
-      sourceFor = (id) => snapshotSource(index.byId.get(String(id)))
+      // A repository by its id, or by its owner/name.
+      sourceFor = (ref) => snapshotSource(String(ref).includes('/') ? index.byName.get(String(ref).toLowerCase()) : index.byId.get(String(ref)))
     } else {
       const api = client(token())
       sourceFor = (id) => githubSource(api.rest, id, api.raw)

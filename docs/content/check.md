@@ -38,7 +38,7 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.3.4
+        uses: octomation/skills-action@v0.4.0
         with:
           command: check
           tool: rocket
@@ -64,8 +64,8 @@ failed first.
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 | `github-token` | `github.token` | reads the repository's settings |
-| `catalog-repository` | | the showcase, `owner/name`; optional. With `token`, `check` also checks the gate and the showcase's `hugs.json` |
-| `token` | | a token that reads the showcase's Actions variables; optional |
+| `catalog-repository` | | the showcase, `owner/name`; optional. `check` reads its `ownership.yml` and says where the plugin name stands; with `token`, it also checks the gate and the showcase's `hugs.json` |
+| `token` | | a token that reads the showcase's Actions variables, and the `ownership.yml` of a private showcase; optional |
 
 ## Outputs
 
@@ -75,8 +75,10 @@ failed first.
 | `changed` | `false`: `check` writes nothing |
 | `record` | JSON of the preview |
 
-They are written even when `check` refuses. The warnings are `::warning::`
-lines of the log, one per field.
+They are written even when `check` refuses. The warnings are
+`::warning title=skills-action::` lines of the log, one per field, and
+bullets of `Needs attention` in the job summary; see
+[Where warnings show](/publish/#where-warnings-show).
 
 ## The preview
 
@@ -93,6 +95,7 @@ the repository's settings through the API.
 
 ```text
 note: the gate PUB_SKILLS is not checked: no showcase token (inputs catalog-repository and token)
+ownership.yml is not checked: no catalog-repository
 preview:
 {
   "repository_id": 1230552290,
@@ -104,9 +107,9 @@ preview:
   …
 }
 axes: kind=- theme=dev-workflow family=octolab status=active
-::warning::project.kind: warning (no-declaration)
-::warning::thumb: warning (no-file)
-::warning::skills[0].summary: warning (no-summary): SKILL.md has no metadata.summary
+::warning title=skills-action::project.kind: warning (no-declaration)
+::warning title=skills-action::thumb: warning (no-file)
+::warning title=skills-action::skills[0].summary: warning (no-summary): SKILL.md has no metadata.summary
 check: OK
 ```
 
@@ -130,10 +133,22 @@ check: OK
   `embedded` or `mcp` not `true` or `false`, `binary` not a command name,
   `extra-skills` with a repeated name, a name that is not a skill name, or the
   name of the tool;
-- the gate `PUB_SKILLS`: a name without an entry or admitted for another
-  repository. Only with `catalog-repository` and a `token` that reads the
-  showcase's variables; without them `check` notes that the gate is not
-  checked, since the variable is visible to the showcase only;
+- the gate `PUB_SKILLS`: the repository's id is not a key, with the command
+  that admits it, or the gate is not of its form. Only with
+  `catalog-repository` and a `token` that reads the showcase's variables;
+  without them `check` notes that the gate is not checked, since the
+  variable is visible to the showcase only. A value of the gate that is not
+  the repository's current `owner/repo` is a note, not a refusal;
+- the plugin `<tool>` held by another repository in the showcase's
+  `ownership.yml`: `<tool>: held by <label> (repository <id>)`, or a file
+  that does not parse. With `catalog-repository`, `check` reads the public
+  file without a token, else the file through the API with `token`, and
+  notes `<tool>: yours` or `<tool>: free, claimed by the first publication;
+  a maintainer can reserve it now`; no file, `<showcase>: ownership.yml is
+  missing; every showcase holds its names in it`, and a file it cannot
+  read, `not checked: ownership.yml of <showcase> is not readable`, are
+  each a `::warning title=ownership.yml::` annotation and a bullet of `Needs attention`, not passed silently. See
+  [ownership.yml](/publish/#ownershipyml);
 - with them, the showcase's `hugs.json` as `publish` reads it: missing, of a
   type other than `skills`, or of a contract older than 1;
 - a repository other than the workflow's (`GITHUB_REPOSITORY_ID`);
@@ -182,8 +197,8 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.4"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.4.0"
+[ -d "$d" ] || git clone --depth 1 --branch v0.4.0 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0
 ```
 
@@ -193,7 +208,7 @@ node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
 | `--repository owner/name` | the repository; the `origin` of the working copy by default |
-| `--hub owner/name` | the showcase; optional; with `CATALOG_TOKEN` in the environment, check the gate too |
+| `--hub owner/name` | the showcase; optional: where the plugin name stands in its `ownership.yml`; with `CATALOG_TOKEN` in the environment, the gate too, and the file of a private showcase |
 | `--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
 
 The token comes from `GITHUB_TOKEN` when it is set; without it the requests to

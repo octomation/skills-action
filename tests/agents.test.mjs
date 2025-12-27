@@ -20,6 +20,7 @@ const TAG_LISTING = `${'a'.repeat(40)}\trefs/tags/v${VERSION}\n${SHA}\trefs/tags
 const run = (opts, write) => connectRun({ lsRemote: () => TAG_LISTING, ...opts }, write)
 import { Refusal, areasOf, cdHub, checkJob, hubJob } from '../skills/skills-action/scripts/hubfiles.mjs'
 import { parseWorkflow } from '../skills/skills-action/scripts/workflows.mjs'
+import { withFakeGh } from './fixtures.mjs'
 
 const AGENTS = fileURLToPath(new URL('./fixtures/agents/', import.meta.url))
 const { common, channel } = blocks()
@@ -181,14 +182,20 @@ test('the admission command keeps the value of PUB_SKILLS in a variable and writ
   run({ repo: mkdtempSync(join(tmpdir(), 'connect-')), tool: 'x', extra: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }, (s) => out.push(s))
   const text = out.join('')
   assert.doesNotMatch(text, /gate\.json|>\s*\S+\.json/)
-  assert.match(text, /&& gh variable set PUB_SKILLS --org octolab --visibility selected --repos skills --body "\$gate"/)
-  assert.match(text, /error\("taken by another repository/)
+  // The gate admits the repository by its id, with its owner/repo for people: no names.
+  assert.match(text, /admits this repository in PUB_SKILLS, by its id; one admission covers everything it publishes there/)
+  assert.match(text, /id=\$\(gh api repos\/acme\/x -q \.id\) && /)
+  assert.match(text, /jq -ce --arg id "\$id" --arg r acme\/x 'if type == "object" and all\(to_entries\[\]; \(\.key \| test\("\^\[1-9\]\[0-9\]\*\$"\)\) and \(\.value \| type == "string"\)\) then \. \+ \{\(\$id\): \$r\} else error\("PUB_SKILLS is not in the form \{\\"<repository id>\\": \\"owner\/repo\\"\}"\) end'\)/)
+  // PATCH keeps the sharing; the variable is created, for the hub alone, only when the organization has none.
+  assert.match(text, /gh api -X PATCH orgs\/octolab\/actions\/variables\/PUB_SKILLS -f value="\$v" >\/dev\/null; else gh api orgs\/octolab\/actions\/variables\/PUB_SKILLS 2>&1 >\/dev\/null \| grep -q 'HTTP 404' && /)
+  assert.match(text, /gh variable set PUB_SKILLS --org octolab --visibility selected --repos skills --body "\$v"; fi && gh variable get PUB_SKILLS --org octolab \| jq -e --arg id "\$id" '\.\[\$id\] != null' >\/dev\/null/)
+  assert.doesNotMatch(text, /taken|another repository/)
 })
 
 test('the skill and publish print the same admission command', async () => {
   const { admission: fromPublish } = await import('../scripts/publish.mjs')
   const { admission: fromSkill } = await import('../skills/skills-action/scripts/connect.mjs')
-  assert.equal(fromSkill('octolab/skills', ['a', 'b-c'], 'acme/a'), fromPublish('octolab/skills', ['a', 'b-c'], 'acme/a'))
+  assert.equal(fromSkill('octolab/skills', 'acme/a'), fromPublish('octolab/skills', 'acme/a'))
 })
 
 test('connect refuses names and repositories that could break the printed commands', () => {
@@ -261,7 +268,9 @@ test('connect writes cd.hub.yml from the skeleton, the job hub after the release
   assert.match(ci, /      - name: Check skills\n        if: \$\{\{ !cancelled\(\) \}\}\n/)
   assert.doesNotMatch(ci, /continue-on-error/)
   assert.match(out, /The job skills of cd\.hub\.yml mints the hub's token with the GitHub App/)
-  assert.match(out, /admits mytool, helper for this repository/)
+  // One admission of the repository, whatever its tools and skills: the gate holds no names.
+  assert.match(out, /admits this repository in PUB_SKILLS, by its id/)
+  assert.doesNotMatch(out, /admits mytool|helper.*PUB_SKILLS/)
   // Again: nothing changes.
   const before = ['cd.hub.yml', 'cd.yml', 'ci.yml'].map((f) => wfText(repo, f))
   assert.match(connectOnce(repo, { embedded: 'true', platforms: 'macos linux' }), /nothing to change/)
@@ -492,10 +501,10 @@ test('the check command connect prints carries the options of the connection', (
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
   const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
   const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
-  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool`)
-  // false is the default and is left out; --repository given wins over origin; the showcase is not named.
+  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --hub octolab/skills`)
+  // false is the default and is left out; --repository given wins over origin; the showcase is named for ownership.yml.
   const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
-  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other`)
+  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
 })
 
 test('the area Check skills that names the showcase is replaced by the same version without it', () => {
@@ -536,4 +545,23 @@ test('cd.hub.yml: the step that merged the links into an object becomes the one 
   const c = cdHub(commented, empty)
   assert.match(c.text, merge)
   assert.doesNotMatch(c.text, /reduce inputs|mkdir -p \.hub-links|a note/)
+})
+
+test('the admission command runs: it adds the pair to a gate of the form, creates a missing one, and writes nothing to another form', async (t) => {
+  const { admission } = await import('../skills/skills-action/scripts/connect.mjs')
+  const cmd = admission('octolab/skills', 'acme/x')
+  const ids = { 'acme/x': 42 }
+  const good = withFakeGh(cmd, '{"7":"acme/y"}', ids)
+  if (good === null) return t.skip('no jq or bash on PATH')
+  assert.equal(good.status, 0, good.stderr)
+  assert.deepEqual(JSON.parse(good.value), { 7: 'acme/y', 42: 'acme/x' })
+  const first = withFakeGh(cmd, null, ids)
+  assert.equal(first.status, 0, first.stderr)
+  assert.deepEqual(JSON.parse(first.value), { 42: 'acme/x' })
+  for (const bad of ['{"x":7}', '{"7":7}', 'null', '[]', '']) {
+    const res = withFakeGh(cmd, bad, ids)
+    assert.notEqual(res.status, 0, bad)
+    assert.equal(res.value, bad, `${bad}: the variable is left as it was`)
+  }
+  assert.match(withFakeGh(cmd, '{"x":7}', ids).stderr, /PUB_SKILLS is not in the form \{"<repository id>": "owner\/repo"\}/)
 })

@@ -13,7 +13,7 @@ const RUNS = {
     hint: '01',
     job: 'octopot/indexit · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.3.4'],
+      ['uses', 'octomation/skills-action@v0.4.0'],
       ['with', null],
       ['  command', 'publish'],
       ['  tag', '${{ needs.tag.outputs.tag }}'],
@@ -24,7 +24,7 @@ const RUNS = {
       ['  platforms', 'macos linux'],
     ],
     steps: [
-      ['gate', 'PUB_SKILLS admits indexit for octopot/indexit'],
+      ['gate', 'PUB_SKILLS admits octopot/indexit by its id'],
       ['tag', 'v0.4.2 annotated, signed, verified by GitHub'],
       ['release', 'v0.4.2 published, not a pre-release'],
       ['skill', 'skills/indexit valid, metadata.version 0.4.2'],
@@ -44,7 +44,7 @@ const RUNS = {
     hint: '02',
     job: 'octopot/indexit · Hubs check',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.3.4'],
+      ['uses', 'octomation/skills-action@v0.4.0'],
       ['with', null],
       ['  command', 'check'],
       ['  tool', 'indexit'],
@@ -65,7 +65,7 @@ const RUNS = {
     hint: '03',
     job: 'octomation/maintainer · Hubs · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.3.4'],
+      ['uses', 'octomation/skills-action@v0.4.0'],
       ['with', null],
       ['  command', 'publish'],
       ['  tag', '${{ needs.tag.outputs.tag }}'],

@@ -24,9 +24,9 @@ refuses exactly where `publish` would refuse or write `null`.
    `metadata` is a string. The contract is in the showcase's `AGENTS.md`.
 2. The showcase holds `hugs.json` at its root, of type `skills` and a
    `schema` of 1 or higher: see [The showcase](#the-showcase).
-3. An owner of the showcase's organization admits the tool, and each of its
-   [extra skills](/extra-skills/), in the showcase's gate `PUB_SKILLS`: see
-   [The gate](#the-gate).
+3. An owner of the showcase's organization admits the tool's repository, by
+   its id, in the showcase's gate `PUB_SKILLS`: once, whatever tools and
+   [extra skills](/extra-skills/) it publishes. See [The gate](#the-gate).
 4. The GitHub App of the secrets `OCTOLAB_RELEASER_CLIENT_ID` and
    `OCTOLAB_RELEASER_KEY` is installed on the showcase: see
    [The token](#the-token).
@@ -125,7 +125,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.3.4
+        uses: octomation/skills-action@v0.4.0
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -167,7 +167,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.4
+        uses: octomation/skills-action@v0.4.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -211,7 +211,7 @@ needed: the job `hub` runs in the release workflow, after the release.
 | Input | Default | |
 | :-- | :-- | :-- |
 | `command` | `publish` | `publish` |
-| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
+| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and of its plugin in the showcase, which belongs to one repository; required |
 | `catalog-repository` | | the showcase, `owner/name`; required, there is no default |
 | `token` | | writes to the showcase and reads its Actions variables, for the gate: [The token](#the-token); required |
 | `tag` | | the released tag of the tool, `vX.Y.Z`; empty: the latest stable release of the repository, the highest `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release, resolved through the API |
@@ -244,7 +244,8 @@ release and the files at the tag.
 | `skills-digests` | JSON object of every published skill and its digest, the main skill first, e.g. `{"rocket":"sha256:…"}` |
 
 A skip leaves every output but `decision` and `changed` empty. The
-warnings are `::warning::` lines of the log, one per field. A tool that
+warnings are `::warning title=skills-action::` lines of the log, one per
+field; see [Where warnings show](#where-warnings-show). A tool that
 embeds its skills computes the same digest in `<tool> skill info`, so a
 release can compare the copy in its binary with the one it published.
 
@@ -280,32 +281,129 @@ commands from them.
 
 ## The gate
 
-`PUB_SKILLS` is a variable of the showcase's organization, visible to the
-showcase only: a JSON object from a name to the id of the one repository
-that may publish it, `{"rocket": 700000001, "rocket-deploy": 700000001,
-"pilot": 700000002}`. The tool and each extra skill are separate names;
-several names may lead to one id, and one name never leads to two, which
-keeps skill names unique across the showcase.
+`PUB_SKILLS` is a variable of the showcase's organization, shared with the
+showcase: a JSON object from the id of a repository that may publish there
+to its `owner/repo`, `{"700000001": "acme/rocket", "700000002":
+"acme/pilot"}`. It admits publishers, nothing else: it holds no names of
+tools or skills, and one key admits a repository whatever it publishes. The
+key decides; the value is for people reading the variable and decides
+nothing, as a repository is renamed or moved and its id stays.
 
-`publish` passes when every name it publishes, the tool and each of
-`extra-skills`, is admitted for the id of the calling repository. It refuses
-before writing anything when:
+`publish` passes when the id of the calling repository is a key. When the
+value of that key is not the repository's current `owner/repo`, it passes
+with a warning titled `PUB_SKILLS` that carries the command to update it. It refuses before
+writing anything when:
 
-- a name has no entry. The message names the missing names and carries the
-  command an owner of the showcase's organization runs to admit them. It reads and
-  writes the variable without printing its value, refuses a name already
-  given to another repository, and leaves the variable as it was when a step
-  fails:
+- the id is not a key. The message carries the command an owner of the
+  showcase's organization runs to admit the repository. It reads the
+  variable, adds the pair `{"<id>": "owner/repo"}` and writes it back with
+  `PATCH`, which keeps the repositories the variable is shared with; when
+  the organization has no such variable, it creates it, shared with the
+  showcase alone; then it reads the value back. It writes nothing unless the
+  variable is already an object of repository ids to strings, so a gate of
+  the form before v0.4.0 is never turned into one of both forms. Every step
+  fails closed, and the value is never printed:
 
   ```text
-  PUB_SKILLS: no entry for rocket; an owner of the organization of example/skills runs: id=$(gh api repos/acme/rocket --jq .id) && cur=$(gh variable get PUB_SKILLS --org example) && [ -n "$cur" ] && gate=$(printf '%s' "$cur" | jq -c --argjson id "$id" '…') && [ -n "$gate" ] && gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "$gate"; then rerun the failed job
+  PUB_SKILLS: acme/rocket (700000001) is not admitted to publish; an owner of the organization of example/skills runs: id=$(gh api repos/acme/rocket -q .id) && if cur=$(gh variable get PUB_SKILLS --org example 2>/dev/null); then v=$(printf '%s' "$cur" | jq -ce --arg id "$id" --arg r acme/rocket '…') && gh api -X PATCH orgs/example/actions/variables/PUB_SKILLS -f value="$v" >/dev/null; else gh api orgs/example/actions/variables/PUB_SKILLS 2>&1 >/dev/null | grep -q 'HTTP 404' && v=$(jq -nc --arg id "$id" --arg r acme/rocket '{($id): $r}') && gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "$v"; fi && gh variable get PUB_SKILLS --org example | jq -e --arg id "$id" '.[$id] != null' >/dev/null; then rerun the failed job
   ```
 
-- a name is admitted for another repository; the message does not name it;
-- the variable is missing, is not a JSON object, holds a value that is not a
-  repository id, or can't be read: the gate fails closed.
+- the showcase cannot read the variable: the message carries the command
+  that shares the organization's variable with the showcase, and the one
+  that creates it when the organization has none;
+- the variable is not a JSON object, a key is not a repository id, or a
+  value is not an `owner/repo` string: the gate fails closed, with a fixed
+  message that names no key or value. A gate of the form before v0.4.0,
+  names to ids, is refused with `PUB_SKILLS: a key is not a repository id;
+  the gate is {"<repository id>": "owner/repo"}`.
 
-An extra skill named after the tool is refused by `publish` itself.
+## ownership.yml
+
+That one plugin name belongs to one repository is a rule of the showcase,
+not of the gate. The showcase holds its names in `ownership.yml` at its
+root, in git history, the idea of GitHub's `CODEOWNERS` but not its format:
+one line per plugin name, the repository it belongs to by id, and its
+`owner/repo` for people:
+
+```yaml
+pilot: {"700000003": "nova/pilot"}
+rocket: {"700000001": "acme/rocket"}
+```
+
+- **The grammar.** One line per name, `<name>: {"<repository id>":
+  "owner/repo"}`, and nothing else: no comments, no blank lines, no
+  indentation, no other keys; LF line ends, a newline at the end. The name
+  is the plugin name as the input `tool` takes it, bare; the id is the
+  decimal GitHub repository id; the label is `owner/repo`, for people, and
+  decides nothing. The lines are sorted bytewise by name, each name once.
+  An empty file holds no names. It is valid YAML, read by this line
+  grammar; the five hub actions read it the same way.
+- **Who writes it.** The first publication of a name claims it: `publish`
+  adds the line, sorted, in the same commit as the record. A maintainer of
+  the showcase may reserve a name by hand, a line for a repository that has
+  not published yet; that replaces reserving a name in `PUB_SKILLS`, which
+  holds no names. One repository may hold several plugins.
+- **What `publish` does.** It reads the file on the `main` it builds on,
+  before it reads the release and again in every attempt. A line of another
+  repository id refuses the tool, whatever the gate admits. A line of this
+  id goes on; a label that is not the repository's current `owner/repo` is
+  written again in the same commit, with a notice: a renamed or moved
+  repository keeps its id and its names. No line: the name is claimed,
+  unless the showcase already holds records of it that name another
+  repository, a record that names none, or something of the tool (its
+  folders, its entry of the marketplace) whose repository no record gives;
+  then the showcase is inconsistent and a maintainer fixes it. A record of
+  another repository under this repository's line is refused too: a
+  publication never overwrites another repository's record. A card or file
+  of a version from which no repository id can be read refuses as well,
+  under this repository's own line too: on purpose, stricter than
+  install-action, which replaces an unreadable record under the
+  repository's own line. A plugin's record is never replaced unread; a
+  maintainer repairs or removes it. A missing or malformed file refuses: it
+  fails closed.
+- **Freeing a name.** Only removing its line frees it, a maintainer's
+  commit. [Revoking](/connect/#revoke) the tool does not: its line stays,
+  and the name stays held by its repository.
+- **The check.** [`vet`](/vet/) refuses a showcase without the file, a file
+  that does not parse, a plugin name with records (its card, its files of
+  versions, its plugin) and no line, and a card or file of a version whose
+  `repository_id` is not the id of its line. A line without records is a
+  reservation. The gate `PUB_SKILLS` never reads or writes the file.
+- **Before the release.** [`check`](/check/) with `catalog-repository`
+  reads the showcase's file, the public one without a token, else with the
+  `token` through the API, and says where the plugin name stands:
+  `<tool>: yours`; `<tool>: free, claimed by the first publication; a
+  maintainer can reserve it now`; or it refuses `<tool>: held by <label>
+  (repository <id>)`. No file, `<showcase>: ownership.yml is missing;
+  every showcase holds its names in it`, and a file it cannot read, `not
+  checked: ownership.yml of <showcase> is not readable`, are each a `::warning title=ownership.yml::` annotation and a bullet of `Needs attention`, never
+  passed silently.
+
+Skill names are unique inside their plugin only: an extra skill may share
+its name with a skill of another plugin; see [Extra
+skills](/extra-skills/). An extra skill named after the tool is refused by
+`publish` itself.
+
+### Troubleshooting
+
+| Message | What to do |
+|:--|:--|
+| `ownership.yml is missing; every showcase holds its names in it` | the showcase has no `ownership.yml`; its maintainer adds it, one line per name its records hold, then the job runs again |
+| `ownership.yml:<n>: expected <name>: {"<repository id>": "owner/repo"}` | line `<n>` is not of the form, or the file does not end with a newline; a maintainer fixes the line |
+| `ownership.yml:<n>: <name> is out of order; lines are sorted by name` | a maintainer sorts the lines bytewise by name |
+| `ownership.yml:<n>: <name> appears twice` | a maintainer keeps one line of the name |
+| `<tool> is held by <label> (repository <id>) in ownership.yml; choose another name, or a maintainer moves the line` | the plugin name belongs to another repository: name the tool otherwise, or ask the showcase's maintainer to move the line to this repository |
+| `<path>: repository <id> holds records of <tool>, and ownership.yml has no line of <tool>; …` | the showcase is inconsistent: its maintainer adds the line of the repository the records name, or removes the records |
+| `<tool> has records but no line in ownership.yml (<what>), and no record of <tool> gives its repository id; …` | something of the tool is in the showcase without a card or a file of a version; its maintainer adds the line, or removes the leftovers |
+| `<path>: no repository id can be read from it; the records of <tool> are not readable: …` | a card or file of a version names no `repository_id`, or is not JSON; a maintainer repairs or removes it. It refuses under this repository's own line too, on purpose: a record is never replaced unread |
+| `<path>: repository <id> does not hold <tool>; ownership.yml gives it to <label> (<id>)…` | a record names another repository than its line; a maintainer fixes the record or the line |
+| `<tool> has records but no line in ownership.yml` (`vet`) | a maintainer adds the line of the repository the records name |
+| `ownership.yml: <tool> is claimed for <owner/repo> (repository <id>) by this publication` (notice) | nothing: the first publication of the name added its line, in the same commit as the record |
+| `ownership.yml: the line of <tool> names <old>; this publication writes <owner/repo>, …` (notice) | nothing: the repository was renamed or moved, and the label follows it in the same commit |
+| `<showcase>: ownership.yml is missing; every showcase holds its names in it` (`check`, a warning) | the showcase is readable and has no `ownership.yml`: ask its maintainer to add it, seeded from the records, before the release |
+| `not checked: ownership.yml of <showcase> is not readable` (`check`, a warning) | the showcase is private, or the token cannot read it, or the network is down; give `check` the `token` |
+| `<tool>: held by <label> (repository <id>)` (`check`) | as for `publish`: choose another name, or a maintainer moves the line |
+| `ownership.yml is not checked: no catalog-repository` (`check`) | give `check` the showcase: the input `catalog-repository` of the action, `--hub` of the command `connect` prints |
 
 ## The token
 
@@ -334,7 +432,9 @@ repository is read with `github-token`, the workflow's token by default.
 3. `links` is an array of links of the contract: see
    [The neighbours](#the-neighbours).
 4. The repository is the one running the workflow, by id.
-5. Every name is admitted in `PUB_SKILLS` for that id.
+5. That id is a key of `PUB_SKILLS` (see [The gate](#the-gate)), and the
+   plugin `<tool>` is that repository's or no one's in the showcase's
+   `ownership.yml`: see [ownership.yml](#ownershipyml).
 6. The tag is annotated, signed and verified by GitHub, and has a GitHub
    release. A draft release or one marked as a pre-release is skipped.
 7. Every skill folder at the tag passes the skill contract, and its
@@ -351,7 +451,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.3.4`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.4.0`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.
@@ -394,6 +494,26 @@ neighbour is no error: it is simply not shown.
 The release note of the version comes from `neighbors` too: the first link
 of type `changelog` that names a note gives `notes` of the
 [file of the version](/record/#history).
+
+## Where warnings show
+
+A note that asks the owner or a maintainer to do something is a warning,
+`::warning title=<topic>::`: the topic is `PUB_SKILLS` for the gate and
+`skills-action` otherwise. Under the action, `vet` and `discovery` print
+their warnings, and the same skill name in two plugins, as such
+annotations too. A note that only informs, such as a skipped pre-release,
+is a `::notice::`. Every warning of the run shows twice, even on a green
+run:
+
+- as an annotation on the run page, above the logs;
+- in the block `Needs attention`, first in the job summary, one bullet per
+  warning with its command in a code span. After it, `publish` writes one
+  table: the plugin, the release, the decision and the showcase tag.
+
+An agent reads them without the logs: `gh run view <run-id>` lists the
+annotations, and
+`gh api repos/<owner>/<repo>/check-runs/<check-run-id>/annotations`
+returns them as JSON.
 
 ## Running it again
 
@@ -505,7 +625,8 @@ What the showcase promises, and what it does not:
    error for the card, the site build or the publication.
 4. A revoked tool disappears from the showcase. Skills already installed are
    revoked by the ecosystem's own means: the marketplace no longer serves the
-   plugin, and an installed copy stays with the user.
+   plugin, and an installed copy stays with the user. Its name stays held by
+   its line in `ownership.yml` until a maintainer removes the line.
 5. The App token of the publish step is minted without `permission-*` and
    gets every permission of the App's installation: only so can `publish`
    read `PUB_SKILLS`. The showcase's owner accepted this risk: everything stays

@@ -7,7 +7,10 @@
 // links.release — and the warnings of its fields. It refuses where publish
 // would write null or refuse: an error of form, a bad input, the skill
 // contract, the identity of the repository and, when the showcase can be
-// read, the gate. The contract does not apply to the preview.
+// read, the gate (does it admit this repository?); and where the plugin
+// name stands in ownership.yml of the showcase: yours, free (the first
+// publication claims it) or held by another repository, a refusal. The
+// contract does not apply to the preview.
 //
 // Environment of the action:
 //   HUB_PATH                the working copy (input path, default .)
@@ -16,20 +19,26 @@
 //   CALLER_REPOSITORY_ID    github.repository_id
 //   CALLER_REPOSITORY       github.repository
 //   SOURCE_TOKEN            reads the repository (github.token)
-//   CATALOG_REPOSITORY      optional: the showcase, owner/name
-//   CATALOG_TOKEN           optional, with CATALOG_REPOSITORY: check the gate too
+//   CATALOG_REPOSITORY      optional: the showcase, owner/name; its
+//                           ownership.yml is read without a token when it
+//                           is public
+//   CATALOG_TOKEN           optional, with CATALOG_REPOSITORY: check the gate
+//                           too, and read ownership.yml of a private showcase
 //   GITHUB_OUTPUT           step outputs: decision (pass or refuse), changed
 //                           (false), record (the preview); the warnings go
-//                           to the log as ::warning:: lines
+//                           to the log as ::warning title=skills-action::
+//                           lines
 
 import { execFileSync } from 'node:child_process'
 
 import { showcaseProblem } from '../schema/contract.mjs'
+import { warning } from './attention.mjs'
 import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
 import { client } from './github.mjs'
 import { githubHub } from './hub.mjs'
 import { checkSkill, digestFiles, isMain, parseVersion } from './lib.mjs'
-import { GATE, PublishError, escape, parseGate, writeOutputs } from './publish.mjs'
+import { FILE as OWNERSHIP, MISSING, earlyCheck, readShowcaseFile } from './ownership.mjs'
+import { GATE, PublishError, admits, gateRefusal, parseGate, renamedWarning, writeOutputs } from './publish.mjs'
 import { parseInputs, skillMeta } from './record.mjs'
 import { dirSource, githubSource } from './source.mjs'
 
@@ -47,8 +56,10 @@ export function occupancy(topics) {
 
 // check returns { ok, preview, warnings, refusals, occupancy }. inputs as for
 // publish (tag optional); source reads the working copy and the API; hub,
-// when given, answers the gate.
-export async function check(inputs, { source, hub = null, log = console.log }) {
+// when given, answers the gate and holds the records of the showcase;
+// ownership, when given, reads ownership.yml of the showcase: { text } or
+// { unreadable } (readShowcaseFile); without it the hub's file is read.
+export async function check(inputs, { source, hub = null, ownership = null, log = console.log }) {
   const { tool } = inputs
   const refusals = []
   if (!tool) throw new PublishError('tool is required')
@@ -75,17 +86,35 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
       // The showcase takes the card only with its hugs.json, as publish reads it.
       const showcase = showcaseProblem(await hub.read('hugs.json'), hub.repository || 'the showcase')
       if (showcase) refusals.push(showcase)
-      const gate = parseGate(await hub.variable(GATE))
-      for (const name of names) {
-        if (!Object.hasOwn(gate, name)) refusals.push(`${GATE}: no entry for ${name}; an owner of the hub's organization admits a name`)
-        else if (gate[name] !== repo.id) refusals.push(`${GATE}: ${name} is admitted for another repository, not ${repo.full_name}`)
-      }
+      const raw = await hub.variable(GATE)
+      const { admitted, renamed } = raw === null || raw === undefined || raw === '' ? { admitted: false } : admits(parseGate(raw), repo)
+      if (!admitted) refusals.push(gateRefusal(hub.repository, repo, raw))
+      else if (renamed) log(renamedWarning(hub.repository, repo))
     } catch (err) {
       refusals.push(err.message)
     }
   } else {
     log(`note: the gate ${GATE} is not checked: no showcase token (inputs catalog-repository and token)`)
   }
+  // Where the plugin name stands in ownership.yml of the showcase.
+  const showcase = inputs.catalog || hub?.repository
+  let read = null
+  if (ownership) read = await ownership()
+  else if (hub) {
+    // the hub read hugs.json already: no file of the name is a missing one
+    const bytes = await hub.read(OWNERSHIP).then(
+      (b) => b ?? false,
+      () => null,
+    )
+    read = bytes ? { text: bytes.toString('utf8') } : bytes === false ? { missing: `${showcase || 'the showcase'}: ${MISSING}` } : { unreadable: `not checked: ${OWNERSHIP} of ${showcase || 'the showcase'} is not readable` }
+  }
+  if (read) {
+    const early = earlyCheck(read, tool, repo.id)
+    if (early.refusal) refusals.push(early.refusal)
+    // no file, or one that cannot be read: a warning of its own, in Needs attention
+    else if (early.warning) log(warning(early.warning, { title: OWNERSHIP }))
+    else log(`${OWNERSHIP}: ${early.note}`)
+  } else log(`${OWNERSHIP} is not checked: no catalog-repository`)
 
   const skills = []
   const skillWarnings = []
@@ -163,7 +192,7 @@ export function print(res, write = (s) => process.stdout.write(s)) {
   write(`preview:\n${JSON.stringify(res.preview, null, 2)}\n`)
   if (res.axes) write(`axes: ${AXES.map((a) => `${a}=${res.axes[a] ?? '-'}`).join(' ')}\n`)
   for (const o of res.outside || []) write(`info: project.${o.axis}: ${o.axis}--${o.value} is not in the values in use today (${DICTIONARIES[o.axis].join(', ')}); the hubs show it as is\n`)
-  for (const w of res.warnings) write(`::warning::${escape(`${w.field}: ${w.class} (${w.code})${w.detail ? `: ${w.detail}` : ''}`)}\n`)
+  for (const w of res.warnings) write(`${warning(`${w.field}: ${w.class} (${w.code})${w.detail ? `: ${w.detail}` : ''}`)}\n`)
   if (res.occupancy) {
     const o = res.occupancy
     write(`topics: ${o.used} of ${o.max} places taken; ${o.missing ? `${o.missing} missing to declare ${o.need} more ax${o.need === 1 ? 'is' : 'es'}` : 'room enough'}\n`)
@@ -218,6 +247,9 @@ async function main() {
     const api = client(env.SOURCE_TOKEN)
     const source = dirSource(env.HUB_PATH || '.', githubSource(api.rest, env.CALLER_REPOSITORY_ID || env.CALLER_REPOSITORY, api.raw))
     const hub = env.CATALOG_REPOSITORY && env.CATALOG_TOKEN ? githubHub(client(env.CATALOG_TOKEN), env.CATALOG_REPOSITORY) : null
+    // ownership.yml: the public file without a token, else the API with the
+    // showcase token, else with the token that reads the repository.
+    const ownership = env.CATALOG_REPOSITORY ? () => readShowcaseFile(env.CATALOG_REPOSITORY, { rest: env.CATALOG_TOKEN ? client(env.CATALOG_TOKEN).rest : api.rest }) : null
     const res = await check(
       {
         tool: env.TOOL,
@@ -231,7 +263,7 @@ async function main() {
         callerId: env.CALLER_REPOSITORY_ID,
         catalog: env.CATALOG_REPOSITORY,
       },
-      { source, hub },
+      { source, hub, ownership },
     )
     print(res)
     writeOutputs({ decision: res.ok ? 'pass' : 'refuse', changed: false, record: JSON.stringify(res.preview) })

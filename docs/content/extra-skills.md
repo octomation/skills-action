@@ -1,6 +1,6 @@
 ---
 title: "Extra skills"
-description: "Publish more skills than the main one with a tool release, such as a review skill next to the skill that drives the CLI: the input extra-skills, the gate and what the plugin holds."
+description: "Publish more skills than the main one with a tool release, such as a review skill next to the skill that drives the CLI: the input extra-skills, names unique inside the plugin, and what the plugin holds."
 ---
 
 # Extra skills
@@ -15,11 +15,7 @@ to the skill that drives its CLI. Agents see them as `<tool>:<name>`, e.g.
    `skills/<tool>/`. Its `name` equals the folder, `metadata.tool` is the
    tool, and the rest of the frontmatter follows the rules of the main skill,
    `metadata.version` equal to the release tag included.
-2. Ask an owner of the hub's organization to admit the name in `PUB_SKILLS`
-   for the tool's repository, as the tool itself is admitted: see
-   [The gate](/publish/#the-gate). A name not admitted makes `publish` refuse
-   with the command that admits it.
-3. Name it in the input `extra-skills` of `link`, `check` and `publish`, in
+2. Name it in the input `extra-skills` of `link`, `check` and `publish`, in
    the order to show the skills, or run the [skills-action skill](/connect/)
    with `--extra-skills`, which writes it into the three areas:
 
@@ -30,14 +26,21 @@ to the skill that drives its CLI. Agents see them as `<tool>:<name>`, e.g.
      extra-skills: review
    ```
 
-4. Run [`check`](/check/), then release the tool. Its `cd.hub.yml`
+3. Run [`check`](/check/), then release the tool. Its `cd.hub.yml`
    publishes every skill of the release.
 
 `extra-skills` takes names separated by spaces or new lines. A name repeated,
 a name that is not a skill name, or the name of the tool itself is refused.
-Skill names are unique across the hub, since the skills CLI installs skills by
-name: the gate gives one name to one repository, so a name that another tool
-already publishes is never admitted for yours.
+An extra skill needs no admission of its own: the gate `PUB_SKILLS` admits
+the tool's repository once, whatever it publishes (see
+[The gate](/publish/#the-gate)).
+
+A skill name is unique inside its plugin only. Another plugin of the hub may
+publish a skill of the same name, such as `maintainer:review` and
+`other:review`: the marketplace keeps them apart by their plugin. The skills
+CLI (`npx skills add`) installs only the first of two skills of one name, so
+[vet](/vet/) and [discovery](/discovery/) report such a pair as a notice, not
+an error.
 
 A publication reads every skill it names at the release tag and fails if one
 is missing there. Add a name to `extra-skills` in the commit that adds its

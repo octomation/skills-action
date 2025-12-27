@@ -10,18 +10,18 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.3.4 -R octomation/skills-action
+gh release verify v0.4.0 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@v0.3.4
+uses: octomation/skills-action@v0.4.0
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.3.4
---jq .sha`. The other pages name the action by its version, `@v0.3.4`,
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.4.0
+--jq .sha`. The other pages name the action by its version, `@v0.4.0`,
 for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.
@@ -61,11 +61,13 @@ version before the tools publish with it, and run [`describe`](/describe/)
 from a clone of that same version. The showcase's workflows pin exactly one
 version of the action.
 
-v0.3.4 is such a move within v0.3: the series breaks its contract in a
-patch until it settles. It writes contract 1 of Hugs: `publish` refuses a
+v0.3.4 is such a move within v0.3, which broke its contract in patches
+while it settled. It writes contract 1 of Hugs: `publish` refuses a
 showcase without `hugs.json` that accepts it, `vet` refuses every record of
 v0.3.3 and earlier, and every tool publishes again with v0.3.4, each version of its history by its tag. See
-[Migrating](/migrate/#v033-to-v034).
+[Migrating](/migrate/#v033-to-v034). v0.4.0 is another, and opens a new
+minor because it breaks: the gate `PUB_SKILLS` takes repository ids instead
+of names, and the owner switches the variable with the pins. See [Migrating](/migrate/#v034-to-v040).
 
 The pins in the workflows that the [skills-action skill](/connect/) writes
 follow one rule: a third-party action is pinned to a commit with its tag in a

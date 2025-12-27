@@ -13,7 +13,7 @@ files only: no token, no API. The showcase's CI runs it on every change, and
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: vet
 ```
@@ -31,7 +31,7 @@ the sha256 pinned in the action, on Linux and macOS, x64 and arm64.
 | `path` | `.` | the showcase checkout |
 | `mode` | `transition` | `transition` or `strict`; see [Modes](#modes) |
 
-`vet` has no outputs: it prints a `warning:` line per warning, a `FAIL` line
+`vet` has no outputs: it prints a `notice:` line per notice, a `warning:` line per warning (under the action a warning is a `::warning title=skills-action::` annotation and a notice a `::notice::` one, see [Where warnings show](/publish/#where-warnings-show)), a `FAIL` line
 per problem and a summary, and fails the step on any problem. A showcase
 with a card of skills-action v0.3.3, in part:
 
@@ -97,8 +97,8 @@ the modes are about the inventory, not about the cards.
   a derived card is a warning in `transition`). The header belongs to the
   showcase and is not checked.
 - Every `history/<tool>/<tag>.json` against `#SkillsVersion`: the file is
-  named by its `tag`, names the tool first in `skills`, its `repository_id`
-  is the card's, and the file of the card's version equals the card in the
+  named by its `tag`, names the tool first in `skills`, and the file of the
+  card's version equals the card in the
   fields they share (`schema`, `type`, `profile`, `repository_id`, `tag`,
   `sha`, `published_at`, `slogan`, `links`, `notes` against the release note
   of the card's link to changelog, `written_by`, the names of the skills and
@@ -114,7 +114,24 @@ the modes are about the inventory, not about the cards.
   tag right after its commit) and an error in `strict`. A checkout without tags gets a warning; check out with
   `fetch-depth: 0`.
 
-`vet` knows no address and no command: Hugs makes them from the facts.
+- A plugin name belongs to the repository of its line in `ownership.yml`
+  (see [ownership.yml](/publish/#ownershipyml)): the file is at the root of
+  the showcase and parses (`ownership.yml is missing; every showcase holds
+  its names in it`, `ownership.yml:<n>: …`); every plugin name with records,
+  its card, files of versions or plugin, has a line (`<name> has records but
+  no line in ownership.yml`); every card and file of a version names the id
+  of its line (`<path>: repository <id> does not hold <name>; ownership.yml
+  gives it to <label> (<id>)`). A line without records reserves the name.
+  `publish` claims a free name and refuses a held one by the same file; a
+  renamed repository keeps its id.
+- A skill name is unique inside its plugin (`provenance.json` keys its
+  skills). The same name in two plugins, such as `maintainer:review` and
+  `other:review`, passes with a notice: the marketplace keeps them apart,
+  but the skills CLI installs only the first of two skills of one name.
+
+`vet` knows no address and no command: Hugs makes them from the facts. It
+reads no `PUB_SKILLS`: the gate admits publishers to `publish`, and the
+names are the showcase's, in its `ownership.yml`.
 
 ## Without the action
 
@@ -127,7 +144,8 @@ node schema/vet.mjs ../skills
 
 The definitions also work with `cue vet` directly: `#SkillsRecord`,
 `#SkillsVersion` and `#SkillsRef` of the package in `schema/hugs/`, and
-`#Provenance`, `#Plugin`, `#Marketplace` and `#Gate` of
+`#Provenance`, `#Plugin`, `#Marketplace` and `#Gate` (the form of
+`PUB_SKILLS`, `{"<repository id>": "owner/repo"}`) of
 `schema/inventory.cue`:
 
 ```bash
@@ -142,16 +160,16 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: vet
 - name: Validate the plugins with Claude Code
-  run: npx --yes github:octomation/skills-action#v0.3.4 claude-validate
+  run: npx --yes github:octomation/skills-action#v0.4.0 claude-validate
 - name: Inspect every published plugin
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
-      npx --yes github:octomation/skills-action#v0.3.4 inspect "$(basename "${dir}")"
+      npx --yes github:octomation/skills-action#v0.4.0 inspect "$(basename "${dir}")"
     done
 ```
 

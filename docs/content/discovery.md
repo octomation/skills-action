@@ -49,7 +49,7 @@ later and is installed outside the checkout, without install scripts:
     " "${RUNNER_TEMP}/skills-cli/node_modules/skills/dist/index.mjs" "${GITHUB_WORKSPACE}" >"${RUNNER_TEMP}/skills-listing.json"
 
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -63,16 +63,28 @@ later and is installed outside the checkout, without install scripts:
 
 ## What it refuses
 
+A skill is the pair of its plugin and its name: the plugin is the listing's
+`pluginName`, else the folder of its `path`.
+
 - a skill that a `plugins/<tool>/provenance.json` lists, but the CLI does
   not find, or finds anywhere but `plugins/<tool>/skills/<name>`;
 - a skill the CLI finds that the hub does not publish;
-- a name declared by several folders (`duplicates`: the CLI installs only the
-  first) or listed twice;
+- a name declared by several folders that are not published skills of that
+  name in other plugins (`duplicates`: the CLI installs only the first), or
+  a skill of one plugin listed twice;
 - a `pluginName`, when the listing has one, other than the tool;
 - a tool with no entry in `.claude-plugin/marketplace.json`, or one whose
   `source` is not `./plugins/<tool>`;
 - a listing of a source other than the local checkout (`source.type`);
 - a listing of another shape, or a checkout that does not exist.
+
+The same skill name in two plugins, such as `maintainer:review` and
+`other:review`, is not refused: the marketplace keeps them apart by their
+plugin. It is a `notice:` line, under the action a `::notice::`
+annotation that stays out of `Needs attention`, since the skills CLI installs only the first
+of two skills of one name and lists the other as its duplicate; the
+duplicate counts as found. Problems then name such a skill
+`<plugin>:<name>`.
 
 A skill without `path` (a well-known source) is a warning, and so is a local
 listing whose `source.url` is another path than the checkout. Neither check

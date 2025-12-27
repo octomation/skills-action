@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { ATTENTION, annotation, attentionBlock, kept } from '../scripts/attention.mjs'
 import { githubHub } from '../scripts/hub.mjs'
-import { publish } from '../scripts/publish.mjs'
+import { admission, publish } from '../scripts/publish.mjs'
 import { githubSource } from '../scripts/source.mjs'
 import { REVIEW, SKILL } from './fixtures.mjs'
 
@@ -83,7 +87,10 @@ const ZETA = {
   'catalog/zeta/index.json': '{"schema":2}\n',
 }
 
-const GATE = JSON.stringify({ indexit: ID, review: ID, zeta: OTHER_ID })
+// The gate admits publishers: repository id → owner/repo, no names.
+const GATE = JSON.stringify({ [ID]: SRC, [OTHER_ID]: 'example/zeta' })
+// ownership.yml of the showcase: zeta is held, indexit is free.
+const OWNERSHIP = 'zeta: {"202": "example/zeta"}\n'
 
 // fakeGitHub models the endpoints publish.mjs reads and writes through
 // githubSource and githubHub: a source repository with signed tags, releases
@@ -108,6 +115,8 @@ function fakeGitHub({
   marketplace = MARKETPLACE,
   // hugs.json of the showcase; null: none
   hugs = HUGS,
+  // ownership.yml of the showcase; null: none
+  ownership = OWNERSHIP,
 } = {}) {
   const sourceFiles = {
     'skills/indexit/SKILL.md': skillText,
@@ -129,6 +138,7 @@ function fakeGitHub({
 
   const base = { ...ZETA, ...hubFiles }
   if (hugs) base['hugs.json'] = JSON.stringify(hugs, null, 2) + '\n'
+  if (ownership !== null) base['ownership.yml'] = ownership
   if (marketplace) base['.claude-plugin/marketplace.json'] = JSON.stringify(marketplace, null, 2) + '\n'
   const commits = [{ oid: 'c0', files: Object.fromEntries(Object.entries(base).map(([p, v]) => [p, buf(v)])) }]
   const tags = {}
@@ -430,7 +440,7 @@ test('bad inputs and bad skill metadata warn and write null, surface takes its d
   for (const f of ['platforms', 'guide', 'surface.embedded', 'surface.mcp', 'skills[0].summary', 'skills[0].platforms']) {
     assert.ok(fields.includes(f), `${f} is warned about: ${fields}`)
   }
-  assert.ok(logs.some((l) => /^::warning::guide: form-error/.test(l)))
+  assert.ok(logs.some((l) => /^::warning title=skills-action::guide: form-error/.test(l)))
 })
 
 test('a bad binary falls back to the tool name', async () => {
@@ -461,7 +471,8 @@ test('another tool and the header of the marketplace stay untouched', async () =
       { name: 'zeta', description: 'Zeta', source: './plugins/zeta' },
     ],
   }
-  const gh = fakeGitHub({ marketplace })
+  // The entry of indexit belongs to the repository of its card.
+  const gh = fakeGitHub({ marketplace, hubFiles: { 'catalog/indexit/index.json': JSON.stringify({ repository_id: ID }) } })
   await run(gh)
   const market = gh.json('.claude-plugin/marketplace.json')
   const { plugins, ...header } = market
@@ -481,6 +492,8 @@ test('old skill folders and old catalog files of the tool are deleted', async ()
       'catalog/indexit/og.png': 'png',
       'catalog/indexit/icon.svg': '<svg/>',
       'catalog/indexit-pro/index.json': '{}',
+      // The old record names its repository.
+      'catalog/indexit/index.json': JSON.stringify({ repository_id: ID }),
     },
   })
   await run(gh)
@@ -718,44 +731,246 @@ test('does not tag an unverified commit', async () => {
 
 // --- identity and the gate -------------------------------------------------
 
-test('refuses when the hub has no PUB_SKILLS', async () => {
+test('refuses when the hub has no PUB_SKILLS, with the commands to share or create it', async () => {
   const gh = fakeGitHub({ gate: null })
-  await assert.rejects(run(gh), /PUB_SKILLS: the hub has no such variable/)
-  assert.equal(gh.calls.graphql, 0)
-})
-
-test('refuses a PUB_SKILLS that is not a JSON object of ids', async () => {
-  await assert.rejects(run(fakeGitHub({ gate: 'indexit=101' })), /PUB_SKILLS: not JSON/)
-  await assert.rejects(run(fakeGitHub({ gate: '[101]' })), /PUB_SKILLS: not a JSON object/)
-  await assert.rejects(run(fakeGitHub({ gate: '{"indexit":"101"}' })), /indexit is not a repository id/)
-})
-
-test('refuses a name the gate does not admit', async () => {
-  const gh = fakeGitHub({ gate: JSON.stringify({ zeta: OTHER_ID }) })
-  await assert.rejects(run(gh), /PUB_SKILLS: no entry for indexit/)
-  assert.equal(gh.calls.graphql, 0)
-  // The refusal carries the command for an owner of the hub's organization.
   await assert.rejects(run(gh), (err) => {
-    assert.match(err.message, /an owner of the organization of example\/skills runs: id=\$\(gh api repos\/octopot\/indexit --jq \.id\) && cur=\$\(gh variable get PUB_SKILLS --org example\) && \[ -n "\$cur" \] && gate=/)
-    assert.match(err.message, /\["indexit"\] as \$n/)
-    assert.match(err.message, /&& gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "\$gate"; then rerun the failed job$/)
+    assert.match(err.message, /^PUB_SKILLS: the hub has no such variable; an owner of the organization of example\/skills shares it with the showcase: gh api -X PUT orgs\/example\/actions\/variables\/PUB_SKILLS\/repositories\/\$\(gh api repos\/example\/skills -q \.id\); or, when the organization has none, creates it with the admission of octopot\/indexit: id=/)
+    assert.match(err.message, /then rerun the failed job$/)
     return true
   })
+  assert.equal(gh.calls.graphql, 0)
 })
 
-test('refuses a name admitted for another repository', async () => {
-  const gh = fakeGitHub({ gate: JSON.stringify({ indexit: OTHER_ID }) })
-  await assert.rejects(run(gh), /indexit is admitted for another repository, not octopot\/indexit/)
+test('refuses a PUB_SKILLS that is not a JSON object of ids, with fixed messages', async () => {
+  const FORM = 'the gate is {"<repository id>": "owner/repo"}'
+  for (const [gate, want] of [
+    ['indexit=101', 'PUB_SKILLS: not JSON'],
+    ['[101]', 'PUB_SKILLS: not a JSON object'],
+    ['null', 'PUB_SKILLS: not a JSON object'],
+    // The form before: names to integer ids. The message names no key.
+    [JSON.stringify({ indexit: ID, zeta: OTHER_ID }), `PUB_SKILLS: a key is not a repository id; ${FORM}`],
+    [JSON.stringify({ [ID]: ID }), `PUB_SKILLS: a value is not an owner/repo string; ${FORM}`],
+    [JSON.stringify({ '0101': SRC }), `PUB_SKILLS: a key is not a repository id; ${FORM}`],
+    [JSON.stringify({ '99999999999999999999': SRC }), `PUB_SKILLS: a key is not a repository id; ${FORM}`],
+    [JSON.stringify({ [ID]: 'octopot' }), `PUB_SKILLS: a value is not an owner/repo string; ${FORM}`],
+    [JSON.stringify({ [ID]: 'octopot/indexit; rm -rf /' }), `PUB_SKILLS: a value is not an owner/repo string; ${FORM}`],
+  ]) {
+    const gh = fakeGitHub({ gate })
+    await assert.rejects(run(gh), (err) => err.message === want, gate)
+    assert.equal(gh.calls.graphql, 0)
+  }
 })
 
-test('refuses an extra skill admitted for another repository or not at all', async () => {
-  const other = fakeGitHub({ gate: JSON.stringify({ indexit: ID, review: OTHER_ID }) })
-  other.source.files['skills/review/SKILL.md'] = REVIEW
-  await assert.rejects(run(other, { extraSkills: 'review' }), /review is admitted for another repository/)
-  const none = fakeGitHub({ gate: JSON.stringify({ indexit: ID }) })
-  none.source.files['skills/review/SKILL.md'] = REVIEW
-  await assert.rejects(run(none, { extraSkills: 'review' }), /no entry for review/)
-  assert.equal(other.calls.graphql + none.calls.graphql, 0)
+test('refuses a repository the gate does not admit, with the command of the admission', async () => {
+  const gh = fakeGitHub({ gate: JSON.stringify({ [OTHER_ID]: SRC }) })
+  await assert.rejects(run(gh), (err) => {
+    assert.match(err.message, /^PUB_SKILLS: octopot\/indexit \(101\) is not admitted to publish; an owner of the organization of example\/skills runs: id=\$\(gh api repos\/octopot\/indexit -q \.id\) && if cur=\$\(gh variable get PUB_SKILLS --org example 2>\/dev\/null\); then /)
+    // The pair of the id and owner/repo, written with PATCH (the sharing stays), or created for the hub alone.
+    assert.match(err.message, /jq -ce --arg id "\$id" --arg r octopot\/indexit 'if type == "object" and all\(to_entries\[\]; .*\) then \. \+ \{\(\$id\): \$r\} else error\("PUB_SKILLS is not in the form .*"\) end'\) && gh api -X PATCH orgs\/example\/actions\/variables\/PUB_SKILLS -f value="\$v" >\/dev\/null; /)
+    assert.match(err.message, /else gh api orgs\/example\/actions\/variables\/PUB_SKILLS 2>&1 >\/dev\/null \| grep -q 'HTTP 404' && v=\$\(jq -nc --arg id "\$id" --arg r octopot\/indexit '\{\(\$id\): \$r\}'\) && gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "\$v"; fi && /)
+    assert.match(err.message, /gh variable get PUB_SKILLS --org example \| jq -e --arg id "\$id" '\.\[\$id\] != null' >\/dev\/null; then rerun the failed job$/)
+    assert.doesNotMatch(err.message, /taken|another repository|indexit"\]/)
+    return true
+  })
+  assert.equal(gh.calls.graphql, 0)
+})
+
+test('admits the repository by its id alone: the value is for people, a mismatch is a warning of the gate', async () => {
+  const gh = fakeGitHub({ gate: JSON.stringify({ [ID]: 'octopot/old-name' }) })
+  const log = []
+  const out = await publish({ ...INPUTS }, { ...gh.deps(), log: (s) => log.push(s) })
+  assert.equal(out.changed, true)
+  assert.ok(!log.some((l) => l.startsWith('::notice::PUB_SKILLS')), 'not a notice')
+  const notice = log.filter((l) => l.startsWith('::warning title=PUB_SKILLS::PUB_SKILLS:'))
+  assert.equal(notice.length, 1, log.join('\n'))
+  assert.match(notice[0], /the value of the key of octopot\/indexit is not its owner\/repo \(renamed or moved\?\); the id admits it and the value decides nothing; an owner may update it: id=/)
+  // No value of the gate reaches the log.
+  assert.ok(!log.some((l) => l.includes('old-name')), log.join('\n'))
+  // The same owner/repo in another case is the same repository: no notice.
+  const quiet = []
+  await publish({ ...INPUTS }, { ...fakeGitHub({ gate: JSON.stringify({ [ID]: 'OctoPot/IndexIt' }) }).deps(), log: (s) => quiet.push(s) })
+  assert.ok(!quiet.some((l) => /^::(notice|warning)[^:]*::PUB_SKILLS/.test(l)), quiet.join('\n'))
+})
+
+test('under the action a warning is kept for Needs attention with its topic and command; a notice is not', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-attention-'))
+  const file = join(dir, 'attention.jsonl')
+  const saved = process.env[ATTENTION]
+  process.env[ATTENTION] = file
+  try {
+    const log = []
+    await publish({ ...INPUTS }, { ...fakeGitHub({ gate: JSON.stringify({ [ID]: 'octopot/old-name' }) }).deps(), log: (s) => log.push(s) })
+    const [w, ...rest] = kept(file)
+    assert.deepEqual(rest, [], 'one warning: the gate')
+    assert.equal(w.title, 'PUB_SKILLS')
+    assert.equal(w.command, admission(HUB, SRC))
+    assert.ok(log.includes(annotation('warning', w.message, 'PUB_SKILLS')), 'the same warning is the annotation')
+    const block = attentionBlock([w])
+    assert.ok(block.startsWith('### Needs attention\n\n- **PUB_SKILLS**: PUB_SKILLS: the value of the key of octopot/indexit is not its owner/repo'), block)
+    assert.ok(block.endsWith(`an owner may update it: \`${w.command}\`\n\n`), block)
+    // a skipped pre-release only informs: a notice, nothing kept
+    rmSync(file, { force: true })
+    const skipped = []
+    await publish({ ...INPUTS, tag: 'v0.2.0-rc.1' }, { ...fakeGitHub().deps(), log: (s) => skipped.push(s) })
+    assert.ok(skipped.some((l) => l.startsWith('::notice::skip:')))
+    assert.deepEqual(kept(file), [])
+  } finally {
+    if (saved === undefined) delete process.env[ATTENTION]
+    else process.env[ATTENTION] = saved
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('annotations escape their data and the title; the block keeps a command whole', () => {
+  assert.equal(annotation('warning', 'a%b\r\nc: d, e', 'PUB:X,Y%'), '::warning title=PUB%3AX%2CY%25::a%25b%0D%0Ac: d, e')
+  assert.equal(annotation('notice', 'nothing to do'), '::notice::nothing to do')
+  assert.equal(
+    attentionBlock([{ title: 'skills-action', message: 'run <it> *now*: echo `x`', command: 'echo `x`' }, { title: 'T', message: 'set the input', command: 'gh x' }]),
+    '### Needs attention\n\n- **skills-action**: run \\<it\\> \\*now\\*: `` echo `x` ``\n- **T**: set the input `gh x`\n\n',
+  )
+  assert.equal(attentionBlock([]), '')
+})
+
+test('an extra skill needs no entry in the gate: the repository is admitted once', async () => {
+  const gh = fakeGitHub({ gate: JSON.stringify({ [ID]: SRC }) })
+  gh.source.files['skills/review/SKILL.md'] = REVIEW
+  const out = await run(gh, { extraSkills: 'review' })
+  assert.equal(out.changed, true)
+  assert.deepEqual(Object.keys(JSON.parse(out['skills-digests'])), ['indexit', 'review'])
+})
+
+// --- ownership.yml --------------------------------------------------------
+
+test('the first publication claims the name in ownership.yml, in the same commit as the record', async () => {
+  const gh = fakeGitHub()
+  const said = []
+  const out = await publish({ ...INPUTS }, { ...gh.deps(), log: (l) => said.push(l) })
+  assert.equal(out.changed, true)
+  assert.equal(gh.commits.length, 2)
+  assert.equal(gh.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(said.includes('::notice::ownership.yml: indexit is claimed for octopot/indexit (repository 101) by this publication'), said.join('\n'))
+  // Its line, its id: a publication again changes nothing of the file.
+  assert.equal((await run(gh)).changed, false)
+  // A dry run says what it would claim and writes nothing.
+  const dry = fakeGitHub()
+  const told = []
+  await publish({ ...INPUTS, dryRun: true }, { ...dry.deps(), log: (l) => told.push(l) })
+  assert.equal(dry.calls.graphql, 0)
+  assert.ok(told.includes('  write ownership.yml'), told.join('\n'))
+  assert.ok(told.includes('::notice::dry run: ownership.yml: indexit is claimed for octopot/indexit (repository 101) by this publication'))
+})
+
+test('a name reserved for the repository publishes; its label is written again when the repository was renamed', async () => {
+  const reserved = fakeGitHub({ ownership: 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n' })
+  assert.equal((await run(reserved)).changed, true)
+  assert.equal(reserved.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(!reserved.paths(reserved.commits[0]).includes('catalog/indexit/index.json'))
+  // The label is for people: the id decides, the label follows the repository.
+  const renamed = fakeGitHub({ ownership: 'indexit: {"101": "octopot/old-name"}\nzeta: {"202": "example/zeta"}\n' })
+  const said = []
+  await publish({ ...INPUTS }, { ...renamed.deps(), log: (l) => said.push(l) })
+  assert.equal(renamed.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(said.includes('::notice::ownership.yml: the line of indexit names octopot/old-name; this publication writes octopot/indexit, the owner/repo of repository 101 now'), said.join('\n'))
+  assert.ok(!said.some((l) => l.startsWith('::warning') && l.includes('ownership.yml')))
+})
+
+test('refuses a name ownership.yml gives to another repository, whatever the gate admits', async () => {
+  const gh = fakeGitHub({ ownership: 'indexit: {"202": "example/zeta"}\nzeta: {"202": "example/zeta"}\n' })
+  await assert.rejects(run(gh), (err) => err.message === 'indexit is held by example/zeta (repository 202) in ownership.yml; choose another name, or a maintainer moves the line')
+  assert.equal(gh.calls.graphql, 0)
+  // A publication of another repository after the first one: the claim holds.
+  const card = fakeGitHub()
+  await run(card)
+  const taken = fakeGitHub({ repo: { ...REPO, id: OTHER_ID, full_name: 'example/indexit' }, gate: JSON.stringify({ [ID]: SRC, [OTHER_ID]: 'example/indexit' }) })
+  taken.commits.splice(0, taken.commits.length, ...card.commits)
+  Object.assign(taken.tags, card.tags)
+  const before = taken.commits.length
+  await assert.rejects(run(taken, { callerId: String(OTHER_ID) }, OTHER_ID), /^Error: indexit is held by octopot\/indexit \(repository 101\) in ownership\.yml; choose another name, or a maintainer moves the line$/)
+  assert.equal(taken.commits.length, before)
+})
+
+test('ownership.yml fails closed: missing or malformed, the publication is refused', async () => {
+  for (const [ownership, message] of [
+    [null, 'ownership.yml is missing; every showcase holds its names in it'],
+    ['zeta: {"202": "example/zeta"}', 'ownership.yml:1: expected <name>: {"<repository id>": "owner/repo"}'],
+    ['zeta: {"202": "example/zeta"}\nindexit: {"101": "octopot/indexit"}\n', 'ownership.yml:2: indexit is out of order; lines are sorted by name'],
+  ]) {
+    const gh = fakeGitHub({ ownership })
+    await assert.rejects(run(gh), (err) => err.message === message, message)
+    assert.equal(gh.calls.graphql, 0)
+  }
+})
+
+test('a name without a line is not claimed over records of another repository or records that name none', async () => {
+  // Records of another repository and no line: the showcase is inconsistent.
+  for (const [hubFiles, path] of [
+    [{ 'catalog/indexit/index.json': JSON.stringify({ repository_id: OTHER_ID }) }, 'catalog/indexit/index.json'],
+    [{ 'history/indexit/v0.1.0.json': JSON.stringify({ repository_id: OTHER_ID, tag: 'v0.1.0' }) }, 'history/indexit/v0.1.0.json'],
+  ]) {
+    const gh = fakeGitHub({ hubFiles })
+    await assert.rejects(run(gh), (err) => err.message === `${path}: repository 202 holds records of indexit, and ownership.yml has no line of indexit; the showcase is inconsistent: a maintainer adds the line of indexit or removes the records, then publish again`, path)
+    assert.equal(gh.calls.graphql, 0)
+  }
+  // A record that names no repository: not read as free.
+  for (const [hubFiles, path] of [
+    [{ 'catalog/indexit/index.json': '{', 'history/indexit/v0.1.0.json': JSON.stringify({ repository_id: ID }) }, 'catalog/indexit/index.json'],
+    [{ 'catalog/indexit/index.json': JSON.stringify({ schema: 1, repository: SRC }) }, 'catalog/indexit/index.json'],
+    [{ 'history/indexit/v0.1.0.json': JSON.stringify({ tag: 'v0.1.0' }) }, 'history/indexit/v0.1.0.json'],
+    [{ 'history/indexit/notes.txt': 'x' }, 'history/indexit/notes.txt'],
+  ]) {
+    const gh = fakeGitHub({ hubFiles })
+    await assert.rejects(run(gh), (err) => err.message === `${path}: no repository id can be read from it; the records of indexit are not readable: a maintainer repairs or removes them, then publish again`, path)
+    assert.equal(gh.calls.graphql, 0)
+  }
+  // Something of the name and no record of its repository.
+  const PROV = 'plugins/indexit/provenance.json'
+  for (const [opts, where] of [
+    [{ hubFiles: { [PROV]: JSON.stringify({ schema: 1, tool: 'indexit', version: '0.1.0', source: { repository: SRC, tag: 'v0.1.0', commit: SHA2, path: 'skills/indexit' } }) } }, PROV],
+    [{ hubFiles: { 'catalog/indexit/og.png': 'png' } }, 'catalog/indexit/og.png'],
+    [{ marketplace: { ...MARKETPLACE, plugins: [...MARKETPLACE.plugins, { name: 'indexit', description: 'x', source: './plugins/indexit' }] } }, 'an entry indexit of .claude-plugin/marketplace.json'],
+    [{ marketplace: null, hubFiles: { '.claude-plugin/marketplace.json': '{' } }, 'an unreadable .claude-plugin/marketplace.json'],
+  ]) {
+    const gh = fakeGitHub(opts)
+    await assert.rejects(run(gh), (err) => err.message === `indexit has records but no line in ownership.yml (${where}), and no record of indexit gives its repository id; the showcase is inconsistent: a maintainer adds the line of indexit or removes the records, then publish again`, where)
+    assert.equal(gh.calls.graphql, 0)
+  }
+  // Records of this repository and no line: the line is added.
+  const own = fakeGitHub({ hubFiles: { 'history/indexit/v0.1.0.json': JSON.stringify({ repository_id: ID, tag: 'v0.1.0' }) } })
+  assert.equal((await run(own)).changed, true)
+  assert.equal(own.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  // A record of another repository under this repository's line: never overwritten.
+  const mixed = fakeGitHub({ ownership: 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n', hubFiles: { 'catalog/indexit/index.json': JSON.stringify({ repository_id: OTHER_ID }) } })
+  await assert.rejects(run(mixed), (err) => err.message === 'catalog/indexit/index.json: repository 202 does not hold indexit; ownership.yml gives it to octopot/indexit (101); the showcase is inconsistent: a maintainer fixes the record or the line, then publish again')
+  assert.equal(mixed.calls.graphql, 0)
+})
+
+test('ownership.yml is read again on the main each attempt writes on: a claim that lands first refuses', async () => {
+  const gh = fakeGitHub()
+  const graphql = gh.api.graphql
+  let once = true
+  gh.api.graphql = async (...args) => {
+    if (once) {
+      once = false
+      gh.commits.push({ oid: 'theirs', files: { ...gh.head().files, 'ownership.yml': buf('indexit: {"202": "example/zeta"}\nzeta: {"202": "example/zeta"}\n') } })
+    }
+    return graphql(...args)
+  }
+  await assert.rejects(run(gh), /^Error: indexit is held by example\/zeta \(repository 202\) in ownership\.yml/)
+  assert.equal(gh.head().oid, 'theirs')
+  assert.deepEqual(gh.tags, {})
+  // A claim of another name that lands first is kept: the line is added to the file at the new head.
+  const other = fakeGitHub()
+  const g2 = other.api.graphql
+  let first = true
+  other.api.graphql = async (...args) => {
+    if (first) {
+      first = false
+      other.commits.push({ oid: 'theirs', files: { ...other.head().files, 'ownership.yml': buf('alpha: {"303": "example/alpha"}\nzeta: {"202": "example/zeta"}\n') } })
+    }
+    return g2(...args)
+  }
+  assert.equal((await run(other)).changed, true)
+  assert.equal(other.text('ownership.yml'), 'alpha: {"303": "example/alpha"}\nindexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
 })
 
 test('refuses a caller other than the source repository', async () => {
@@ -990,11 +1205,10 @@ test('reads PUB_SKILLS as a variable of the hub itself too', async () => {
   assert.equal((await run(gh)).changed, true)
 })
 
-test('refuses names that are not skill names, in the tool, the extra skills and the gate', async () => {
+test('refuses names that are not skill names, in the tool and the extra skills', async () => {
   await assert.rejects(run(fakeGitHub(), { tool: 'Bad_Name' }), /tool: Bad_Name is not a skill name/)
   await assert.rejects(run(fakeGitHub(), { extraSkills: '42' }), /extra-skills: 42 is not a skill name/)
   await assert.rejects(run(fakeGitHub(), { tool: 'a'.repeat(65) }), /is not a skill name/)
-  await assert.rejects(run(fakeGitHub({ gate: JSON.stringify({ indexit: 101, Bad_Key: 101 }) })), /PUB_SKILLS: Bad_Key is not a skill name/)
 })
 
 test('refuses a tool-version-range that is not one line', async () => {
@@ -1002,9 +1216,11 @@ test('refuses a tool-version-range that is not one line', async () => {
   await assert.rejects(run(gh), /tool-version-range: separate the comparators with one space/)
 })
 
-test('a name that is a property of every object is not admitted by it', async () => {
-  const gh = fakeGitHub({ gate: JSON.stringify({ indexit: 101 }) })
-  await assert.rejects(run(gh, { extraSkills: 'constructor' }), /PUB_SKILLS: no entry for constructor/)
+test('a key that is a property of every object admits no one', async () => {
+  for (const repo of [{ ...REPO, id: 'constructor' }, { ...REPO, id: '__proto__' }]) {
+    const gh = fakeGitHub({ repo, gate: JSON.stringify({ [OTHER_ID]: 'example/zeta' }) })
+    await assert.rejects(run(gh, { callerId: '' }, SRC), /PUB_SKILLS: octopot\/indexit \((constructor|__proto__)\) is not admitted to publish/)
+  }
 })
 
 test('refuses a tool-version-range with a new line or a white space other than one space', async () => {

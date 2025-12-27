@@ -44,7 +44,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.3.4
+        uses: octomation/skills-action@v0.4.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -69,9 +69,10 @@ Before the first release:
    `metadata.version` equal to the release tag without `v`,
    `metadata.tool` and `metadata.tool-version-range`; `metadata.summary` and
    `metadata.platforms` are optional.
-2. An owner of the hub's organization admits the tool and each extra skill in
-   the hub's variable `PUB_SKILLS`, `{"<name>": <repository id>}`. Without it
-   `publish` refuses and its message carries the command that admits them.
+2. An owner of the hub's organization admits the tool's repository in the
+   hub's variable `PUB_SKILLS`, `{"<repository id>": "owner/repo"}`: one key
+   per repository, whatever it publishes; the value is for people. Without
+   it `publish` refuses and its message carries the command that admits it.
 3. The GitHub App of `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`
    is installed on the hub with Contents: write and Variables: read.
 
@@ -90,15 +91,15 @@ is specific to skills.
 | Input | Default | |
 |:------|:--------|:--|
 | `command` | `publish` | `publish`, `check` or `link`; `vet`, `discovery`, `inspect` in the hub |
-| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and its key in `PUB_SKILLS`; required |
+| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and of its plugin in the hub, which belongs to one repository, its line in the hub's `ownership.yml`; required |
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself; declared, not verified |
 | `binary` | the tool | the binary that installs them, when `embedded` is `true` |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
-| `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1. `check` with it and `token` checks the gate |
-| `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
+| `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1. `check` with it says where the plugin name stands in its `ownership.yml`, and with `token` checks the gate too |
+| `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate, and `ownership.yml` of a private hub |
 | `tag` | | `publish`, `link`: the release tag, `vX.Y.Z`; empty: the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release), resolved through the API; `check`: the tag to come, empty: the pushed tag on a tag push |
 | `links` | | `publish`: the links of the other channels of the release, a JSON array of their `#…Ref`, as the job `links` gathers them (`jq -s '.' .hub-links/*.json`); they become the card's `neighbors`, the link to this showcase dropped |
 | `dry-run` | `false` | `publish`: `true` reads and checks everything, prints what it would commit and tag, and writes nothing |
@@ -119,9 +120,10 @@ is specific to skills.
 | `link` | link | JSON of the link, `#SkillsRef` of the contract: `type`, `showcase`, `name`, `tag`, `skills` |
 
 `publish` refuses on the showcase, identity and the artifact: a showcase
-without `hugs.json`, of another type or of an older contract, a name not
-admitted in `PUB_SKILLS` or admitted for another repository, a repository
-other than the workflow's, an unsigned or lightweight tag, a missing GitHub
+without `hugs.json`, of another type or of an older contract, a repository
+whose id is not a key of `PUB_SKILLS` or a gate not of its form, a plugin
+name another repository holds in the showcase's `ownership.yml`, or a
+showcase without that file, a repository other than the workflow's, an unsigned or lightweight tag, a missing GitHub
 release, a skill that breaks the contract or whose `metadata.version` is not
 the tag, links that are not an array of the contract's links or name one
 showcase of one type twice. A card or a file of a version that does not pass
@@ -144,8 +146,9 @@ node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3
 
 The repository comes from the `origin` of the working copy or
 `--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
-`--hub owner/name` with `CATALOG_TOKEN` checks the gate and the showcase's
-`hugs.json` too.
+`--hub owner/name` says where the plugin name stands in the showcase's
+`ownership.yml` (yours, free or held); with `CATALOG_TOKEN` it checks the
+gate and the showcase's `hugs.json` too.
 
 ## 🔗 Link for the other channels
 
@@ -163,8 +166,7 @@ versions of every tool already in the showcase, then reviews and commits them:
 
 ```bash
 node bin/octolab-skills.mjs describe ../skills \
-  --links brew.links.json --links install.links.json \
-  --gate gate.json
+  --links brew.links.json --links install.links.json
 ```
 
 See [Describe](https://skills-action.octolab.org/describe/).
@@ -174,7 +176,10 @@ See [Describe](https://skills-action.octolab.org/describe/).
 `vet` checks every card against `#SkillsRecord` and every file of a version
 against `#SkillsVersion` of the package in `schema/hugs/`, and the inventory
 against the card: `provenance.json` and its digests, `plugin.json`,
-`marketplace.json`, the files of versions and the tags. It reads files only
+`marketplace.json`, the files of versions and the tags; and `ownership.yml`,
+the names the showcase holds: every plugin name with records has a line,
+and every card and file of a version names the repository id of its line.
+It reads files only
 and needs `cue` v0.18.0, which the action installs and verifies itself. A
 card or a file of a version of the contract before, which v0.3.3 and earlier
 wrote, is refused in both modes: the tool publishes again with this
@@ -182,7 +187,7 @@ version.
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: vet
     mode: transition # or strict, once every tool has published with this version
@@ -192,6 +197,16 @@ version.
 |:------|:--------|:--|
 | `path` | `.` | showcase checkout |
 | `mode` | `transition` | `transition` accepts, under a derived card, the `plugin.json` and the marketplace entry an old pin wrote, as warnings; `strict` the rule only |
+
+### ownership.yml
+
+The showcase holds its plugin names in `ownership.yml` at its root, one
+line per name, sorted, `<name>: {"<repository id>": "owner/repo"}`; the id
+decides and the label is for people. The first publication of a name
+claims it, in the same commit as its record; a maintainer reserves a name
+by adding its line by hand; only removing the line frees a name, and a
+revoke does not. `PUB_SKILLS` never reads it. See
+[ownership.yml](https://skills-action.octolab.org/publish/#ownershipyml).
 
 ## 🧭 Discovery in the hub
 
@@ -203,7 +218,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -217,7 +232,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.3.4
+  uses: octomation/skills-action@v0.4.0
   with:
     command: inspect
     tool: maintainer
@@ -242,15 +257,27 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 The skill `skills-action` connects a tool repository to the hub: it adds the
 hub blocks to `AGENTS.md`, writes `cd.hub.yml`, the job `hub` of the release
 workflow and the job `hub-check` of CI, names what is left to people (the
-GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
+GitHub App and the admission of the repository in `PUB_SKILLS`) and runs
+`check`. Its
 `revoke.mjs` takes tools off the hub. Both name the showcase, `--hub` and
 `--hub-repository`: the skill knows none of its own. This repository
 publishes the skill itself; install it from the showcase, or copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.4.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.4/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.4.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.4.0/skills/skills-action
 ```
+
+## 🧭 Coming from v0.3.4
+
+v0.4.0 changes the form of the gate: `PUB_SKILLS` admits repositories by id,
+`{"<repository id>": "owner/repo"}`, and holds no names; a gate of the form
+before is refused. A plugin name belongs to the repository of its line in
+the showcase's `ownership.yml`, which the first publication claims and only
+removing the line frees; the showcase must hold the file before v0.4.0
+publishes there. A skill name is unique inside its plugin only. `describe` takes no `--gate`,
+and `revoke.mjs` prints the command that withdraws a repository instead of
+editing the gate. See [Migrating](https://skills-action.octolab.org/migrate/).
 
 ## 🧭 Coming from v0.3.3
 

@@ -17,7 +17,7 @@ import { vetValue } from '../schema/contract.mjs'
 import { report, vet } from '../schema/vet.mjs'
 import { check } from '../scripts/check.mjs'
 import { cueDir, ensureCue } from '../scripts/cue.mjs'
-import { describe, run } from '../scripts/describe.mjs'
+import { describe, parseArgs, run } from '../scripts/describe.mjs'
 import { localHub } from '../scripts/hub.mjs'
 import { publish } from '../scripts/publish.mjs'
 import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
@@ -29,7 +29,8 @@ const E2E = join(F, 'e2e')
 const TOOLS = ['indexit', 'maintainer', 'reminders']
 // The name of the showcase: a local one has no name of its own.
 const HUB = 'octolab/skills'
-const GATE = { indexit: 1230552290, maintainer: 325270885, review: 325270885, reminders: 1477481831, sync: 1477481831 }
+// The gate admits publishers: repository id → owner/repo, no names.
+const GATE = { 1230552290: 'octopot/indexit', 325270885: 'octomation/maintainer', 1477481831: 'tact-app/reminders' }
 // vet runs cue by name, as a hub does: the cue of ensureCue goes first on
 // PATH (the pinned download when PATH has another version), so no other cue
 // found by name runs.
@@ -73,9 +74,11 @@ const hubCopy = (state = null) => {
 }
 
 const index = snapshotIndex(SNAPS)
-const sourceFor = (id) => {
-  const dir = index.byId.get(String(id))
-  if (!dir) throw new Error(`no snapshot of repository ${id}`)
+// A repository by its id, or by its owner/name (describe reads a tool
+// without a card by the name of its provenance.json).
+const sourceFor = (ref) => {
+  const dir = String(ref).includes('/') ? index.byName.get(String(ref).toLowerCase()) : index.byId.get(String(ref))
+  if (!dir) throw new Error(`no snapshot of repository ${ref}`)
   return snapshotSource(dir)
 }
 
@@ -119,12 +122,13 @@ test('describe over the hub as it is gives the records of the catalog stub as-is
   // them to the rule, describe does not.
   const manifests = (dir) => [join('.claude-plugin', 'marketplace.json'), ...TOOLS.map((t) => join('plugins', t, '.claude-plugin', 'plugin.json'))].map((rel) => readFileSync(join(dir, rel), 'utf8'))
   const before = manifests(root)
-  const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
+  const res = await run({ root }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.deepEqual(res.skipped, [])
   assert.deepEqual(res.described, TOOLS.map((tool) => ({ tool, action: 'replaced-by-derived' })))
   assert.deepEqual(manifests(root), before)
+  // ownership.yml gets the line of every tool it describes.
   for (const rel of STATE_FILES('as-is')) {
-    if (rel.endsWith('.txt') || !rel.startsWith('catalog')) continue
+    if (rel.endsWith('.txt') || !(rel.startsWith('catalog') || rel === 'ownership.yml')) continue
     const [got, want] = [readFileSync(join(root, rel)), readFileSync(join(E2E, 'hub', 'states', 'as-is', rel))]
     if (rel.endsWith('.json')) assert.equal(anyVersion(got), anyVersion(want), `${rel}: bytes`)
     else assert.ok(got.equals(want), `${rel}: bytes`)
@@ -152,7 +156,7 @@ test('describe over the hub as it is gives the records of the catalog stub as-is
   assert.equal(strict.problems.length, 3 * TOOLS.length + TOOLS.length)
   assert.match(strict.summary, /, mode strict$/)
   assert.ok(res.warnings.some((w) => w.code === 'no-declaration'))
-  const again = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
+  const again = await run({ root }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.equal(again.changes.size, 0, 'a second run changes nothing')
 })
 
@@ -160,7 +164,7 @@ test('describe commits nothing; with --out it leaves the checkout as it was', as
   const root = hubCopy()
   const before = readFileSync(join(root, 'catalog', 'indexit', 'index.json'))
   const out = mkdtempSync(join(tmpdir(), 'skills-out-'))
-  const res = await run({ root, gate: GATE, out }, { sourceFor, git: noTags, log: quiet, write: quiet })
+  const res = await run({ root, out }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.ok(res.ok)
   assert.ok(readFileSync(join(root, 'catalog', 'indexit', 'index.json')).equals(before))
   assert.ok(!existsSync(join(root, 'history')))
@@ -175,16 +179,17 @@ test('describe reports a failed check of the working copy', async () => {
   mkdirSync(join(root, 'plugins', 'stray', '.claude-plugin'), { recursive: true })
   writeFileSync(join(root, 'plugins', 'stray', '.claude-plugin', 'plugin.json'), '{"name":"stray"}\n')
   const out = []
-  const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: (s) => out.push(s) })
+  const res = await run({ root }, { sourceFor, git: noTags, log: quiet, write: (s) => out.push(s) })
   assert.equal(res.ok, false)
   assert.match(out.join(''), /FAIL/)
 })
 
 test('describe isolates a tool it cannot describe', async () => {
   const root = hubCopy()
-  const { maintainer, ...gate } = GATE
-  const res = await describe({ root, gate }, { sourceFor, git: noTags, log: quiet })
-  assert.deepEqual(res.skipped, [{ tool: 'maintainer', reason: 'PUB_SKILLS has no entry for maintainer' }])
+  // The repository of maintainer cannot be read.
+  const partial = (ref) => (/maintainer|^325270885$/i.test(String(ref)) ? assert.fail(`no repository ${ref}`) : sourceFor(ref))
+  const res = await describe({ root }, { sourceFor: partial, git: noTags, log: quiet })
+  assert.deepEqual(res.skipped, [{ tool: 'maintainer', reason: 'error: no repository octomation/maintainer' }])
   assert.deepEqual(res.described.map((d) => d.tool), ['indexit', 'reminders'])
   assert.ok(![...res.changes.keys()].some((p) => p.includes('/maintainer/')))
   // The marketplace keeps maintainer's entry as it was.
@@ -196,7 +201,7 @@ test('describe skips a record of a newer schema', async () => {
   const root = hubCopy('as-is')
   const path = join(root, 'catalog', 'indexit', 'index.json')
   writeFileSync(path, JSON.stringify({ ...json(path), schema: 3 }))
-  const res = await describe({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet })
+  const res = await describe({ root }, { sourceFor, git: noTags, log: quiet })
   assert.deepEqual(res.skipped.map((s) => s.tool), ['indexit'])
   assert.match(res.skipped[0].reason, /schema 3/)
   assert.ok(![...res.changes.keys()].some((p) => p.includes('/indexit/')))
@@ -205,7 +210,7 @@ test('describe skips a record of a newer schema', async () => {
 test('describe over the stub states: a derived record is written again, a published one is kept', async () => {
   for (const state of ['as-is', 'target']) {
     const root = hubCopy(state)
-    const res = await describe({ root, gate: GATE }, { sourceFor: state === 'as-is' ? sourceFor : targetSourceFor, git: noTags, log: quiet })
+    const res = await describe({ root }, { sourceFor: state === 'as-is' ? sourceFor : targetSourceFor, git: noTags, log: quiet })
     assert.deepEqual(res.skipped, [], state)
     for (const { tool, action } of res.described) {
       const rec = json(join(root, 'catalog', tool, 'index.json'))
@@ -228,7 +233,7 @@ test('describe keeps a published record even when the repository changed: a publ
     if (String(id) !== '325270885') return s
     return { ...s, repo: async () => ({ ...(await s.repo()), description: '🧰 Something new.', topics: ['kind--cli', 'theme--dev-workflow', 'go'] }) }
   }
-  const res = await describe({ root, tool: 'maintainer', gate: GATE }, { sourceFor: changed, git: noTags, log: quiet })
+  const res = await describe({ root, tool: 'maintainer' }, { sourceFor: changed, git: noTags, log: quiet })
   assert.deepEqual(res.described, [{ tool: 'maintainer', action: 'kept' }])
   assert.equal(res.changes.get('catalog/maintainer/index.json'), undefined)
 })
@@ -244,12 +249,12 @@ test('describe puts the neighbours of the links files into a derived record', as
     // matched by the name when the id differs; any case
     { 1: { repository: 'OCTOPOT/indexit', ...install }, 2: { repository: 'octopot/indexit', ...own } },
   ]
-  const res = await describe({ root, gate: GATE, links, repository: HUB }, { sourceFor, git: noTags, log: quiet })
+  const res = await describe({ root, links, repository: HUB }, { sourceFor, git: noTags, log: quiet })
   assert.deepEqual(JSON.parse(res.changes.get('catalog/maintainer/index.json')).neighbors, [brew])
   assert.deepEqual(JSON.parse(res.changes.get('catalog/indexit/index.json')).neighbors, [install])
   assert.deepEqual(JSON.parse(res.changes.get('catalog/reminders/index.json')).neighbors, [])
   // A link of no contract: a warning, and the card has no neighbours.
-  const bad = await describe({ root: hubCopy(), gate: GATE, links: [{ 325270885: { repository: 'octomation/maintainer', ...brew, url: 'https://brew.octolab.org/maintainer/' } }], repository: HUB }, { sourceFor, git: noTags, log: quiet })
+  const bad = await describe({ root: hubCopy(), links: [{ 325270885: { repository: 'octomation/maintainer', ...brew, url: 'https://brew.octolab.org/maintainer/' } }], repository: HUB }, { sourceFor, git: noTags, log: quiet })
   assert.deepEqual(JSON.parse(bad.changes.get('catalog/maintainer/index.json')).neighbors, [])
   assert.ok(bad.warnings.some((w) => w.tool === 'maintainer' && w.code === 'neighbors' && /not the links of contract 1/.test(w.detail)))
 })
@@ -258,10 +263,21 @@ for (const tool of TOOLS) {
   test(`publish ${tool} at its tag gives the published example`, async () => {
     const root = hubCopy()
     for (const d of ['plugins', 'catalog']) rmSync(join(root, d, tool), { recursive: true, force: true })
+    // Nothing of the tool is left in the showcase, its entry of the marketplace neither: a first publication.
+    const mpath = join(root, '.claude-plugin', 'marketplace.json')
+    const m = json(mpath)
+    writeFileSync(mpath, JSON.stringify({ ...m, plugins: m.plugins.filter((e) => e.name !== tool) }, null, 2) + '\n')
+    // ownership.yml holds the other tools: the first publication claims the name.
+    const lines = readFileSync(join(E2E, 'hub', 'states', 'target', 'ownership.yml'), 'utf8')
+    writeFileSync(join(root, 'ownership.yml'), lines.split('\n').filter((l) => !l.startsWith(`${tool}: `)).join('\n'))
     const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
     const p = publisher(tool)
-    const out = await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: p.source, hub, log: quiet, wait: async () => {} })
+    const said = []
+    const out = await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: p.source, hub, log: (l) => said.push(l), wait: async () => {} })
     assert.equal(out.changed, true)
+    assert.equal(readFileSync(join(root, 'ownership.yml'), 'utf8'), lines)
+    assert.ok(hub.commits[0].paths.includes('ownership.yml'))
+    assert.ok(said.includes(`::notice::ownership.yml: ${tool} is claimed for ${(await p.source.repo()).full_name} (repository ${p.id}) by this publication`), said.join('\n'))
     assert.equal(out['catalog-tag'], `${tool}--${p.tag}`)
     assert.equal(anyVersion(readFileSync(join(root, 'catalog', tool, 'index.json'))), anyVersion(readFileSync(join(p.P, 'expected.json'))))
     assert.ok(readFileSync(join(root, 'catalog', tool, 'thumb.png')).equals(readFileSync(join(p.P, 'thumb.png'))))
@@ -294,7 +310,7 @@ for (const tool of TOOLS) {
 }
 
 test('publish refuses the same version with other content: a published release is frozen', async () => {
-  const root = hubCopy()
+  const root = hubCopy('as-is')
   const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
   const p = publisher('indexit')
   await assert.rejects(
@@ -304,24 +320,39 @@ test('publish refuses the same version with other content: a published release i
   assert.equal(hub.commits.length, 0)
 })
 
-test('publish refuses a name the gate does not admit for the repository', async () => {
+test('publish refuses a repository the gate does not admit, and an old form of the gate', async () => {
   const root = hubCopy()
   rmSync(join(root, 'plugins', 'maintainer'), { recursive: true })
   const p = publisher('maintainer')
   for (const [gate, re] of [
-    [null, /PUB_SKILLS: the hub has no such variable/],
-    ['[1]', /PUB_SKILLS: not a JSON object/],
-    [JSON.stringify({ ...GATE, review: GATE.indexit }), /review is admitted for another repository, not octomation\/maintainer/],
-    [JSON.stringify({ maintainer: GATE.maintainer }), /no entry for review/],
+    [null, /^Error: PUB_SKILLS: the hub has no such variable; then rerun the failed job$/],
+    ['[1]', /^Error: PUB_SKILLS: not a JSON object$/],
+    // The form of v0.3.4 and earlier: names to ids.
+    [JSON.stringify({ maintainer: 325270885, review: 325270885 }), /^Error: PUB_SKILLS: a key is not a repository id; the gate is \{"<repository id>": "owner\/repo"\}$/],
+    [JSON.stringify({ 1230552290: 'octopot/indexit' }), /^Error: PUB_SKILLS: octomation\/maintainer \(325270885\) is not admitted to publish; then rerun the failed job$/],
   ]) {
     const hub = localHub(root, { variables: gate === null ? {} : { PUB_SKILLS: gate } })
     await assert.rejects(publish({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet }), re)
+    assert.equal(hub.commits.length, 0)
   }
+})
+
+test('publish refuses a plugin name ownership.yml gives to another repository; no gate is involved', async () => {
+  const root = withHistory(hubCopy('target'))
+  // indexit's repository, admitted, publishes its skills as the plugin maintainer.
+  const p = publisher('indexit')
+  const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
+  const source = { ...p.source, dir: async (path, ref) => p.source.dir(path.replace('skills/maintainer', 'skills/indexit'), ref) }
+  await assert.rejects(
+    publish({ catalog: HUB, tool: 'maintainer', tag: p.tag }, { source, hub, log: quiet }),
+    /^Error: maintainer is held by octomation\/maintainer \(repository 325270885\) in ownership\.yml; choose another name, or a maintainer moves the line$/,
+  )
+  assert.equal(hub.commits.length, 0)
 })
 
 test('the full migration: publish all three after describe, then vet', async () => {
   const root = hubCopy()
-  const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
+  const res = await run({ root }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.deepEqual(res.skipped, [])
   const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
   for (const tool of TOOLS) {
@@ -340,7 +371,7 @@ test('the full migration: publish all three after describe, then vet', async () 
   }
   const checked = vet({ hub: root })
   assert.ok(checked.ok, checked.problems.join('\n'))
-  const after = await describe({ root, gate: GATE }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
+  const after = await describe({ root }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
   assert.deepEqual(after.described.map((d) => d.action), ['kept', 'kept', 'kept'])
   assert.equal(after.changes.size, 0)
 })
@@ -348,7 +379,10 @@ test('the full migration: publish all three after describe, then vet', async () 
 test('vet refuses the states of the showcase before describe and publish, naming the fix', async () => {
   // The hand-written records of the showcase as it was.
   const base = vet({ hub: hubCopy() })
-  assert.deepEqual(base.problems.filter((p) => !OLD_MANIFEST.test(p)), TOOLS.map((t) => `catalog/${t}/index.json: not of contract 1: it carries link or publisher, as the records of skills-action v0.3.3 and earlier and the hand-written ones before them; publish ${t} again with this version`))
+  assert.deepEqual(base.problems.filter((p) => !OLD_MANIFEST.test(p)), [
+    ...TOOLS.map((t) => `catalog/${t}/index.json: not of contract 1: it carries link or publisher, as the records of skills-action v0.3.3 and earlier and the hand-written ones before them; publish ${t} again with this version`),
+    'ownership.yml is missing; every showcase holds its names in it',
+  ])
   // The cards of as-is and target without the files of their versions.
   for (const state of ['as-is', 'target']) {
     const t = vet({ hub: hubCopy(state) })
@@ -361,6 +395,81 @@ test('vet refuses the states of the showcase before describe and publish, naming
   const prov = join(root, 'plugins', 'reminders', 'provenance.json')
   writeFileSync(prov, JSON.stringify({ ...json(prov), version: '0.1.1', source: { ...json(prov).source, tag: 'v0.1.1' } }, null, 2) + '\n')
   assert.deepEqual(vet({ hub: root }).problems, ['catalog/reminders/index.json: tag v0.1.0, provenance.json v0.1.1: the card is behind plugins/reminders; publish reminders again: run the Hubs workflow (cd.hub.yml) of tact-app/reminders by hand with an empty tag', 'plugins/reminders/.claude-plugin/plugin.json: version is "0.1.0", the rule gives "0.1.1"'])
+})
+
+test('vet: a plugin name belongs to the repository of its line in ownership.yml', async () => {
+  const ok = vet({ hub: withHistory(hubCopy('target')) })
+  assert.ok(ok.ok, ok.problems.join('\n'))
+  assert.match(ok.summary, /, 3 lines of ownership\.yml, /)
+  // A file of a version of another repository than the line.
+  const root = withHistory(hubCopy('target'))
+  const file = join(root, 'history', 'indexit', 'v0.4.2.json')
+  writeFileSync(file, JSON.stringify({ ...json(file), repository_id: 325270885 }, null, 2) + '\n')
+  assert.ok(vet({ hub: root }).problems.includes('history/indexit/v0.4.2.json: repository 325270885 does not hold indexit; ownership.yml gives it to octopot/indexit (1230552290)'))
+  // A card of another repository than the line, and its file with it.
+  const card = withHistory(hubCopy('target'))
+  for (const rel of ['catalog/reminders/index.json', 'history/reminders/v0.1.0.json']) writeFileSync(join(card, rel), JSON.stringify({ ...json(join(card, rel)), repository_id: 1230552290 }, null, 2) + '\n')
+  assert.deepEqual(vet({ hub: card }).problems, [
+    'catalog/reminders/index.json: repository 1230552290 does not hold reminders; ownership.yml gives it to tact-app/reminders (1477481831)',
+    'history/reminders/v0.1.0.json: repository 1230552290 does not hold reminders; ownership.yml gives it to tact-app/reminders (1477481831)',
+  ])
+  // A name with records and no line; the label decides nothing.
+  const bare = withHistory(hubCopy('target'))
+  writeFileSync(join(bare, 'ownership.yml'), 'indexit: {"1230552290": "someone/else"}\nmaintainer: {"325270885": "octomation/maintainer"}\n')
+  assert.deepEqual(vet({ hub: bare }).problems, ['reminders has records but no line in ownership.yml'])
+  // A line without records reserves a name: no message.
+  const reserved = withHistory(hubCopy('target'))
+  writeFileSync(join(reserved, 'ownership.yml'), readFileSync(join(reserved, 'ownership.yml'), 'utf8') + 'zeta: {"7": "acme/zeta"}\n')
+  assert.deepEqual(vet({ hub: reserved }).problems, [])
+  // The file is there and parses.
+  const missing = withHistory(hubCopy('target'))
+  rmSync(join(missing, 'ownership.yml'))
+  assert.deepEqual(vet({ hub: missing }).problems, ['ownership.yml is missing; every showcase holds its names in it'])
+  // a directory of that name is no file
+  mkdirSync(join(missing, 'ownership.yml'))
+  assert.deepEqual(vet({ hub: missing }).problems, ['ownership.yml is missing; every showcase holds its names in it'])
+  rmSync(join(missing, 'ownership.yml'), { recursive: true })
+  writeFileSync(join(missing, 'ownership.yml'), 'reminders: {"1477481831": "tact-app/reminders"}\nindexit: {"1230552290": "octopot/indexit"}\n')
+  assert.deepEqual(vet({ hub: missing }).problems, ['ownership.yml:2: indexit is out of order; lines are sorted by name'])
+})
+
+test('vet: one skill name in two plugins passes, with a notice of the skills CLI', async () => {
+  const root = hubCopy('target')
+  // reminders publishes a skill review too, as maintainer does.
+  cpSync(join(root, 'plugins', 'maintainer', 'skills', 'review'), join(root, 'plugins', 'reminders', 'skills', 'review'), { recursive: true })
+  const prov = join(root, 'plugins', 'reminders', 'provenance.json')
+  const p = json(prov)
+  p.skills.review = { path: 'skills/review', digest: json(join(root, 'plugins', 'maintainer', 'provenance.json')).skills.review.digest }
+  writeFileSync(prov, JSON.stringify(p, null, 2) + '\n')
+  const card = join(root, 'catalog', 'reminders', 'index.json')
+  const rec = json(card)
+  rec.skills.push(json(join(root, 'catalog', 'maintainer', 'index.json')).skills.find((k) => k.name === 'review'))
+  writeFileSync(card, formatRecord(rec))
+  withHistory(root)
+  const res = vet({ hub: root })
+  assert.deepEqual(res.problems, [])
+  assert.deepEqual(res.notices, ['skill review is in the plugins maintainer, reminders; the marketplace keeps them apart (maintainer:review, reminders:review), but the skills CLI installs only the first of two skills of one name'])
+  const out = []
+  assert.equal(report(res, (l) => out.push(l)), 0)
+  assert.match(out.join(''), /^notice: skill review is in the plugins maintainer, reminders;/m)
+  // Under the action it only informs, a known limitation: a ::notice::,
+  // out of Needs attention, on a green step.
+  const tmp = mkdtempSync(join(tmpdir(), 'skills-action-run-'))
+  const files = { GITHUB_OUTPUT: join(tmp, 'output'), GITHUB_STEP_SUMMARY: join(tmp, 'summary') }
+  for (const f of Object.values(files)) writeFileSync(f, '')
+  const env = { PATH: [CUE_DIR, process.env.PATH].filter(Boolean).join(delimiter), ...files, RUNNER_TEMP: tmp, INPUT_COMMAND: 'vet', INPUT_PATH: root }
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/action.mjs', import.meta.url))], { env, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /^::notice::skill review is in the plugins maintainer, reminders; the marketplace keeps them apart \(maintainer:review, reminders:review\), but/m)
+  assert.doesNotMatch(r.stdout, /^::warning[^:]*::skill review/m)
+  assert.doesNotMatch(r.stdout, /^notice: /m)
+  const summary = readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8')
+  assert.doesNotMatch(summary, /skill review is in the plugins/)
+  assert.match(summary, /^### Needs attention\n\n- \*\*skills-action\*\*: tags: not checked;/)
+  // the checkout of the test has no tags: a warning too, its Markdown escaped
+  assert.ok(summary.endsWith('\n- **skills-action**: tags: not checked; the checkout has no \\<tool\\>--v\\* tags (fetch them with fetch-depth: 0 or git fetch --tags)\n\n'), summary)
+  assert.equal(readFileSync(files.GITHUB_OUTPUT, 'utf8'), 'decision=pass\nchanged=false\n')
+  assert.deepEqual(readdirSync(tmp).sort(), ['output', 'summary'], 'the file of the warnings is gone')
 })
 
 const workingCopy = (tool) => {
@@ -389,6 +498,45 @@ for (const tool of TOOLS) {
     assert.ok(!res.warnings.some((w) => ['slogan', 'published_at', 'links.release'].includes(w.field)))
   })
 }
+
+test('check asks the showcase whether publish would be admitted: the gate by id, the plugin name by ownership.yml', async () => {
+  const { p, wc } = workingCopy('indexit')
+  writeFileSync(join(wc, 'hugs.json'), readFileSync(join(E2E, 'hub', 'base', 'hugs.json')))
+  const source = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
+  const inputs = { catalog: HUB, tool: 'indexit', ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }
+  const other = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ 325270885: 'octomation/maintainer' }) } })
+  assert.deepEqual((await check(inputs, { source, hub: other, log: quiet })).refusals, ['PUB_SKILLS: octopot/indexit (1230552290) is not admitted to publish'])
+  const old = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ indexit: 1230552290 }) } })
+  assert.deepEqual((await check(inputs, { source, hub: old, log: quiet })).refusals, ['PUB_SKILLS: a key is not a repository id; the gate is {"<repository id>": "owner/repo"}'])
+  // Admitted, by its id; a value of another name is a warning of the gate only.
+  const notes = []
+  const renamed = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ 1230552290: 'octopot/indexit-old' }) } })
+  assert.deepEqual((await check(inputs, { source, hub: renamed, log: (l) => notes.push(l) })).refusals, [])
+  assert.ok(notes.some((n) => /^::warning title=PUB_SKILLS::PUB_SKILLS: the value of the key of octopot\/indexit is not its owner\/repo/.test(n)), notes.join('\n'))
+  // Where the plugin name stands in ownership.yml: no file, or one that cannot
+  // be read, is a titled warning, never a silent pass.
+  const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
+  const said = async (h, ownership) => {
+    const lines = []
+    const res = await check(inputs, { source, hub: h, ownership, log: (l) => lines.push(l) })
+    return { refusals: res.refusals, lines: lines.filter((l) => /ownership\.yml|: yours$|: free, /.test(l)) }
+  }
+  assert.deepEqual(await said(hub), { refusals: [], lines: ['::warning title=ownership.yml::octolab/skills: ownership.yml is missing; every showcase holds its names in it'] })
+  const broken = { ...hub, read: async (path) => (path === 'ownership.yml' ? Promise.reject(new Error('GET: 500')) : hub.read(path)) }
+  assert.deepEqual(await said(broken), { refusals: [], lines: ['::warning title=ownership.yml::not checked: ownership.yml of octolab/skills is not readable'] })
+  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"1230552290": "octopot/indexit"}\n')
+  assert.deepEqual(await said(hub), { refusals: [], lines: ['ownership.yml: indexit: yours'] })
+  writeFileSync(join(wc, 'ownership.yml'), 'maintainer: {"325270885": "octomation/maintainer"}\n')
+  assert.deepEqual(await said(hub), { refusals: [], lines: ['ownership.yml: indexit: free, claimed by the first publication; a maintainer can reserve it now'] })
+  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"325270885": "octomation/maintainer"}\n')
+  assert.deepEqual(await said(hub), { refusals: ['indexit: held by octomation/maintainer (repository 325270885)'], lines: [] })
+  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"325270885": "octomation/maintainer"}')
+  assert.deepEqual((await said(hub)).refusals, ['ownership.yml:1: expected <name>: {"<repository id>": "owner/repo"}'])
+  // Without a token: the reader of the public file, given to check.
+  assert.deepEqual(await said(null, async () => ({ text: 'indexit: {"1230552290": "octopot/indexit"}\n' })), { refusals: [], lines: ['ownership.yml: indexit: yours'] })
+  assert.deepEqual(await said(null, async () => ({ unreadable: 'not checked: ownership.yml of octolab/skills is not readable' })), { refusals: [], lines: ['::warning title=ownership.yml::not checked: ownership.yml of octolab/skills is not readable'] })
+  assert.deepEqual(await said(null, async () => ({ missing: 'octolab/skills: ownership.yml is missing; every showcase holds its names in it' })), { refusals: [], lines: ['::warning title=ownership.yml::octolab/skills: ownership.yml is missing; every showcase holds its names in it'] })
+})
 
 test('check refuses an error of form and prints the occupancy of topics first', async () => {
   const { p, wc } = workingCopy('reminders')
@@ -424,22 +572,67 @@ test('check refuses what publish would write as null, and a version off the tag'
 // report is exercised by describe; keep the import used for the CLI shape.
 void report
 
-test('describe reads the gate only when a tool needs it, and then fails closed', async () => {
-  // Every card of the contract names its repository: a broken gate is not read.
-  const target = await run({ root: hubCopy('target'), gate: 'not json' }, { sourceFor: targetSourceFor, git: noTags, log: quiet, write: quiet })
-  assert.ok(target.ok)
-  // The hand-written records need it: an empty or broken gate refuses before writing.
+test('describe reads no gate: the repository of a tool without a card is the one of its history, else the name of provenance.json', async () => {
+  // The hand-written records are no cards: the names of provenance.json, with a warning naming the id found.
+  const res = await describe({ root: hubCopy() }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(res.skipped, [])
+  const byName = res.warnings.filter((w) => w.code === 'by-name')
+  assert.deepEqual(byName.map((w) => w.tool), TOOLS)
+  assert.match(byName.find((w) => w.tool === 'maintainer').detail, /^no card or file of a version gives the repository of maintainer: 325270885, read by the name octomation\/maintainer of provenance\.json; make sure it is the publisher's/)
+  // A file of a version gives the id: provenance.json may name the repository before a rename.
   const root = hubCopy()
-  const before = readFileSync(join(root, 'catalog', 'indexit', 'index.json'))
-  await assert.rejects(run({ root, gate: '' }, { sourceFor, git: noTags, log: quiet, write: quiet }), /gate: empty, but indexit, maintainer, reminders need their repository ids/)
-  await assert.rejects(run({ root, gate: '{"indexit":' }, { sourceFor, git: noTags, log: quiet, write: quiet }), /gate: not JSON/)
-  assert.ok(readFileSync(join(root, 'catalog', 'indexit', 'index.json')).equals(before))
+  mkdirSync(join(root, 'history', 'indexit'), { recursive: true })
+  writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify({ repository_id: 1230552290 }))
+  const prov = join(root, 'plugins', 'indexit', 'provenance.json')
+  writeFileSync(prov, JSON.stringify({ ...json(prov), source: { ...json(prov).source, repository: 'octopot/indexit-old' } }, null, 2) + '\n')
+  const byHistory = await describe({ root, tool: 'indexit' }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(byHistory.described, [{ tool: 'indexit', action: 'replaced-by-derived' }])
+  assert.ok(!byHistory.warnings.some((w) => w.code === 'by-name'))
+  assert.ok(byHistory.warnings.some((w) => w.code === 'renamed' && /provenance\.json names octopot\/indexit-old, the repository 1230552290 is octopot\/indexit/.test(w.detail)))
+  // Files of versions of two repositories: without ownership.yml nothing is
+  // seeded, a maintainer decides; with a file, the tool is skipped.
+  writeFileSync(join(root, 'history', 'indexit', 'v0.4.0.json'), JSON.stringify({ repository_id: 325270885 }))
+  await assert.rejects(describe({ root, tool: 'indexit' }, { sourceFor, git: noTags, log: quiet }), /^Error: describe: ownership\.yml is missing, and the records of indexit name the repositories 325270885, 1230552290: a maintainer writes the line of indexit$/)
+  writeFileSync(join(root, 'ownership.yml'), '')
+  const two = await describe({ root, tool: 'indexit' }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(two.skipped, [{ tool: 'indexit', reason: 'the files of the versions of indexit name 2 repositories; a plugin name belongs to one repository: fix history/indexit/ first' }])
+  // The option of the gate is gone.
+  assert.throws(() => parseArgs([root, '--gate', 'gate.json']), /describe: unknown option --gate/)
+})
+
+test('describe takes the repository of a tool from its line of ownership.yml, and gives a tool without one its line', async () => {
+  // A line names the repository: no read by the name of provenance.json.
+  const root = hubCopy()
+  writeFileSync(join(root, 'ownership.yml'), 'indexit: {"1230552290": "octopot/indexit"}\n')
+  const res = await describe({ root }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(res.skipped, [])
+  assert.deepEqual(res.warnings.filter((w) => w.code === 'by-name').map((w) => w.tool), ['maintainer', 'reminders'])
+  assert.equal(res.changes.get('ownership.yml').toString(), readFileSync(join(E2E, 'hub', 'states', 'as-is', 'ownership.yml'), 'utf8'))
+  // A kept card of another repository than its line skips the tool.
+  const kept = hubCopy('target')
+  writeFileSync(join(kept, 'ownership.yml'), 'indexit: {"7": "acme/indexit"}\nmaintainer: {"325270885": "octomation/maintainer"}\nreminders: {"1477481831": "tact-app/reminders"}\n')
+  const other = await describe({ root: kept }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
+  assert.deepEqual(other.skipped, [{ tool: 'indexit', reason: 'catalog/indexit/index.json: repository 1230552290 does not hold indexit; ownership.yml gives it to acme/indexit (7)' }])
+  assert.ok(!other.changes.has('ownership.yml'))
+  // A missing file is seeded from the records first: the lines of the cards.
+  const seeded = hubCopy('target')
+  const lines = readFileSync(join(seeded, 'ownership.yml'), 'utf8')
+  rmSync(join(seeded, 'ownership.yml'))
+  const { seedOwnership } = await import('../scripts/describe.mjs')
+  const { localHub: hubOf } = await import('../scripts/hub.mjs')
+  const { serialize } = await import('../scripts/ownership.mjs')
+  assert.equal(serialize(await seedOwnership(hubOf(seeded))), lines)
+  const fresh = await describe({ root: seeded }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
+  assert.equal(fresh.changes.get('ownership.yml').toString(), lines)
+  // A file that does not parse stops describe.
+  writeFileSync(join(kept, 'ownership.yml'), 'indexit: {"7": "acme/indexit"}')
+  await assert.rejects(describe({ root: kept }, { sourceFor: targetSourceFor, git: noTags, log: quiet }), /^Error: describe: ownership\.yml:1: expected <name>: \{"<repository id>": "owner\/repo"\}$/)
 })
 
 test('describe removes the files of the old record beside it when it writes a derived one', async () => {
   const root = hubCopy()
   writeFileSync(join(root, 'catalog', 'indexit', 'og.png'), 'old preview')
-  const res = await describe({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet })
+  const res = await describe({ root }, { sourceFor, git: noTags, log: quiet })
   assert.equal(res.changes.get('catalog/indexit/icon.svg'), null)
   assert.equal(res.changes.get('catalog/indexit/og.png'), null)
   assert.equal(res.changes.get('catalog/maintainer/icon.svg'), null)
@@ -592,7 +785,7 @@ test('vet checks the history: the contract of a version file, its name and repos
   // A version file of the contract before: the commands of install.
   assert.match(broken((h) => ({ ...h, install: [] })), /history\/indexit\/v0\.4\.2\.json: not of contract 1: it carries install or publisher, .*; publish indexit again with this version at its tag v0\.4\.2: run the Hubs workflow \(cd\.hub\.yml\) of the tool by hand with that tag/)
   assert.match(broken((h) => ({ ...h, slogan: 'Something else' })), /history\/indexit\/v0\.4\.2\.json: slogan differ from catalog\/indexit\/index\.json/)
-  assert.match(broken((h) => ({ ...h, repository_id: 1 })), /repository 1, the card 1230552290/)
+  assert.match(broken((h) => ({ ...h, repository_id: 1 })), /history\/indexit\/v0\.4\.2\.json: repository 1 does not hold indexit; ownership\.yml gives it to octopot\/indexit \(1230552290\)/)
   // Every common field: the writer and the notes, which follow the link to changelog.
   assert.match(broken((h) => ({ ...h, written_by: 'octomation/skills-action@v0.0.1' })), /v0\.4\.2\.json: written_by differ from/)
   assert.match(broken((h) => ({ ...h, notes: { url: 'https://indexit.octolab.org/changelog/v0.4.2/', slogan: null } })), /v0\.4\.2\.json: notes differ from/)
@@ -608,7 +801,7 @@ test('vet checks the history: the contract of a version file, its name and repos
   assert.match(broken((h, root) => {
     writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify({ ...h, tag: 'v0.4.1', ref: 'indexit--v0.4.1', repository_id: 2 }))
     return null
-  }), /history\/indexit\/v0\.4\.1\.json: repository 2/)
+  }), /history\/indexit\/v0\.4\.1\.json: repository 2 does not hold indexit/)
   // A history without its tool: a revoke takes it with it.
   const orphan = withHistory(hubCopy('target'))
   mkdirSync(join(orphan, 'history', 'gone'), { recursive: true })
@@ -641,7 +834,7 @@ test('describe leaves a published card of the contract before to its publisher, 
   const path = join(root, 'catalog', 'indexit', 'index.json')
   const { written_by, type, neighbors, ...card } = json(path)
   writeFileSync(path, JSON.stringify({ ...card, publisher: written_by, link: { url: 'https://example.org/indexit/', install: [] } }))
-  const res = await describe({ root, gate: null }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
+  const res = await describe({ root }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
   assert.deepEqual(res.skipped, [{ tool: 'indexit', reason: 'a published card of a contract before 1 (with link or publisher); publish indexit again with this version' }])
   assert.ok(![...res.changes.keys()].some((p) => p.includes('/indexit/')))
 })

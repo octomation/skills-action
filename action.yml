@@ -36,15 +36,16 @@ inputs:
   tool:
     description: >-
       check, publish, link, inspect. The name of
-      the tool: the folder skills/<tool> and the name of its main skill, a key
-      of the showcase's gate PUB_SKILLS.
+      the tool: the folder skills/<tool>, the name of its main skill and of
+      its plugin in the showcase, which belongs to one repository: its line
+      in ownership.yml of the showcase.
     required: false
   extra-skills:
     description: >-
       check, publish, link. The other skills of the tool, in the order to show
-      them, separated by spaces or new lines: skills/<name> each. Each name
-      is a key of PUB_SKILLS too, admitted for this repository; none may be
-      the tool's own name.
+      them, separated by spaces or new lines: skills/<name> each. A name is
+      unique inside the tool's plugin only: none may be the tool's own name
+      or come twice.
     required: false
     default: ''
   platforms:
@@ -78,14 +79,17 @@ inputs:
       publish and link, required there: the showcase, owner/name; there is no
       default. publish writes there only when its hugs.json names the type
       skills and a contract not older than this action's; link names it as
-      the showcase of the link. check: optional, with token, to check the
-      showcase's gate.
+      the showcase of the link. check: optional, to say where the plugin
+      name stands in the showcase's ownership.yml (yours, free or held),
+      and with token to check its gate PUB_SKILLS (does it admit this
+      repository?).
     required: false
   token:
     description: >-
       publish: a token with contents write access to the showcase and
-      variables read for its gate. check: optional, with catalog-repository, to check
-      the gate too.
+      variables read for its gate PUB_SKILLS, which admits this repository
+      by its id. check: optional, with catalog-repository, to check the gate
+      too, and to read ownership.yml of a private showcase.
     required: false
   tag:
     description: >-

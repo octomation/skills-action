@@ -3,12 +3,20 @@
 // of bin/octolab-skills.mjs and the environment they read. Every command
 // sets the outputs decision and changed: publish, link and check write
 // their own; vet, inspect and discovery pass or refuse and change nothing.
+// Every warning of the run, a note that asks the owner or a maintainer to
+// do something, is an annotation and a bullet of the block "Needs
+// attention", written first in the step summary (scripts/attention.mjs):
+// the commands keep their warnings in the file SKILLS_ACTION_ATTENTION
+// names, and the action writes the summary when the command ends, whether
+// it passes or fails.
 
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { delimiter, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { annotation, ATTENTION, attentionBlock, kept, warning } from './attention.mjs'
 import { cueDir, ensureCue } from './cue.mjs'
 
 // input reads an action input the way @actions/core does.
@@ -21,15 +29,92 @@ const verdict = (ok) => {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `decision=${ok ? 'pass' : 'refuse'}\nchanged=false\n`)
 }
 
-// run runs a command of the CLI; checks is set for the commands that write
-// no decision of their own.
-const run = (args, env, cwd, { checks = false } = {}) => {
+// The file of the warnings of this run, empty at the start.
+process.env[ATTENTION] = join(process.env.RUNNER_TEMP || tmpdir(), `skills-action-attention-${process.pid}.jsonl`)
+rmSync(process.env[ATTENTION], { force: true })
+
+// cell is a value of the summary table on one line.
+const cell = (s) => String(s ?? '').replace(/[|\r\n<>`]/g, ' ')
+
+// outputsFrom reads the outputs a command wrote to GITHUB_OUTPUT from the
+// offset on, key=value and key<<delimiter alike.
+function outputsFrom(offset) {
+  const out = {}
+  let text = ''
   try {
-    execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit', env: { ...process.env, ...env }, cwd })
+    text = readFileSync(process.env.GITHUB_OUTPUT, 'utf8').slice(offset)
+  } catch {
+    return out
+  }
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const heredoc = /^([^=<]+)<<(.+)$/.exec(lines[i])
+    if (heredoc) {
+      const end = lines.indexOf(heredoc[2], i + 1)
+      out[heredoc[1]] = lines.slice(i + 1, end < 0 ? lines.length : end).join('\n')
+      i = end < 0 ? lines.length : end
+    } else if (lines[i].includes('=')) out[lines[i].slice(0, lines[i].indexOf('='))] = lines[i].slice(lines[i].indexOf('=') + 1)
+  }
+  return out
+}
+
+const sizeOf = (path) => {
+  try {
+    return path ? statSync(path).size : 0
+  } catch {
+    return 0
+  }
+}
+
+// writeSummary writes the block of the warnings of the run, then, for a
+// publication, the table of the plugin; nothing when both are empty.
+function writeSummary(table) {
+  const block = attentionBlock(kept(process.env[ATTENTION]))
+  rmSync(process.env[ATTENTION], { force: true })
+  if (process.env.GITHUB_STEP_SUMMARY && (block || table)) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${block}${table}`)
+}
+
+// publication is the table of a publication, from the outputs it wrote.
+function publication(out) {
+  if (!out.decision) return ''
+  let release = input('tag')
+  try {
+    release = JSON.parse(out.record).tag || release
+  } catch {}
+  const dry = input('dry-run') === 'true' ? ' (dry run)' : ''
+  const rows = ['| Plugin | Release | Decision | Catalog tag |', '|:--|:--|:--|:--|', `| ${cell(input('tool'))} | ${cell(release) || '—'} | ${cell(out.decision)}${dry} | ${cell(out['catalog-tag']) || '—'} |`]
+  return `### ${cell(input('catalog-repository') || 'Skills')}\n\n${rows.join('\n')}\n`
+}
+
+// relay prints the report of vet or discovery, whose warnings and notices
+// are lines "warning: …" and "notice: …": under the action a warning is a
+// warning annotation and a bullet of the block, a notice only informs and
+// is a ::notice:: (one skill name in two plugins, a known limitation of the
+// skills CLI).
+const relay = (text) => {
+  for (const line of String(text || '').split('\n').filter(Boolean)) {
+    const w = /^warning: (.*)$/.exec(line)
+    const n = /^notice: (.*)$/.exec(line)
+    console.log(w ? warning(w[1]) : n ? annotation('notice', n[1]) : line)
+  }
+}
+
+// run runs a command of the CLI and writes the summary; checks is set for
+// the commands that write no decision of their own, report for vet and
+// discovery, whose report goes through relay.
+const run = (args, env, cwd, { checks = false, report = false } = {}) => {
+  const offset = sizeOf(process.env.GITHUB_OUTPUT)
+  const table = () => (args[0] === 'publish' ? publication(outputsFrom(offset)) : '')
+  try {
+    const out = execFileSync(process.execPath, [cli, ...args], { stdio: ['inherit', report ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8', env: { ...process.env, ...env }, cwd })
+    if (report) relay(out)
     if (checks) verdict(true)
+    writeSummary(table())
   } catch (err) {
     // the command has already reported the problem
+    if (report) relay(err.stdout)
     if (checks) verdict(false)
+    writeSummary(table())
     process.exit(err.status || 1)
   }
 }
@@ -107,10 +192,10 @@ switch (command) {
       console.error('::error::discovery: the input listing names the saved listing of the skills CLI')
       process.exit(1)
     }
-    run(['discovery', resolve(input('path') || '.'), resolve(input('listing'))], {}, undefined, { checks: true })
+    run(['discovery', resolve(input('path') || '.'), resolve(input('listing'))], {}, undefined, { checks: true, report: true })
     break
   case 'vet':
-    run(['vet', resolve(input('path') || '.'), '--mode', input('mode') || 'transition'], await withCue(), undefined, { checks: true })
+    run(['vet', resolve(input('path') || '.'), '--mode', input('mode') || 'transition'], await withCue(), undefined, { checks: true, report: true })
     break
   case 'inspect':
     need('tool')

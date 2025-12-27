@@ -23,18 +23,16 @@ which its owner reviews and commits.
 From a clone of the action at its release tag, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.3.4"
-[ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.4.0"
+[ -d "$d" ] || git clone --depth 1 --branch v0.4.0 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" describe ../skills \
-  --links brew.links.json --links install.links.json \
-  --gate gate.json
+  --links brew.links.json --links install.links.json
 ```
 
 | Option | |
 | :-- | :-- |
 | `<showcase checkout>` | the showcase, the current directory by default; it must hold `plugins/` |
 | `--links <file>` | the links file of another showcase; once per file; see [below](#the-links-of-the-neighbours) |
-| `--gate <file>` | the value of `PUB_SKILLS`, saved by the owner; see [below](#the-gate-file) |
 | `--repository owner/name` | the showcase, whose own link the neighbours leave out; the `origin` of the checkout by default |
 | `--tool <tool>` | only this tool; all tools by default |
 | `--out <dir>` | write the files there, in the layout of the showcase, and leave the checkout as it is |
@@ -58,7 +56,7 @@ chore(hub): describe 2 tool(s)
 - rocket: kept
 3 file(s) changed
 
-Described-by: octomation/skills-action@v0.3.4
+Described-by: octomation/skills-action@v0.4.0
 ```
 
 The message is a suggestion for the owner's commit. When `vet` fails, the
@@ -123,15 +121,23 @@ the link to this showcase itself is dropped, and links of no contract or two
 links of one type to one showcase leave the card without neighbours, with a
 warning.
 
-## The gate file
+## The repository of a tool
 
-`describe` describes what already lies in the showcase, so the gate is not
-a permission for it. But a tool with a hand-written record, or with none, has no `repository_id` to find its repository by; `describe` then
-takes the id from `PUB_SKILLS[<tool>]`. The owner saves the value of the
-variable to a file and passes it in `--gate`; `describe` never prints it.
+The line of the tool in `ownership.yml` names its repository by id, and
+`describe` takes it. Without a line, a card names its repository by
+`repository_id`. A tool with a hand-written record, or with none, has no
+card to name it; `describe` then takes the id
+that its files of versions `history/<tool>/` name, and, without them either,
+reads the repository that `provenance.json` names, by its `owner/name`, from
+GitHub, with a warning that names the id it found: a name can move to
+another repository, an id does not, so check it before the commit. Files of
+versions that name two repositories skip the tool: a plugin name belongs to
+one repository. A tool described without a line gets one in `ownership.yml`,
+the id it found and the repository's `owner/repo`, written with the rest
+for review (a missing file is made); a kept card whose `repository_id` is
+not the id of its line skips the tool. A file that does not parse stops
+`describe`.
 
-- The file is read only when the showcase holds such a tool. Then an empty file,
-  or one that is not a JSON object of repository ids, fails the run before
-  anything is written.
-- A tool without a key in the gate is skipped, with a note.
-- Once every tool has a card, `--gate` is not needed.
+`describe` reads no gate: `PUB_SKILLS` admits publishers to `publish` and
+holds no names. The option `--gate` of v0.3.4 is gone, and is refused as an
+unknown option.
