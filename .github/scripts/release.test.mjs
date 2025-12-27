@@ -22,8 +22,8 @@ const ACTION = 'octomation/changelog-action'
 test('cd checks with changelog-action before the release and announces with it after, at one pin by SHA', () => {
   const cd = read('.github/workflows/cd.yml')
   const pins = [...cd.matchAll(/uses:\s*octomation\/changelog-action@(\S+)(?: # (v\d+\.\d+\.\d+))?/g)].map((m) => `${m[1]} # ${m[2]}`)
-  assert.equal(pins.length, 2, 'two calls: check and publish')
-  assert.equal(pins[0], pins[1], 'one version')
+  assert.equal(pins.length, 3, 'three calls: the check, the announcement in the personal changelog and in the changelog of the line')
+  for (const pin of pins.slice(1)) assert.equal(pin, pins[0], 'one version')
   assert.match(pins[0], /^[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
   // check runs in the job release, before the release is created, and gives
   // its title and body
@@ -49,10 +49,10 @@ test('cd checks with changelog-action before the release and announces with it a
     }
     return fields
   }
-  const [a, b] = [...cd.matchAll(/uses:\s*octomation\/changelog-action@/g)].map((m) => withOf(m.index))
+  const [a, ...announcements] = [...cd.matchAll(/uses:\s*octomation\/changelog-action@/g)].map((m) => withOf(m.index))
   const RECORD = ['project', 'kind', 'note', 'thumb', 'notes-url', 'source-tag']
   const pick = (w) => Object.fromEntries(RECORD.filter((k) => k in w).map((k) => [k, w[k]]))
-  assert.deepEqual(pick(a), pick(b))
+  for (const b of announcements) assert.deepEqual(pick(a), pick(b))
   assert.equal(a['notes-url'], 'https://skills-action.octolab.org/changelog/{tag}/')
 })
 
