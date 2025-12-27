@@ -7,9 +7,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Section 1: definitions.
+// Definitions.
 
-// White_Space characters, by the list of section 1. JavaScript's \s is
+// The Unicode White_Space characters. JavaScript's \s is
 // wider (U+FEFF) and narrower (U+0085), so the set is written out.
 const WS = '\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000'
 const WS_RE = new RegExp(`[${WS}]`, 'u')
@@ -56,7 +56,7 @@ const URL_RE = new RegExp(
 )
 export const isURL = (value) => typeof value === 'string' && URL_RE.test(value)
 
-// An emoji token of 2.2: 1 to 8 code points, none of them ASCII or of the
+// An emoji token: 1 to 8 code points, none of them ASCII or of the
 // categories L, N, Z, Cc.
 const NOT_EMOJI = /[\u0000-\u007F\p{L}\p{N}\p{Z}\p{Cc}]/u
 export function isEmoji(token) {
@@ -76,7 +76,7 @@ const diag = (field, cls, code, detail) =>
 const warning = (field, code, detail) => diag(field, 'warning', code, detail)
 const formError = (field, code, detail) => diag(field, 'form-error', code, detail)
 
-// Section 2.1: identity and release.
+// Identity and release.
 
 // The tag in links.release: every UTF-8 byte but A–Z a–z 0–9 . _ ~ - / as %XX.
 export function releaseLink(repository, tag) {
@@ -144,7 +144,7 @@ export function releaseFields(repository, release) {
   }
 }
 
-// Section 2.2: core.describe(description) → project.emoji, project.about.
+// core.describe(description) → project.emoji, project.about.
 export function describe(description) {
   const text = typeof description === 'string' ? trim(description) : ''
   if (text === '') {
@@ -171,7 +171,7 @@ export function describe(description) {
   return { emoji, about, diagnostics }
 }
 
-// Section 2.3: core.homepage(value) → project.url.
+// core.homepage(value) → project.url.
 export function homepage(value) {
   const text = typeof value === 'string' ? trim(value) : ''
   if (text === '') return { url: null, diagnostics: [] }
@@ -179,13 +179,13 @@ export function homepage(value) {
   return { url: null, diagnostics: [warning('project.url', 'not-a-url')] }
 }
 
-// Section 2.3: core.license_id(license) → project.license.
+// core.license_id(license) → project.license.
 export function licenseId(license) {
   const id = license?.spdx_id
   return { license: typeof id === 'string' && id !== 'NOASSERTION' ? id : null }
 }
 
-// Section 2.3: archived, fork, upstream.
+// Archived, fork, upstream.
 export function flags(repo) {
   const fork = repo.fork === true
   return {
@@ -257,7 +257,7 @@ export function outsideDictionary(values) {
     .map((axis) => ({ axis, value: values[axis] }))
 }
 
-// Section 2.5: README → project.title, project.description.
+// README → project.title, project.description.
 
 // core.decode_readme(bytes): UTF-8 with WHATWG replacement, a leading U+FEFF
 // dropped, CRLF and CR turned into LF. TextDecoder drops the leading BOM.
@@ -290,9 +290,9 @@ const INLINE_NAMES = [
 ]
 const REMOVED_NAMES = ['sup', 'sub', 'picture', 'svg', 'style', 'script']
 
-// Step 18: a block name opens an HTML block in any ASCII case.
+// A block name opens an HTML block in any ASCII case.
 const HTML_BLOCK_RE = new RegExp(`^</?(?:${BLOCK_NAMES.map(ci).join('|')})(?:[\\t\\n\\f\\r />]|$)`)
-// Step 10: names of one letter match only in lowercase.
+// Names of one letter match only in lowercase.
 const KNOWN_TAG_RE = new RegExp(
   `</?(?:${[...BLOCK_NAMES, ...INLINE_NAMES].map((n) => (n.length === 1 ? n : ci(n))).join('|')})(?:${S}[^<>]*)?/?>`,
   'g',
@@ -324,7 +324,7 @@ function unescapeEntities(s) {
   })
 }
 
-// Step 12: emphasis, by code points.
+// Emphasis, by code points.
 function dropEmphasis(s) {
   const points = codePoints(s.replace(/`/g, '').replace(/~~/g, ''))
   const isSpace = (i) => i < 0 || i >= points.length || isWS(points[i])
@@ -338,7 +338,7 @@ function dropEmphasis(s) {
     .join('')
 }
 
-// The function clean of 2.5, steps 6–13.
+// The function clean of the README rules, its steps in order.
 export function clean(text) {
   let s = text.replace(IMAGE_RE, '')
   s = s.replace(NOTE_RE, '')
@@ -360,7 +360,7 @@ const LIST_RE = /^(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)/
 const TABLE_ROW_RE = /^[-|: \t]+$/
 const DEFINITION_RE = new RegExp(`^\\[[^\\]]+\\]:[ \\t]*${NS}`)
 
-// Every line: its kind (text, code, comment) by the rules of 2.5, comments
+// Every line: its kind (text, code, comment) by the README rules, comments
 // and fences not nested: whatever opened first holds.
 function classify(lines) {
   const kinds = []
@@ -508,7 +508,7 @@ export function readme(text) {
   }
 }
 
-// Section 2.6: core.thumb(bytes) → thumb.
+// core.thumb(bytes) → thumb.
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 const THUMB_SIZES = ['2400x1260', '1200x630']
 const THUMB_LIMIT = 2097152
@@ -526,7 +526,7 @@ export function thumb(bytes) {
   return { thumb: 'thumb.png', diagnostics: [] }
 }
 
-// Section 1 and 2.7: the media fields a channel carries.
+// The media fields a channel carries.
 export const CHANNEL_MEDIA = {
   vanity: ['thumb'],
   skills: ['thumb'],
