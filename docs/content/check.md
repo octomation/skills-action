@@ -1,12 +1,12 @@
 ---
 title: "Check before the tag"
-description: "Run skills-action check on the working copy of a tool before its release tag: the preview of the hub's record, its warnings, and a refusal wherever publish would refuse or write null."
+description: "Run skills-action check on the working copy of a tool before its release tag: the preview of the card in the showcase, its warnings, and a refusal wherever publish would refuse or write null."
 ---
 
 # Check before the tag
 
 `check` runs in the tool's repository before the release tag, on the working
-copy. It prints the preview of [the record](/record/) the hub will hold and
+copy. It prints the preview of [the card](/record/) the showcase will hold and
 its warnings, and refuses exactly where [`publish`](/publish/) would refuse or
 write `null`. Every pull request is the place for it, before the tag: what it
 reads (the skills, `README.md`, the picture, the inputs of the workflow that
@@ -41,9 +41,8 @@ jobs:
         uses: octomation/skills-action@v0.3.4
         with:
           command: check
-          catalog-repository: octolab/skills
-          tool: maintainer
-          extra-skills: review
+          tool: rocket
+          extra-skills: rocket-review
           platforms: macos linux
           embedded: 'true'
       # /hub:check:skills
@@ -51,8 +50,9 @@ jobs:
 ```
 
 The [skills-action skill](/connect/) writes the job and the step. Give
-`check` the same hub and channel inputs as `publish`; `if: ${{ !cancelled() }}`
-runs it even when the check of another hub failed first.
+`check` the same channel inputs as `publish`; it needs no showcase.
+`if: ${{ !cancelled() }}` runs it even when the check of another channel
+failed first.
 
 ## Inputs
 
@@ -64,8 +64,8 @@ runs it even when the check of another hub failed first.
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 | `github-token` | `github.token` | reads the repository's settings |
-| `catalog-repository` | | the hub, `owner/name`; required: its site makes the card's link, and a hub without a known site is refused. With `token`, `check` also checks the gate |
-| `token` | | a token that reads the hub's Actions variables; optional |
+| `catalog-repository` | | the showcase, `owner/name`; optional. With `token`, `check` also checks the gate and the showcase's `hugs.json` |
+| `token` | | a token that reads the showcase's Actions variables; optional |
 
 ## Outputs
 
@@ -83,16 +83,16 @@ lines of the log, one per field.
 The preview has the fields of the record known before a release:
 `repository_id`, `repository`, `project` with `project.name`, `thumb`,
 `skills`, `tool_version_range`, `platforms`, `surface`, `guide`, the `digest`
-of the main skill as the working copy holds it and the card's
-[`link`](/record/#the-link). It has no
-`schema`, `profile`, `publisher`, `tag`, `sha`, `published_at`, `slogan` or
-`links`: a release gives those, and the schema of the record does not apply to
-the preview. Skills, `README.md` and `docs/public/thumb.png` come from the
+of the main skill as the working copy holds it. It has no `schema`, `type`,
+`profile`, `written_by`, `neighbors`, `tag`, `sha`, `published_at`, `slogan`
+or `links`: a release and its other channels give those, and the contract
+does not apply to the preview. It has no address and no command: Hugs makes
+them from the card. Skills, `README.md` and `docs/public/thumb.png` come from the
 working copy; the description, website, topics, license and flags come from
 the repository's settings through the API.
 
 ```text
-note: the gate PUB_SKILLS is not checked: no hub token (inputs catalog-repository and token)
+note: the gate PUB_SKILLS is not checked: no showcase token (inputs catalog-repository and token)
 preview:
 {
   "repository_id": 1230552290,
@@ -130,17 +130,16 @@ check: OK
   `embedded` or `mcp` not `true` or `false`, `binary` not a command name,
   `extra-skills` with a repeated name, a name that is not a skill name, or the
   name of the tool;
-- `catalog-repository` missing, or a hub without a known site: the card
-  carries its link to the hub's catalog, and `publish` refuses such a hub
-  after the release;
 - the gate `PUB_SKILLS`: a name without an entry or admitted for another
   repository. Only with `catalog-repository` and a `token` that reads the
-  hub's variables; without them `check` notes that the gate is not checked,
-  since the variable is visible to the hub only;
+  showcase's variables; without them `check` notes that the gate is not
+  checked, since the variable is visible to the showcase only;
+- with them, the showcase's `hugs.json` as `publish` reads it: missing, of a
+  type other than `skills`, or of a contract older than 1;
 - a repository other than the workflow's (`GITHUB_REPOSITORY_ID`);
 - a `tag` that is not `v` + `metadata.version`, a pre-release tag, or a
-  pre-release `metadata.version`: `publish` skips a pre-release, so the hub
-  would never get it;
+  pre-release `metadata.version`: `publish` skips a pre-release, so the
+  showcase would never get it;
 - skills of one tool with different `metadata.version`: one release carries
   them all.
 
@@ -149,8 +148,8 @@ What leaves a field `null` without breaking the form is a warning, a line of
 no README, heading or paragraph, a generic heading, a first paragraph over
 400 characters (`too-long`), a description without a leading emoji, a
 website that is not a plain https URL (`not-a-url`), no `thumb.png`
-(`no-file`), no `metadata.summary` (`no-summary`). The hub shows less until
-they are fixed.
+(`no-file`), no `metadata.summary` (`no-summary`). The showcase shows less
+until they are fixed.
 
 ### The axes
 
@@ -185,7 +184,7 @@ From a clone of the action, with Node.js 22 or later:
 ```bash
 d="${TMPDIR:-/tmp}/skills-action-0.3.4"
 [ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
-node "$d/bin/octolab-skills.mjs" check --hub octolab/skills --tool indexit --path . --tag v0.4.3
+node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0
 ```
 
 | Option | |
@@ -194,7 +193,7 @@ node "$d/bin/octolab-skills.mjs" check --hub octolab/skills --tool indexit --pat
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
 | `--repository owner/name` | the repository; the `origin` of the working copy by default |
-| `--hub owner/name` | the hub; required; with `CATALOG_TOKEN` in the environment, check the gate too |
+| `--hub owner/name` | the showcase; optional; with `CATALOG_TOKEN` in the environment, check the gate too |
 | `--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
 
 The token comes from `GITHUB_TOKEN` when it is set; without it the requests to

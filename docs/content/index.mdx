@@ -1,6 +1,6 @@
 ---
 title: "Ship the skill with the tool."
-description: "skills-action publishes the agent skills of a tool release to a skills hub with a record of the tool in one signed commit, checks the working copy before the tag and links it for the other hubs. Documentation for skills-action v0.3.4."
+description: "skills-action publishes the agent skills of a tool release to a skills showcase with a card of the tool by the contract of Hugs in one signed commit, checks the working copy before the tag and links it for the other channels. Documentation for skills-action v0.3.4."
 ---
 
 import Link from 'next/link'
@@ -8,7 +8,7 @@ import { Run } from '../components/run'
 import { Journey } from '../components/journey'
 import { Reveal } from '../components/reveal'
 
-export const publishStep = 'uses: octomation/skills-action@v0.3.4\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
+export const publishStep = 'uses: octomation/skills-action@v0.3.4\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: example/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
 
 <div className="home sa-home">
   <section className="hero">
@@ -75,6 +75,6 @@ export const publishStep = 'uses: octomation/skills-action@v0.3.4\nwith:\n  comm
     </Reveal>
   </section>
 
-  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.3.4 — One number, and the card carries its link.</h2><p>The card of a tool is schema 1, the number of every hub, with its digest and its own link, and each version in the history carries the commands that install it. Some of it breaks: vet refuses a card of schema 2, which rewrite moves in place, and check needs catalog-repository.</p></div><Link className="button-primary" href="/changelog/v0.3.4/">Read the release <span aria-hidden="true">→</span></Link></section>
-  <p className="scope-note">skills-action publishes the skills of a tool release to a skills hub such as <a href="https://github.com/octolab/skills">octolab/skills</a> with a record of the tool, checks the working copy before the tag, links the tool for the other hubs, vets the hub and inspects its plugins. To install a skill, see the hub’s <a href="https://github.com/octolab/skills#-installation">installation guide</a>.</p>
+  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.3.4 — Facts by the contract of Hugs.</h2><p>The card of a tool and the file of each version are contract 1 of Hugs: facts only, with the links of the other channels as neighbours; Hugs makes the addresses and the commands. It breaks: publish needs hugs.json in the showcase, vet refuses the records of v0.3.3 and earlier, and every tool publishes again.</p></div><Link className="button-primary" href="/changelog/v0.3.4/">Read the release <span aria-hidden="true">→</span></Link></section>
+  <p className="scope-note">skills-action publishes the skills of a tool release to a skills showcase with a card of the tool, checks the working copy before the tag, links the tool for the other channels, vets the showcase and inspects its plugins. How to install a skill is shown by the showcase’s site, which Hugs builds from the card.</p>
 </div>

@@ -44,15 +44,15 @@ supplies both: from the Pages configuration on main, from
 | `components/journey.jsx` | The way of a skill, from the tool's repository to the agent, in four stations |
 | `components/reveal.jsx` | Fades a block in when it scrolls into view; without scripts the page is whole |
 | `content/publish.md` | Publish from a tool: the workflow, inputs, outputs, the gate and re-runs |
-| `content/check.md` | Check a working copy before the tag: the preview of the record and its refusals |
+| `content/check.md` | Check a working copy before the tag: the preview of the card and its refusals |
 | `content/extra-skills.md` | Extra skills and the order to roll them out |
-| `content/record.md` | The record of a tool in the hub: its fields and where each comes from |
-| `content/describe.md` | Describe a hub, once: the local fill of records and history, and the three cases of a record |
-| `content/link.md` | Link for the other hubs: the command `link`, its rules and `link --hub` |
-| `content/vet.md` | Vet the hub's working copy: the transition and strict modes |
+| `content/record.md` | The card of a tool in the showcase by the contract of Hugs: its fields and where each comes from |
+| `content/describe.md` | Describe a showcase, once: the local fill of derived cards and files of versions, and the cases of a record |
+| `content/link.md` | Link for the other channels: the command `link`, its `#SkillsRef` and `link --hub` |
+| `content/vet.md` | Vet a showcase checkout: the contract, the inventory, the history and the tags |
 | `content/discovery.md` | Discovery in the hub: a saved listing of the skills CLI against the published skills |
 | `content/connect.md` | Connect a repository with the skill skills-action, and its fallback install |
-| `content/migrate.md` | Migrate from v0.2: what the tool, the hub and the owner change |
+| `content/migrate.md` | Migrate to v0.3.4 and from v0.2: what the tool, the showcase and the owner change |
 | `content/inspect.md` | Inspect a published plugin |
 | `content/versions.md` | Versions and pinning: the contract and what each bump means |
 | `content/changelog/index.mdx` | Release overview |
@@ -151,8 +151,8 @@ HTTPS enforcement or source that differs from the settings, or a stale site.
 ## Keep it accurate
 
 The action is the source of truth: check every input, output and refusal
-against `action.yml`, `scripts/` and the tests, and every example against the
-live catalog. The README of the repository stays the short form of these
+against `action.yml`, `scripts/` and the tests, and every card against the
+package of the contract in `schema/hugs/`. The README of the repository stays the short form of these
 pages; change both together.
 
 `package.json` pins Zod to `4.1.12` under `nextra-theme-docs` to avoid [a

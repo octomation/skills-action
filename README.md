@@ -1,16 +1,20 @@
 # 📚 Skills action
 
-A GitHub Action that keeps a tool's agent skills and its card in a skills hub,
-such as [octolab/skills](https://github.com/octolab/skills). Before the tag,
-`check` shows the record the hub will hold; from the release, `publish` copies
-the skills into the hub with a record built from the repository, in one signed
-commit with its own tag. Documentation: <https://skills-action.octolab.org/>.
+A GitHub Action that keeps a tool's agent skills and its card in a skills
+showcase, such as [octolab/skills](https://github.com/octolab/skills). Before
+the tag, `check` shows the card the showcase will hold; from the release,
+`publish` copies the skills into the showcase with a card built from the
+repository, in one signed commit with its own tag. The cards and the files of
+versions are facts by the contract of Hugs, which builds the pages and the
+install commands from them; a copy of its package is in `schema/hugs/`.
+Documentation: <https://skills-action.octolab.org/>.
 <!-- 📚 Publish OctoLab agent skills to a skills hub. -->
 
 The skills live and change in the tool's repository. `link` gives the other
-hubs the link to the tool's card; in the hub, `vet` checks a checkout against
-the schema of the records, `discovery` checks what the skills CLI finds in it,
-`inspect` reads one published tool, and `describe` fills a hub once, locally.
+channels of the release the link of this one; in the showcase, `vet` checks a
+checkout against the contract and the inventory, `discovery` checks what the
+skills CLI finds in it, `inspect` reads one published tool, and `describe`
+fills a showcase once, locally.
 
 ## 🚀 Publish from a tool
 
@@ -90,13 +94,13 @@ is specific to skills.
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself; declared, not verified |
-| `binary` | the tool | the command that installs them, when `embedded` is `true` |
+| `binary` | the tool | the binary that installs them, when `embedded` is `true` |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
-| `catalog-repository` | | the hub, `owner/name`; required by `publish`, `check` and `link`, no default: its site makes the card's link. `check` with `token` also checks the gate |
+| `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1. `check` with it and `token` checks the gate |
 | `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate |
 | `tag` | | `publish`, `link`: the release tag, `vX.Y.Z`; empty: the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release), resolved through the API; `check`: the tag to come, empty: the pushed tag on a tag push |
-| `links` | | `publish`: the links of the neighbour hubs, as the job `links` merges them |
+| `links` | | `publish`: the links of the other channels of the release, a JSON array of their `#…Ref`, as the job `links` gathers them (`jq -s '.' .hub-links/*.json`); they become the card's `neighbors`, the link to this showcase dropped |
 | `dry-run` | `false` | `publish`: `true` reads and checks everything, prints what it would commit and tag, and writes nothing |
 | `github-token` | `github.token` | reads the tool repository and its release |
 | `path` | `.` | `check`: the working copy |
@@ -112,12 +116,16 @@ is specific to skills.
 | `record` | publish, check | JSON of the record as the hub gets it; for `check`, its preview |
 | `payload-digest` | publish | `octolab-skill-sha256-v1` digest of the main skill |
 | `skills-digests` | publish | JSON object of every published skill and its digest, the main skill first |
-| `link` | link | JSON of the link the other hubs show |
+| `link` | link | JSON of the link, `#SkillsRef` of the contract: `type`, `showcase`, `name`, `tag`, `skills` |
 
-`publish` refuses on identity and the artifact: a name not admitted in
-`PUB_SKILLS` or admitted for another repository, a repository other than the
-workflow's, an unsigned or lightweight tag, a missing GitHub release, a
-skill that breaks the contract or whose `metadata.version` is not the tag.
+`publish` refuses on the showcase, identity and the artifact: a showcase
+without `hugs.json`, of another type or of an older contract, a name not
+admitted in `PUB_SKILLS` or admitted for another repository, a repository
+other than the workflow's, an unsigned or lightweight tag, a missing GitHub
+release, a skill that breaks the contract or whose `metadata.version` is not
+the tag, links that are not an array of the contract's links or name one
+showcase of one type twice. A card or a file of a version that does not pass
+the package is not written.
 A pre-release tag, a draft release or a release marked a pre-release is
 skipped (`decision: skip`) and the step stays green. A field of the card in
 a wrong form, or a bad input, is written as `null` with a warning; the
@@ -131,59 +139,59 @@ preview of the record and its warnings, and refuses exactly where `publish`
 would refuse or write `null`. At a terminal, from a clone of the action:
 
 ```bash
-node bin/octolab-skills.mjs check --hub octolab/skills --tool indexit --path ../indexit --tag v0.4.3
+node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3
 ```
 
 The repository comes from the `origin` of the working copy or
 `--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
-`--hub owner/name` is required, and with `CATALOG_TOKEN` checks the gate too.
+`--hub owner/name` with `CATALOG_TOKEN` checks the gate and the showcase's
+`hugs.json` too.
 
-## 🔗 Link for the other hubs
+## 🔗 Link for the other channels
 
-`link` gives the link the neighbour hubs show of the tool: its card in this
-hub and the commands that install its skills, a JSON object in `link-file`
-and in the output `link`. It runs in the job `links` of `cd.hub.yml`, before
-any hub publishes. See [Link](https://skills-action.octolab.org/link/).
+`link` gives the other channels of the release the facts of this one:
+`#SkillsRef` of the contract, `{type, showcase, name, tag, skills}`, a JSON
+object in `link-file` and in the output `link`; no address and no command,
+Hugs builds them. It runs in the job `links` of `cd.hub.yml`, before any
+channel publishes. See [Link](https://skills-action.octolab.org/link/).
 
-## 🔄 Describe a hub, once
+## 🔄 Describe a showcase, once
 
-No workflow of the hub writes records: only publications do. The hub's owner
-runs `describe` once, at a terminal, to write a derived record and the
-history of every tool already in the hub, then reviews and commits them:
+No workflow of the showcase writes cards: only publications do. Its owner
+runs `describe` once, at a terminal, to write a derived card and the files of
+versions of every tool already in the showcase, then reviews and commits them:
 
 ```bash
 node bin/octolab-skills.mjs describe ../skills \
-  --links brew=brew.links.json --links install=install.links.json \
+  --links brew.links.json --links install.links.json \
   --gate gate.json
 ```
 
 See [Describe](https://skills-action.octolab.org/describe/).
 
-## 🩺 Vet a hub checkout
+## 🩺 Vet a showcase checkout
 
-`vet` checks every card against `schema/record.cue` and the rule of
-addresses, and `provenance.json`, `plugin.json` and `marketplace.json`
-against the card. It reads files only and needs `cue` v0.18.0, which the
-action installs and verifies itself. A card of schema 2, which v0.3.0 to
-v0.3.3 wrote, is refused; `rewrite` brings a hub's cards to schema 1 in
-place, the plugins and skills byte for byte:
-
-```bash
-node bin/octolab-skills.mjs rewrite --root ../skills --repository octolab/skills
-```
+`vet` checks every card against `#SkillsRecord` and every file of a version
+against `#SkillsVersion` of the package in `schema/hugs/`, and the inventory
+against the card: `provenance.json` and its digests, `plugin.json`,
+`marketplace.json`, the files of versions and the tags. It reads files only
+and needs `cue` v0.18.0, which the action installs and verifies itself. A
+card or a file of a version of the contract before, which v0.3.3 and earlier
+wrote, is refused in both modes: the tool publishes again with this
+version.
 
 ```yaml
-- name: Check the hub
+- name: Check the showcase
   uses: octomation/skills-action@v0.3.4
   with:
     command: vet
-    mode: transition # or strict, once every tool has a card
+    mode: transition # or strict, once every tool has published with this version
 ```
 
 | Input | Default | |
 |:------|:--------|:--|
-| `path` | `.` | hub checkout |
-| `mode` | `transition` | `transition` accepts what old pins still write; `strict` only the new rule |
+| `path` | `.` | showcase checkout |
+| `mode` | `transition` | `transition` accepts, under a derived card, the `plugin.json` and the marketplace entry an old pin wrote, as warnings; `strict` the rule only |
 
 ## 🧭 Discovery in the hub
 
@@ -235,21 +243,22 @@ The skill `skills-action` connects a tool repository to the hub: it adds the
 hub blocks to `AGENTS.md`, writes `cd.hub.yml`, the job `hub` of the release
 workflow and the job `hub-check` of CI, names what is left to people (the
 GitHub App and the admission in `PUB_SKILLS`) and runs `check`. Its
-`revoke.mjs` takes tools off the hub. This repository publishes the skill
-itself; install it from the hub, or copy it from the release tag:
+`revoke.mjs` takes tools off the hub. Both name the showcase, `--hub` and
+`--hub-repository`: the skill knows none of its own. This repository
+publishes the skill itself; install it from the showcase, or copy it from the
+release tag:
 
 ```bash
 mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.4.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.4/skills/skills-action
 ```
 
-## 🧭 Coming from v0.2
+## 🧭 Coming from v0.3.3
 
-The workflow of its own becomes the layout `cd.hub.yml`; `tag` replaces
-`source-tag` and `source-sha`; a GitHub App token replaces the secret
-`SKILLS_HUB_TOKEN`; `catalog-repository` is required; names are admitted in
-`PUB_SKILLS` instead of `catalog.json`; extra skills are an input; the old
-catalog check is now `vet`, `discovery` and `octolab-skills claude-validate`.
-See [Migrating](https://skills-action.octolab.org/migrate/): from v0.2, and
-the move of a hub to the card of schema 1 in v0.3.4 with `rewrite`.
+v0.3.4 writes the contract of Hugs and keeps no compatibility with the cards
+before it: the showcase needs `hugs.json`; the card has `type`, `written_by`
+and the array `neighbors`, no `publisher` and no `link`; the file of a version
+has `ref`, no `install`; `link` gives `#SkillsRef`; the job `links` gathers
+the links into an array; the command `rewrite` is gone. Every tool publishes again with this version. See
+[Migrating](https://skills-action.octolab.org/migrate/).
 
 <p align="right">made with ❤️ for everyone by <a href="https://www.octolab.org/">OctoLab</a></p>

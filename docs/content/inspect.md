@@ -7,8 +7,8 @@ description: "Read what a hub checkout publishes for one tool, at any commit or 
 
 `inspect` reads what a hub checkout publishes for one tool, at any commit or
 tag of the hub, so a workflow never parses `provenance.json` itself. It reads
-`plugins/<tool>/` only: not the record `catalog/<tool>/index.json`, the
-history `history/<tool>/` nor `catalog.json`, and no token, network, git or
+`plugins/<tool>/` only: not the card `catalog/<tool>/index.json` nor the
+files of versions `history/<tool>/`, and no token, network, git or
 `claude`. Its inputs and outputs
 are those of v0.2, and it reads every publication made since v0.1.
 

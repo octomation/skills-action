@@ -1,16 +1,16 @@
 ---
-title: "Link for the other hubs"
-description: "Run skills-action link in cd.hub.yml: the card URL and the install commands of a tool in the skills hub, a JSON object the neighbour hubs show; and link --hub, the links file of every tool of a hub checkout."
+title: "Link for the other channels"
+description: "Run skills-action link in cd.hub.yml: #SkillsRef of the contract of Hugs, the facts of a tool in a skills showcase that the other channels of the release keep as a neighbour; and link --hub, the links file of every tool of a showcase checkout."
 ---
 
-# Link for the other hubs
+# Link for the other channels
 
-The OctoLab hubs show each other: the card of a tool in the Homebrew tap or
-the install scripts links to its card in the skills hub, with the commands
-that install its skills. `link` gives that link. It runs in the job `links`
-of [`cd.hub.yml`](/publish/#the-workflow), before any channel publishes,
-and the job `links` passes what all channels gave to every publish job in
-one input, `links`.
+The showcases of one family show each other: the card of a tool in a
+Homebrew tap or in the install scripts links to its card in the skills
+showcase. `link` gives the facts of that link. It runs in the job `links` of
+[`cd.hub.yml`](/publish/#the-workflow), before any channel publishes, and
+the job `links` passes what all channels gave to every publish job in one
+input, `links`.
 
 ```yaml
       # hub:link:skills v1
@@ -21,10 +21,9 @@ one input, `links`.
           command: link
           tag: ${{ needs.tag.outputs.tag }}
           link-file: .hub-links/skills.json
-          catalog-repository: octolab/skills
-          tool: maintainer
-          extra-skills: review
-          embedded: 'true'
+          catalog-repository: example/skills
+          tool: rocket
+          extra-skills: rocket-deploy
       # /hub:link:skills
 ```
 
@@ -33,44 +32,31 @@ neighbour, never a failed release.
 
 ## The link
 
-`link` prints one JSON object, writes it to `link-file` and to the output
-`link`. For maintainer, with its extra skill `review` and `embedded: 'true'`:
+`link` prints one JSON object, `#SkillsRef` of the contract of Hugs
+(`schema/hugs/skills.cue`), writes it to `link-file` and to the output
+`link`. For rocket v1.2.0, with its extra skill `rocket-deploy`:
 
 ```json
 {
-  "url": "https://skills.octolab.org/tools/maintainer/",
-  "install": [
-    { "id": "claude", "command": "claude plugin marketplace add octolab/skills && claude plugin install maintainer@octolab" },
-    { "id": "codex", "command": "codex plugin marketplace add octolab/skills && codex plugin add maintainer@octolab" },
-    { "id": "skills", "command": "npx skills add octolab/skills --skill maintainer --skill review" },
-    { "id": "binary", "command": "maintainer skill install --agent claude-code" }
-  ],
-  "skills": [ "maintainer", "review" ]
+  "type": "skills",
+  "showcase": "example/skills",
+  "name": "rocket",
+  "tag": "v1.2.0",
+  "skills": [ "rocket", "rocket-deploy" ]
 }
 ```
 
-`url` and `install` are the card's own link, written by the same code
-(`schema/address.mjs`) into [`link` of the card](/record/#the-link):
-
-- `url` is the card of the tool, `<site of the hub>/tools/<tool>/`.
-- `install` lists the commands, the main one first, each whole: it adds the
-  hub's marketplace, which changes nothing when it is already added from
-  the same source, then installs the plugin, for Claude Code and for Codex;
-  the skills CLI with every skill, the main one first; and the tool's own
-  binary, only when `embedded` is `true`. The marketplace serves the current
-  version, so the commands pin none: at publication that is the tag
-  published. The commands of one version are in the
-  [history](/record/#history). A second run of a line changes nothing from
-  Claude Code 2.1.68; on an older Claude Code, which refuses a marketplace
-  already added, run the part after `&&`. The lines need PowerShell 7 or
-  later, cmd, bash or zsh.
+- `type` is `skills`, the type of the showcase.
+- `showcase` is `catalog-repository`, the showcase the channel publishes
+  into, `owner/name`.
+- `name` is the tool, its folder in the showcase.
+- `tag` is the released tag the link is of.
 - `skills` names the skills, the main one first.
 
-The addresses follow a rule the action knows per hub. Today one hub has it:
-`octolab/skills`, whose site is `https://skills.octolab.org` and whose
-marketplace is `octolab`, the name in its `.claude-plugin/marketplace.json`,
-repeated in the action so that `link` reads no hub. `check` and `publish`
-refuse a hub without the rule, since the card carries its link.
+The link holds facts only: no address of a page and no command. Hugs builds
+the page of the card and the commands that install the skills from these
+facts and from the configuration of the showcase. The other channels keep
+the object as it is, one element of `neighbors` of their cards.
 
 ## No link
 
@@ -78,19 +64,19 @@ refuse a hub without the rule, since the card carries its link.
 note, for:
 
 - a private repository;
-- a tag that is not `vX.Y.Z`, or a pre-release: the skills hub does not
-  publish it;
+- a tag that is not `vX.Y.Z`, or a pre-release: the skills showcase does
+  not publish it;
 - a tag without a GitHub release, or whose release is a draft or marked a
   pre-release: `publish` refuses or skips it, so there is no card to link;
-- an empty tag in a repository without a stable `vX.Y.Z` release;
-- a hub without a rule of addresses.
+- an empty tag in a repository without a stable `vX.Y.Z` release.
 
-A tag that does not exist, or a skill without `skills/<name>/SKILL.md` at the
-tag, is an error of the step: the inputs are wrong.
+A `catalog-repository` that is not `owner/name`, a tag that does not exist,
+or a skill without `skills/<name>/SKILL.md` at the tag, is an error of the
+step: the inputs are wrong.
 
 Its network is the publisher's own repository only, through the API: is it
-public, is the tag there and released, are the skills at the tag. It reads no hub and
-needs no hub token.
+public, is the tag there and released, are the skills at the tag. It reads
+no showcase and needs no showcase token.
 
 ## Inputs
 
@@ -99,50 +85,55 @@ needs no hub token.
 | `command` | `publish` | `link` |
 | `tool` | | the tool, as for [`publish`](/publish/#inputs); required |
 | `tag` | | the released tag, `vX.Y.Z`; empty: the latest stable release, as for `publish` |
-| `catalog-repository` | | the hub, `owner/name`; its rule of addresses; required |
+| `catalog-repository` | | the showcase, `owner/name`; required |
 | `extra-skills` | | the other skills of the tool, as for `publish` |
-| `embedded`, `binary` | `false`, the tool | the binary command, when it installs the skills itself |
 | `link-file` | | where to write the link, JSON; `.hub-links/skills.json` in `cd.hub.yml` |
 | `github-token` | `github.token` | reads the tool repository |
+
+The other inputs of the channel, such as `embedded` or `platforms`, do not
+change the link.
 
 ## Outputs
 
 | Output | |
 | :-- | :-- |
 | `decision` | `link` when the link is written, `none` when there is none |
-| `changed` | `false`: `link` writes to no hub |
-| `link` | the link, JSON `{url, install, skills}`; empty when there is none |
+| `changed` | `false`: `link` writes to no showcase |
+| `link` | the link, JSON `#SkillsRef`; empty when there is none |
 
-## Every tool of a hub
+## Every tool of a showcase
 
-`link --hub` gives the links file of a whole hub checkout: one object keyed
-by `repository_id`, each link with the field `repository`. A neighbour hub
-reads it to show the skills of tools it already holds, without waiting for
-their next release; [`describe`](/describe/) reads such files of the other
-hubs in the same way.
+`link --hub` gives the links file of a whole showcase checkout: one object
+keyed by `repository_id`, each link a `#SkillsRef` with the field
+`repository` added. A neighbour showcase reads it to show the skills of
+tools it already holds, without waiting for their next release;
+[`describe`](/describe/) reads such files of the other showcases in the same
+way, and drops `repository`.
 
 ```bash
 d="${TMPDIR:-/tmp}/skills-action-0.3.4"
 [ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
-node "$d/bin/octolab-skills.mjs" link --hub ../skills > skills.links.json
+node "$d/bin/octolab-skills.mjs" link --hub ../skills --repository example/skills > skills.links.json
 ```
 
 ```json
 {
-  "325270885": {
-    "repository": "octomation/maintainer",
-    "url": "https://skills.octolab.org/tools/maintainer/",
-    "install": [ … ],
-    "skills": [ "maintainer", "review" ]
+  "700000001": {
+    "repository": "acme/rocket",
+    "type": "skills",
+    "showcase": "example/skills",
+    "name": "rocket",
+    "tag": "v1.2.0",
+    "skills": [ "rocket" ]
   }
 }
 ```
 
-The links come from the cards `catalog/<tool>/index.json` of schema 1, at
-the tag of each card; the `binary` command follows the card's `surface`, so
-a derived card, whose `surface` is `null`, has none. Anything else, a card
-of schema 2 of a hub not yet [rewritten](/vet/#rewrite) included, is skipped
-with a note on stderr. Several tools of one repository give one link, of the main tool: the
-one whose name is the name of the repository (case aside), else the one of
-the newest tag, a tie by name order; a notice names the others. The hub is the `origin` of the checkout, `--repository owner/name`
-or `octolab/skills` by default.
+The links come from the cards `catalog/<tool>/index.json` of contract 1 and
+type `skills`, at the tag of each card. Anything else, such as a card the
+action wrote before contract 1, is skipped with a note on stderr. Several
+tools of one repository give one link, of the main tool: the one whose name
+is the name of the repository (case aside), else the one of the newest tag,
+a tie by name order; a notice names the others. The showcase is
+`--repository owner/name`, else `CATALOG_REPOSITORY`, else the `origin` of
+the checkout; without one, `link --hub` fails.

@@ -1,20 +1,22 @@
 ---
 title: "Connect a repository"
-description: "The skills-action skill connects a tool repository to the skills hub: the hub blocks of AGENTS.md, the skills areas of cd.hub.yml, the jobs hub and hub-check, what is left to people, and a first check."
+description: "The skills-action skill connects a tool repository to a skills showcase: the hub blocks of AGENTS.md, the skills areas of cd.hub.yml, the jobs hub and hub-check, what is left to people, and a first check."
 ---
 
 # Connect a repository
 
 The action ships an agent skill, `skills-action`, that makes a tool repository
-ready for the hub. Ask your agent to connect the repository to the skills hub,
-from the root of the tool's repository. The skill:
+ready for a skills showcase. Ask your agent to connect the repository to the
+showcase, from the root of the tool's repository, and name the showcase,
+`owner/name`: the skill names none of its own. The skill:
 
-1. adds to `AGENTS.md` the common block `hub:presentation` (v2), what the
+1. adds to `AGENTS.md` the common block `hub:presentation` (v1), what the
    hubs read from the repository and how to keep it in order, and the block
-   `hub:skills` (v2) in the release section, or in a new
-   `## Before a release`; blocks of other hubs stay where they are, a newer
-   block is left as it is, and a block changed by hand or of an older version
-   is replaced with the change shown;
+   `hub:skills` (v1) in the release section, or in a new
+   `## Before a release`; blocks of other hubs stay where they are, and a
+   block changed by hand or of any other version (the `v2` of v0.3.3
+   included: the numbers of the line started again at 1) is replaced with
+   the change shown;
 2. turns `og.png` into `thumb.png` in `AGENTS.md` outside the hub blocks, the
    picture the hubs and `og:image` read, and shows the change; sizes or
    checks of the picture stay as they are;
@@ -30,14 +32,14 @@ from the root of the tool's repository. The skill:
    `ci.hub.yml` when there is no CI run by pull requests;
 4. names what is left to people: the GitHub App of the secrets
    `OCTOLAB_RELEASER_CLIENT_ID` and `OCTOLAB_RELEASER_KEY`, installed on the
-   hub with Contents: write and Variables: read, and the admission of every
-   name in the hub's gate `PUB_SKILLS` by an owner of the hub's organization,
-   with the command to run;
+   showcase with Contents: write and Variables: read, and the admission of
+   every name in the showcase's gate `PUB_SKILLS` by an owner of its
+   organization, with the command to run;
 5. runs [`check`](/check/) on the working copy and explains what the project
    lacks: `connect.mjs` prints the command with every option of the
    connection, `--extra-skills`, `--platforms`, `--embedded`, `--binary`,
-   `--mcp`, `--guide` and `--repository` (given, or read from the origin),
-   and `--hub` when it is not `octolab/skills`.
+   `--mcp`, `--guide` and `--repository` (given, or read from the origin);
+   `check` needs no showcase.
 
 It changes only `AGENTS.md`, the workflow files and the metadata of the
 skills, never reads or prints a secret or the value of `PUB_SKILLS`, and
@@ -52,9 +54,16 @@ order:
 
 | Area | Where | What |
 | :-- | :-- | :-- |
-| `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/) |
+| `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/), with `catalog-repository`, `tool` and `extra-skills`; it writes `.hub-links/skills.json` |
 | `# hub:publish:skills v1` | between `# hub:publish begin` and `end` of `cd.hub.yml` | the job `skills`: the App token and [`publish`](/publish/) |
-| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/) |
+| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), without a showcase |
+
+The skeleton of `cd.hub.yml`, outside the areas, gathers the files of
+`.hub-links/` of every channel into one array with `jq -c -s '.'` (no file,
+`[]`; a broken file fails the step), the input `links` of every `publish`.
+Its step `Merge the links` of the previous skeleton, which merged them into
+an object by channel, is replaced in an existing file; a step of another
+form is refused, naming its line.
 
 The areas call the action pinned to the commit of the skill's own version,
 v0.3.4, with the version in a comment: the skill names its version only
@@ -84,8 +93,8 @@ script names it and leaves it as it is; remove that job with the user's word.
 The skill drives one script; it works without an agent too:
 
 ```bash
-node ~/.claude/skills/skills-action/scripts/connect.mjs --tool maintainer --extra-skills "review" \
-  --platforms "macos linux" --embedded true [--dry-run]
+node ~/.claude/skills/skills-action/scripts/connect.mjs --hub example/skills --tool rocket \
+  --extra-skills "rocket-review" --platforms "macos linux" --embedded true [--dry-run]
 ```
 
 | Option | |
@@ -95,71 +104,70 @@ node ~/.claude/skills/skills-action/scripts/connect.mjs --tool maintainer --extr
 | `--platforms "<a b>"`, `--embedded true`, `--binary <cmd>`, `--mcp true`, `--guide <URL>` | the channel inputs, written into the areas; see [Publish from a tool](/publish/#inputs) |
 | `--repo <dir>` | the tool's repository, the current directory by default |
 | `--repository owner/name` | the repository, for the commands it prints; the `origin` by default |
-| `--hub owner/name` | the hub, `octolab/skills` by default |
+| `--hub owner/name` | the showcase; required |
 | `--dry-run` | print what it would do |
 
-The same inputs go to the three areas, so `link`, `check` and `publish` see
-the same tool.
+The tool and its extra skills go to the three areas, the other channel
+inputs to `check` and `publish`, so all three see the same tool.
 
 ## Publishing again
 
-The hub does not follow the repository between releases. To bring a card up
-to date without a release, run the workflow `Hubs` (`cd.hub.yml`) by hand: an
-empty tag means the latest stable release, whose card is written again from
-the repository, and an older tag adds that version to the hub's history. See
+The showcase does not follow the repository between releases. To bring a
+card up to date without a release, run the workflow `Hubs` (`cd.hub.yml`) by
+hand: an empty tag means the latest stable release, whose card is written
+again from the repository, and an older tag adds that version to the
+showcase's history. See
 [Running it again](/publish/#running-it-again).
 
 ## Revoke
 
-`revoke.mjs` of the skill takes tools off the hub. It is for an owner of the
-hub's organization, with `gh` allowed to write the organization's variables;
+`revoke.mjs` of the skill takes tools off the showcase. It is for an owner of
+the showcase's organization, with `gh` allowed to write the organization's variables;
 there is no workflow for it. The command line is the same in every hub
 action's skill:
 
 ```bash
 node ~/.claude/skills/skills-action/scripts/revoke.mjs <name>... --reason "<why>" \
-  [--hub <dir>] [--dry-run] [--no-push]
+  --hub-repository example/skills [--hub <dir>] [--dry-run] [--no-push]
 ```
 
 | Option | |
 |:-------|:--|
 | `<name>...` | the tools to take off, at least one |
 | `--reason` | one line that says why; it goes into the commit; required |
-| `--hub <dir>` | a local clone of the hub, clean and on `main`; without it the script clones the hub into a temporary folder |
+| `--hub <dir>` | a local clone of the showcase, clean and on `main`; without it the script clones the showcase into a temporary folder |
 | `--dry-run` | print the plan (the change of `PUB_SKILLS`, the files removed, the commit message) and write nothing: no fetch, no commit, no variable |
 | `--no-push` | commit locally and do not push; a run without it pushes that commit |
-| `--extra-skills "a b"` | extra skills of a tool the hub no longer records; with one name only |
-| `--repository <owner/name>` | the tool's repository when the hub holds no record of it any more; with one name only |
-| `--hub-repository <owner/name>` | the hub, `octolab/skills` by default; the origin of `--hub` must be it, or nothing is read or changed |
-| `--action <dir>` | a checkout of skills-action for the hub's check |
+| `--extra-skills "a b"` | extra skills of a tool the showcase no longer records; with one name only |
+| `--repository <owner/name>` | the tool's repository when the showcase holds no card of it any more; with one name only |
+| `--hub-repository <owner/name>` | the showcase; required; the origin of `--hub` must be it, or nothing is read or changed |
+| `--action <dir>` | a checkout of skills-action for the showcase's check |
 
 Without `--dry-run` it fast-forwards the clone to `origin/main`, plans on the
 result, then:
 
 1. it removes `catalog/<tool>/`, `plugins/<tool>/`, `history/<tool>/`, the
-   tool's entry of `marketplace.json` and of `tools` in `catalog.json` for
-   every name, and checks the result with `vet` in the `transition` mode, the
-   version of the skill pinned to the commit of its tag
-   (run with `npx`, with `cue` on `PATH`), or the
-   checkout of `--action`; a failed check undoes the change, and neither the
-   hub nor `PUB_SKILLS` changes;
+   tool's entry of `marketplace.json` for every name, and checks the result
+   with [`vet`](/vet/) of the version of the skill pinned to the commit of
+   its tag (run with `npx`, with `cue` on `PATH`), or of the checkout of
+   `--action`; a failed check undoes the change, and neither the showcase
+   nor `PUB_SKILLS` changes;
 2. it removes from `PUB_SKILLS` the names given to each tool's repository:
-   the main skill, `--extra-skills` and the skills of the record; the value
+   the main skill, `--extra-skills` and the skills of the card; the value
    goes to `gh` through stdin and is never printed;
 3. it makes one commit, `chore(<tool>, ...): revoke`, with `Reason:`,
    `Removed:` and `Names off PUB_SKILLS:` in its body, and pushes it to
    `main` unless `--no-push`.
 
 A second run finishes an interrupted one and does nothing when all is done.
-The hub tags `<tool>--v*` stay, as a trace of what was published.
+The showcase tags `<tool>--v*` stay, as a trace of what was published.
 
 ## Install the skill
 
 The skill lives in the action's repository, `skills/skills-action/`, and is
-published to the hub by the release of the action itself, like any tool's
-skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
-release. Until the hub carries it, or without the hub, copy it from the
-release tag:
+published to a showcase by the release of the action itself, like any
+tool's skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
+release. Without a showcase, copy it from the release tag:
 
 ```bash
 mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.3.4.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.3.4/skills/skills-action

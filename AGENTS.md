@@ -1,12 +1,13 @@
 # Agent guide
 
-This repository is the tooling of the
-[octolab/skills](https://github.com/octolab/skills) catalog: the action that
-tools call to check, link and publish their skills, the check of a hub
-checkout, `describe`, the local command that fills a hub once with derived
-cards, and `rewrite`, which brings the cards and history of a hub checkout
-to the form of this version. The catalog itself holds only data. Read this before
-changing anything.
+This repository is the tooling of a skills showcase, such as
+[octolab/skills](https://github.com/octolab/skills): the action that tools
+call to check, link and publish their skills, the check of a showcase
+checkout, and `describe`, the local command that fills a showcase once with
+derived cards. The cards and the files of versions are facts by the contract
+of Hugs (a copy of its package is in `schema/hugs/`); Hugs builds the pages,
+the addresses and the install commands from them, so this action knows none.
+The showcase itself holds only data. Read this before changing anything.
 
 ## Layout
 
@@ -20,8 +21,7 @@ scripts/record.mjs       the record of the skills channel, plugin.json and the m
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
 scripts/describe.mjs     describe: the records and history of a hub checkout, locally, once
-scripts/rewrite.mjs      rewrite: the cards and history of a hub checkout in this version's form, in place
-scripts/link.mjs         link: the link of a tool for the other hubs; --hub for all
+scripts/link.mjs         link: #SkillsRef of a tool for the other channels; --hub for all
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
 scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
 scripts/github.mjs       REST and GraphQL over fetch
@@ -29,13 +29,15 @@ scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
-schema/record.cue        the card of a tool in a hub, schema 1, and the files next to it, in CUE
-schema/address.mjs       the rule of addresses: the page and the commands of a card and of a version; the one code path of every link
-schema/vet.mjs           checks a hub checkout against record.cue and the rule: --mode transition|strict
+schema/hugs/             the package of the contract of Hugs, a copy byte for byte: never edited here
+schema/contract.mjs      the number and type of the contract, cue vet of the package, the gate of hugs.json
+schema/inventory.cue     the inventory of the skills channel: provenance.json, plugin.json, marketplace.json
+schema/vet.mjs           checks a showcase checkout against the package and the inventory
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
 tests/                   unit tests on a fake GitHub API, end to end on snapshots
 tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
-tests/fixtures/e2e/      the hub and the publishers offline; see tests/e2e.test.mjs
+tests/fixtures/e2e/      the showcase and the publishers offline; see tests/e2e.test.mjs
+tests/fixtures/showcase/ the skills showcase of the synthetic family of the contract, a copy
 docs/                    the site at skills-action.octolab.org; see docs/README.md
 .github/settings.json    the Pages site (domain, HTTPS, built by Actions) and SHA pins required
 .github/scripts/pages.mjs  Pages domain check, smoke test and doctor
@@ -103,15 +105,16 @@ first. The next minor, or 1.0.0, is a separate decision, taken when the
 contract holds.
 
 A change of the catalog layout or of `provenance.json` must keep reading
-what is already published: published releases are frozen. A change of the
-card comes with `rewrite`, which brings a hub's cards to it in place and
-leaves the plugins and skills byte for byte. `inspect` is how
+what is already published: published releases are frozen. The card and the
+file of a version are those of the contract of Hugs: a new contract comes as
+a new copy of its package in `schema/hugs/`, and its tools publish again.
+`inspect` is how
 the catalog's workflows are to read a record, so its outputs are part of the
 contract and a change of the record changes `inspect` with it.
 
 ## Releasing
 
-<!-- hub:presentation v2 -->
+<!-- hub:presentation v1 -->
 ### How the hubs present this project
 
 The OctoLab hubs (Go modules, skills, the Homebrew tap, install scripts) build this project's card from what this repository publishes. Nothing is written by hand in the hubs, so keep these in order.
@@ -138,14 +141,14 @@ For every release:
 Between releases the hubs do not follow this repository: a change of the description, website or topics reaches them only when the project publishes again. To update the cards without a new release, run the `Hubs` workflow (`.github/workflows/cd.hub.yml`) by hand; an empty tag means the latest stable release.
 <!-- /hub:presentation -->
 
-<!-- hub:skills v2 -->
+<!-- hub:skills v1 -->
 ### Agent skills
 
-This project's agent skills are published to the skills hub with `octomation/skills-action`: the `skills` job of `.github/workflows/cd.hub.yml` publishes the released tag, the step `Link skills` there gives the other hubs the link to the tool's card, and the `Check skills` step of the CI job `hub-check` checks every pull request. The hub serves the skills as a Claude Code plugin marketplace and shows a card per tool.
+This project's agent skills are published to the skills hub with `octomation/skills-action`: the `skills` job of `.github/workflows/cd.hub.yml` publishes the released tag, the step `Link skills` there tells the other channels of the release what this one publishes, and the `Check skills` step of the CI job `hub-check` checks every pull request. The hub serves the skills as a Claude Code plugin marketplace and shows a card per tool.
 
 - Keep the skill in `skills/<tool>/SKILL.md`, extra skills in `skills/<name>/`; `metadata.version` equals the release tag without `v`, and `metadata.tool-version-range` names the tool versions the skill works with.
 - Give every skill `metadata.summary`: one line of at most 160 characters for people, next to the description for agents; and `metadata.platforms` (`macos linux windows`, separated by spaces): the tool's platforms for the main skill, the same or fewer for an extra skill.
-- The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills`, `Link skills` and the `skills` job; change them in all three.
+- The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills` and the `skills` job, and `extra-skills` in `Link skills` too; change them everywhere. `catalog-repository` names the hub in `Link skills` and the `skills` job; `publish` writes only to a hub whose `hugs.json` is of the type `skills`.
 - A release that was published keeps its skills: to change them, release a new version. Running `Hubs` by hand with the tag of the current release writes the card again from the repository; with an older tag it adds that version to the history of the hub.
 - When `publish` is refused because the hub does not admit the name, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`). Once it has run, rerun the failed job.
 <!-- /hub:skills -->
@@ -159,8 +162,8 @@ used again; our own rule is stricter: releases and tags stay.
    `package.json`, in `metadata.version` and `metadata.tool-version-range` of
    `skills/skills-action/SKILL.md` and in every pin of the docs and the skill:
    `tests/version.test.mjs` checks them, and `cd` refuses a tag that differs
-   from `package.json`. The version is the `publisher` of every record the
-   release writes, and records are frozen.
+   from `package.json`. The version is the `written_by` of every card and
+   file of a version the release writes, and published versions are frozen.
 2. Write `docs/content/changelog/vX.Y.Z.md`: a heading `# vX.Y.Z — Slogan.`
    with a slogan of at most 48 characters, and what changes for the
    workflows that call the action. Front matter is optional; its
@@ -219,9 +222,9 @@ used again; our own rule is stricter: releases and tags stay.
    runs. Update the pins in the hub and the tools, or let Dependabot do it.
    A release that adds a required input requires it in `command: check`
    too, the step `Check skills` of `hub-check`, so a Dependabot bump fails
-   on its pull request, before a tag of the tool: v0.3.4 requires
-   `catalog-repository` in check, and the skill writes it into the area
-   v2; a bump alone does not, so run the skill again.
+   on its pull request, before a tag of the tool. A release that changes the
+   areas or blocks the skill writes needs the skill run again: a bump alone
+   does not change them.
 
 Until `cd` publishes the release, the tag is not locked: if `cd` fails, fix
 the cause and dispatch it again, or delete the tag before anyone pins it.
