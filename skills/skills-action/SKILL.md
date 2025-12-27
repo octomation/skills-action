@@ -21,9 +21,11 @@ metadata:
 
 # Connect a repository to the skills hub
 
-The skills hub (`octolab/skills`) publishes a tool's agent skills from its GitHub
-release and shows a card of the tool built from the repository itself. This skill
-makes a repository ready for it. Run it from the root of the tool repository.
+A skills hub (a showcase of the type `skills`, such as `octolab/skills`) publishes
+a tool's agent skills from its GitHub release and shows a card of the tool built
+from the repository itself. This skill makes a repository ready for it; it names
+no hub of its own: ask the user which one when it is not said. Run it from the
+root of the tool repository.
 
 The OctoLab hubs (skills, Go modules, the Homebrew tap, install scripts) share one
 layout at a publisher: `.github/workflows/cd.hub.yml` holds a job `links` and a
@@ -36,11 +38,11 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 1. Run the connection script:
 
    ```sh
-   node <this skill>/scripts/connect.mjs --tool <name> [--extra-skills "a b"] \
+   node <this skill>/scripts/connect.mjs --hub <owner/name> --tool <name> [--extra-skills "a b"] \
      [--platforms "macos linux"] [--embedded true [--binary <cmd>]] [--mcp true] [--guide <https URL>]
    ```
 
-   `--dry-run` prints what it would do. The tool name is the folder
+   `--hub` is the hub repository, required. `--dry-run` prints what it would do. The tool name is the folder
    `skills/<name>` of the main skill; other skills of the tool go to
    `--extra-skills`; the other inputs are in [the inputs](references/inputs.md).
    It writes:
@@ -61,8 +63,9 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
    twice. Tell the user; fix the file only with their word, then run it again.
 
 2. Read its notes and tell the user about each:
-   - a block or an area changed by hand, or of an older version, is replaced, and
-     the note shows the change; a newer one is left as it is;
+   - a block of `AGENTS.md` changed by hand or of any other version is replaced,
+     and the note shows the change; so is an area changed by hand or of an older
+     version, and a newer area is left as it is;
    - a line about `og.png` outside the hub blocks now names `thumb.png`, the
      picture the hubs and `og:image` read, and the note shows the change. Sizes or
      checks of the picture that it names are not changed: they are the user's;
@@ -86,19 +89,19 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
    ```sh
    d="${TMPDIR:-/tmp}/skills-action-0.3.4"
    [ -d "$d" ] || git clone --depth 1 --branch v0.3.4 https://github.com/octomation/skills-action "$d"
-   node "$d/bin/octolab-skills.mjs" check --hub octolab/skills --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
+   node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
    ```
 
    `connect.mjs` prints this command at its end with every option of the
    connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
-   `--guide`, `--repository`, `--hub`): run that
+   `--guide`, `--repository`): run that
    line, with `<skills-action>` replaced by `$d`.
 
    It reads the repository (description, topics, release) from the GitHub API.
    Without network, do not build a stand-in for it: tell the user that `check`
    was not run and that CI runs it on the next pull request.
 
-   It prints the preview of the hub's record, the axes read from the topics
+   It prints the preview of the hub's card, the axes read from the topics
    (`kind--…`, `theme--…`, `family--…`, `status--…`) and its warnings. It refuses
    where `publish` would refuse or write null because of an error of form or a bad
    input; a warning does not refuse, but its field stays null in the hub too.
@@ -125,11 +128,13 @@ Say them to the user when they matter:
    website, archived flag, name or release text reaches the card only when the
    project publishes again (the `Hubs` workflow by hand, empty tag = latest stable
    release).
-2. What the record says about the neighbours is what the publisher passed at the
-   time of publishing; it may differ from the neighbour catalog (a publish failed
-   there, the neighbour was revoked). Publishing again fixes it.
-3. No data about a neighbour, no neighbour block: a missing link is not an error
-   for the record, the build or the publish.
+2. What the card says about the neighbours is what the steps `Link …` of the
+   release passed at the time of publishing; it may differ from the neighbour
+   showcase (a publish failed there, the neighbour was revoked). Publishing again
+   fixes it.
+3. No link of a channel, no neighbour of it: a missing link is not an error for
+   the card or the publish; a link of no known form, or two of one channel to one
+   showcase, is, and `publish` writes nothing.
 4. A revoked tool disappears from the catalog; skills already installed are revoked
    by the means of their ecosystem: the marketplace no longer serves the plugin, and
    an installed copy stays with the user.
@@ -147,11 +152,11 @@ right to write the organization's variables); run it only when the user asks, an
 show them the plan first with `--dry-run`:
 
 ```sh
-node <this skill>/scripts/revoke.mjs <name>... --reason <text> [--hub <dir>] [--dry-run] [--no-push]
+node <this skill>/scripts/revoke.mjs <name>... --reason <text> --hub-repository <owner/name> [--hub <dir>] [--dry-run] [--no-push]
 ```
 
 - the names are the tools, at least one; `--reason` is one line, it goes into the
-  commit;
+  commit; `--hub-repository` is the hub, required;
 - `--hub <dir>`: a local clone of the hub, on `main`; without it the script clones
   the hub into a temporary folder;
 - `--dry-run`: print the plan (the change of `PUB_SKILLS`, the files removed, the
@@ -162,8 +167,7 @@ node <this skill>/scripts/revoke.mjs <name>... --reason <text> [--hub <dir>] [--
 Options of the skills channel: `--extra-skills "a b"` names extra skills of a tool
 the hub no longer records, `--repository <owner>/<name>` the tool's repository when
 the hub holds no record of it any more (both with one name only),
-`--hub-repository <owner/name>` the hub (`octolab/skills` by default), and
-`--action <dir>` a checkout of skills-action for the hub's check, which otherwise
+and `--action <dir>` a checkout of skills-action for the hub's check, which otherwise
 runs the version of this skill pinned to the commit of its tag
 (run with `npx`; it needs `cue` on `PATH`). A `--hub`
 whose origin is not the hub repository is refused before anything. A second run

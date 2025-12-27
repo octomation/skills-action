@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "type": "skills",
   "profile": "published",
   "repository_id": 1230552290,
   "repository": "octopot/indexit",
@@ -10,7 +11,7 @@
   "links": {
     "release": "https://github.com/octopot/indexit/releases/tag/v0.4.2"
   },
-  "publisher": "octomation/skills-action@v0.3.0",
+  "written_by": "octomation/skills-action@v0.3.0",
   "project": {
     "name": "indexit",
     "title": "indexit",
@@ -27,6 +28,7 @@
     "upstream": null,
     "license": "MIT"
   },
+  "neighbors": [],
   "thumb": "thumb.png",
   "skills": [
     {
@@ -49,26 +51,5 @@
     "mcp": false
   },
   "guide": "https://indexit.octolab.org/guide/agents/",
-  "digest": "sha256:d6313ee1681aec12b80bb90c41c9588beac9189eecbbb172b0377782d40bec87",
-  "link": {
-    "url": "https://skills.octolab.org/tools/indexit/",
-    "install": [
-      {
-        "id": "claude",
-        "command": "claude plugin marketplace add octolab/skills && claude plugin install indexit@octolab"
-      },
-      {
-        "id": "codex",
-        "command": "codex plugin marketplace add octolab/skills && codex plugin add indexit@octolab"
-      },
-      {
-        "id": "skills",
-        "command": "npx skills add octolab/skills --skill indexit"
-      },
-      {
-        "id": "binary",
-        "command": "indexit skill install --agent claude-code"
-      }
-    ]
-  }
+  "digest": "sha256:d6313ee1681aec12b80bb90c41c9588beac9189eecbbb172b0377782d40bec87"
 }

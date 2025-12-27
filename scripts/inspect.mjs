@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Reads the published record of one tool from a catalog checkout, at any
 // commit or tag of the catalog, and checks it against the plugin's files.
-// Offline: it reads plugins/<tool>/ only, not catalog.json, which may be
-// newer than the checked tag, and needs no token, network, git or claude.
+// Offline: it reads plugins/<tool>/ only, not the card, which may be newer
+// than the checked tag, and needs no token, network, git or claude.
 //
 //   node scripts/inspect.mjs <tool>     print the record as JSON
 //

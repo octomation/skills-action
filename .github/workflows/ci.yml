@@ -42,7 +42,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
-      - name: Set up cue for the checks of a hub
+      - name: Set up cue for the checks of a showcase
         run: |
           node --input-type=module -e "
             const { cueDir, ensureCue } = await import('./scripts/cue.mjs')
@@ -86,7 +86,6 @@ jobs:
         uses: ./
         with:
           command: check
-          catalog-repository: octolab/skills
           tool: skills-action
           platforms: macos linux windows
       # /hub:check:skills

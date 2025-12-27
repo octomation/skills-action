@@ -1,19 +1,19 @@
-// Takes tools off the OctoLab skills hub. Not a workflow: an owner of the
-// hub's organization asks an agent, and this script works through gh and
-// git under the owner's account.
+// Takes tools off a skills hub, the showcase named by --hub-repository. Not
+// a workflow: an owner of the hub's organization asks an agent, and this
+// script works through gh and git under the owner's account.
 //
-//   node revoke.mjs <name>... --reason <text> [--hub <dir>] [--dry-run] [--no-push]
-//     [--extra-skills "a b"] [--repository owner/name] [--hub-repository owner/name]
+//   node revoke.mjs <name>... --reason <text> --hub-repository owner/name [--hub <dir>]
+//     [--dry-run] [--no-push] [--extra-skills "a b"] [--repository owner/name]
 //     [--action <skills-action checkout>]
 //
 //   1. the names of each tool (the main skill and its extra skills) leave the
 //      gate PUB_SKILLS of the hub's organization; only names given to that
 //      tool's repository are removed;
 //   2. one commit of the hub removes catalog/<tool>/, plugins/<tool>/,
-//      history/<tool>/, the tool's entry of .claude-plugin/marketplace.json
-//      and of catalog.json `tools`; the hub is checked with the command of
-//      its CI (vet) before the push; the message names what is revoked and
-//      why.
+//      history/<tool>/ and the tool's entry of
+//      .claude-plugin/marketplace.json; the hub is checked with the command
+//      of its CI (vet) before the push; the message names what is revoked
+//      and why.
 //
 // --hub is a local clone of the hub (on main, its origin the hub); without
 // it the script clones the hub into a temporary folder. --dry-run prints the
@@ -25,8 +25,9 @@
 // Channel options: --extra-skills names extra skills the hub no longer
 // records, --repository the tool's repository when the hub holds no record
 // of it any more (its names are then taken off for that id); both go with
-// one name only. --hub-repository is the hub, owner/name (octolab/skills by
-// default). The hub's check runs the vet of this skill's version, pinned to
+// one name only. --hub-repository is the hub, owner/name: required, the
+// skill names no hub of its own. The hub's check runs the vet of this
+// skill's version, pinned to
 // the commit of its tag (npx github:octomation/skills-action#<sha>), or of
 // a local checkout given by --action.
 //
@@ -43,8 +44,6 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { VERSION as ACTION_VERSION, commitOf, isRepository, isSkillName, lsRemote } from './connect.mjs'
-
-export const HUB = 'octolab/skills'
 
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], ...opts })
 
@@ -121,9 +120,7 @@ export function hubChanges(dir, tool) {
   const remove = ['catalog', 'plugins', 'history'].map((d) => `${d}/${tool}`).filter((p) => existsSync(join(dir, p)))
   const market = readJSON(join(dir, '.claude-plugin', 'marketplace.json'))
   const inMarket = !!market?.plugins?.some((p) => p.name === tool)
-  const catalog = readJSON(join(dir, 'catalog.json'))
-  const inCatalog = !!catalog?.tools && Object.hasOwn(catalog.tools, tool)
-  return { remove, inMarket, inCatalog, any: remove.length > 0 || inMarket || inCatalog }
+  return { remove, inMarket, any: remove.length > 0 || inMarket }
 }
 
 // The JSON files keep their form: two spaces, one line feed at the end.
@@ -139,18 +136,6 @@ export function applyHub(dir, tool, git) {
     writeJSON(path, m)
     git('add', '--', '.claude-plugin/marketplace.json')
   }
-  if (c.inCatalog) {
-    // catalog.json is the old generator's source; its two-space form with
-    // inline arrays is kept by removing the entry's lines only.
-    const path = join(dir, 'catalog.json')
-    const text = readFileSync(path, 'utf8')
-    const re = new RegExp(`(,?)\\n    ${JSON.stringify(tool).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: \\{[\\s\\S]*?\\n    \\}(,?)`)
-    const next = text.replace(re, (m, before, after) => (before && after ? ',' : ''))
-    JSON.parse(next)
-    if (Object.hasOwn(JSON.parse(next).tools, tool)) throw new Error('catalog.json: the entry could not be removed')
-    writeFileSync(path, next)
-    git('add', '--', 'catalog.json')
-  }
   return c
 }
 
@@ -158,7 +143,6 @@ export function message(tools, reason, names, changes) {
   const what = changes.flatMap(({ tool, c }) => [
     ...c.remove.map((p) => `${p}/`),
     ...(c.inMarket ? [`the entry ${tool} of .claude-plugin/marketplace.json`] : []),
-    ...(c.inCatalog ? [`the entry ${tool} of catalog.json`] : []),
   ])
   return `${subject(tools)}\n\nReason: ${reason}\nRemoved: ${what.join(', ')}\nNames off PUB_SKILLS: ${names.join(', ')}\nRevoked-by: skills-action skill revoke.mjs`
 }
@@ -167,13 +151,14 @@ const subject = (tools) => `chore(${tools.join(', ')}): revoke`
 
 // revoke runs the steps; with dryRun it only prints the plan.
 export function revoke(opts, { gh = realGH, gitFor = realGit, vetHub, log = console.log, find = findHub } = {}) {
-  const { reason, hub = HUB, dryRun = false, noPush = false } = opts
+  const { reason, hub, dryRun = false, noPush = false } = opts
   const tools = [...new Set(opts.names || [])]
   const extra = (opts.extra || '').split(/[\s,]+/).filter(Boolean)
   if (!tools.length) throw new Error('name at least one tool to revoke')
   for (const t of tools) if (!isSkillName(t)) throw new Error(`${t} is not a skill name`)
   for (const n of extra) if (!isSkillName(n)) throw new Error(`--extra-skills: ${n} is not a skill name`)
   if ((extra.length || opts.repository) && tools.length > 1) throw new Error('--extra-skills and --repository go with one tool only')
+  if (!hub) throw new Error('--hub-repository: name the hub, owner/name of the showcase repository')
   if (!isRepository(hub)) throw new Error(`--hub-repository: ${hub} is not owner/name`)
   if (!reason || !reason.trim() || /\n/.test(reason)) throw new Error('--reason: one line that says why the tools are taken off; it goes into the commit')
   const [org, repo] = hub.split('/')
@@ -264,18 +249,18 @@ export function revoke(opts, { gh = realGH, gitFor = realGit, vetHub, log = cons
   return { done: true, off, changes, dir }
 }
 
-// vetWith runs the hub's check of its CI (vet, transition): from a local
+// vetWith runs the hub's check of its CI (vet): from a local
 // checkout of skills-action when one is given, else the version of this
 // skill through npx, pinned to the commit of its tag. It needs cue on PATH
 // or in CUE_BIN, as vet does.
 export function vetWith(action, { list = lsRemote } = {}) {
   return (dir) => {
     let cmd
-    if (action) cmd = ['node', [join(action, 'bin', 'octolab-skills.mjs'), 'vet', dir, '--mode', 'transition']]
+    if (action) cmd = ['node', [join(action, 'bin', 'octolab-skills.mjs'), 'vet', dir]]
     else {
       const sha = commitOf(list(ACTION_VERSION), ACTION_VERSION)
       if (!sha) throw new Error(`the commit of octomation/skills-action v${ACTION_VERSION} is not known (no network, or no such tag); the hub's check runs at that commit only: give a checkout with --action`)
-      cmd = ['npx', ['--yes', `github:octomation/skills-action#${sha}`, 'vet', dir, '--mode', 'transition']]
+      cmd = ['npx', ['--yes', `github:octomation/skills-action#${sha}`, 'vet', dir]]
     }
     try {
       const output = sh(...cmd)
@@ -288,10 +273,10 @@ export function vetWith(action, { list = lsRemote } = {}) {
 
 const FLAGS = { '--reason': 'reason', '--hub': 'dir', '--extra-skills': 'extra', '--repository': 'repository', '--hub-repository': 'hub', '--action': 'action' }
 const SWITCHES = { '--dry-run': 'dryRun', '--no-push': 'noPush' }
-const USAGE = 'usage: revoke.mjs <name>... --reason <text> [--hub <dir>] [--dry-run] [--no-push] [--extra-skills "a b"] [--repository owner/name] [--hub-repository owner/name] [--action <dir>]'
+const USAGE = 'usage: revoke.mjs <name>... --reason <text> --hub-repository owner/name [--hub <dir>] [--dry-run] [--no-push] [--extra-skills "a b"] [--repository owner/name] [--action <dir>]'
 
 export function parseArgs(argv) {
-  const opts = { hub: HUB, dryRun: false, noPush: false, names: [] }
+  const opts = { hub: null, dryRun: false, noPush: false, names: [] }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (SWITCHES[a]) {
@@ -308,7 +293,7 @@ export function parseArgs(argv) {
     if (value === undefined) throw new Error(`${flag} needs a value; ${USAGE}`)
     opts[FLAGS[flag]] = value
   }
-  if (!opts.names.length || !opts.reason) throw new Error(USAGE)
+  if (!opts.names.length || !opts.reason || !opts.hub) throw new Error(USAGE)
   return opts
 }
 

@@ -52,7 +52,7 @@ test('the headings of a block go one level below the section', () => {
 test('the release section is the first ## or ### heading with releas or релиз, outside code', () => {
   const before = '# Guide\n\n```md\n## Release in a fence\n```\n\n## Как выпустить релиз\n\nШаги.\n'
   const { text } = connect(before, common, channel)
-  assert.ok(text.indexOf('## Как выпустить релиз\n\n<!-- hub:presentation v2 -->') > 0)
+  assert.ok(text.indexOf('## Как выпустить релиз\n\n<!-- hub:presentation v1 -->') > 0)
   assert.ok(text.startsWith('# Guide\n\n```md\n## Release in a fence\n```\n'))
 })
 
@@ -72,15 +72,18 @@ test('a second run changes nothing', () => {
   }
 })
 
-test('an older block is replaced whole, a newer one is left with a note', () => {
-  const old = SKILLS.skills('## Release\n').replace('<!-- hub:skills v2 -->', '<!-- hub:skills v1 -->').replace('### Agent skills', '### Agent skills (old)')
-  const replaced = connect(old, common, channel)
-  assert.equal(replaced.text, SKILLS.skills('## Release\n'))
-  assert.match(replaced.notes.join('\n'), /hub:skills: v1 replaced with v2/)
-  const newer = old.replace('<!-- hub:skills v1 -->', '<!-- hub:skills v3 -->')
-  const kept = connect(newer, common, channel)
-  assert.equal(kept.text, newer)
-  assert.match(kept.notes.join('\n'), /hub:skills: the file has v3, newer than v2/)
+test('a block of any other version is replaced whole, a higher number too', () => {
+  const want = SKILLS.skills('## Release\n')
+  for (const v of [0, 2, 3]) {
+    const other = want.replace('<!-- hub:skills v1 -->', `<!-- hub:skills v${v} -->`).replace('### Agent skills', '### Agent skills (old)')
+    const replaced = connect(other, common, channel)
+    assert.equal(replaced.text, want, `v${v}`)
+    assert.match(replaced.notes.join('\n'), new RegExp(`hub:skills: v${v} replaced with v1`))
+    assert.doesNotMatch(replaced.notes.join('\n'), /newer|left as it is/)
+  }
+  // The common block of the line before, v2, is replaced as well.
+  const presentation = want.replace('<!-- hub:presentation v1 -->', '<!-- hub:presentation v2 -->').replace('### How the hubs present this project', '### How the hubs present this project (old)')
+  assert.equal(connect(presentation, common, channel).text, want)
 })
 
 test('a block of the same version changed by hand is replaced, and the note shows the change', () => {
@@ -94,7 +97,7 @@ test('a block of the same version changed by hand is replaced, and the note show
 test('a block left where a person moved it stays there', () => {
   const placed = SKILLS.skills('# G\n\n## Release\n\nSteps.\n\n## Appendix\n')
   const lines = placed.split('\n')
-  const start = lines.indexOf('<!-- hub:skills v2 -->')
+  const start = lines.indexOf('<!-- hub:skills v1 -->')
   const end = lines.indexOf('<!-- /hub:skills -->')
   const block = lines.splice(start - 1, end - start + 2)
   const moved = [...lines, ...block.slice(1), ''].join('\n')
@@ -131,9 +134,9 @@ test('refusals that write nothing, with the line', () => {
   refused('## Release\n\n<!-- hub:brew v1 -->\n<!-- /hub:install -->\n', /line 4: <!-- \/hub:install --> closes hub:brew, opened at line 3/)
   refused('## Release\n\n<!-- hub:brew v1 -->\na\n<!-- /hub:brew -->\n\n<!-- hub:brew v1 -->\nb\n<!-- /hub:brew -->\n', /line 7: the block hub:brew again; it is already at line 3/)
   // Inline code of three backticks on its own line opens no fence.
-  assert.ok(connect('# G\n\n```example```\n', common, channel).text.includes('<!-- hub:skills v2 -->'))
+  assert.ok(connect('# G\n\n```example```\n', common, channel).text.includes('<!-- hub:skills v1 -->'))
   // Markers inside a code block are text; a closed fence is fine.
-  assert.ok(connect('## Release\n\n```md\n<!-- hub:brew v1 -->\n```\n', common, channel).text.includes('<!-- hub:skills v2 -->'))
+  assert.ok(connect('## Release\n\n```md\n<!-- hub:brew v1 -->\n```\n', common, channel).text.includes('<!-- hub:skills v1 -->'))
   // connect.mjs writes neither AGENTS.md nor the workflow.
   const repo = mkdtempSync(join(tmpdir(), 'connect-'))
   writeFileSync(join(repo, 'AGENTS.md'), '# G\r\n')
@@ -149,7 +152,7 @@ test('four skills in any order give one file, byte for byte', () => {
     assert.equal(results.size, 1, JSON.stringify(source))
     const [result] = results
     const markers = result.split('\n').filter((l) => /^<!-- hub:/.test(l))
-    assert.deepEqual(markers, ['presentation v2', 'brew v1', 'install v1', 'skills v2', 'vanity v1'].map((c) => `<!-- hub:${c} -->`))
+    assert.deepEqual(markers, ['presentation v1', 'brew v1', 'install v1', 'skills v1', 'vanity v1'].map((c) => `<!-- hub:${c} -->`))
     for (const name of Object.keys(SKILLS)) assert.equal(SKILLS[name](result), result, `${name} after all`)
   }
 })
@@ -194,6 +197,8 @@ test('connect refuses names and repositories that could break the printed comman
   assert.throws(() => run({ ...base, tool: "x' ); printf INJECTED; #" }, () => {}), /not a skill name/)
   assert.throws(() => run({ ...base, tool: 'x', extra: 'ok $(id)' }, () => {}), /\$\(id\): not a skill name/)
   assert.throws(() => run({ ...base, tool: 'x', hub: "octolab/skills'; id; '" }, () => {}), /--hub: .* is not owner\/name/)
+  // The skill names no showcase of its own: --hub is required.
+  for (const hub of [undefined, null, '']) assert.throws(() => run({ ...base, tool: 'x', hub }, () => {}), /--hub: name the hub, owner\/name of the showcase repository/)
   assert.throws(() => run({ ...base, tool: 'x', repository: 'acme/x;id' }, () => {}), /repository: .* is not owner\/name/)
   // A directory name is a tool name only when it is one.
   const odd = join(mkdtempSync(join(tmpdir(), 'connect-')), "it's")
@@ -241,7 +246,7 @@ test('connect writes cd.hub.yml from the skeleton, the job hub after the release
   const out = connectOnce(repo, { embedded: 'true', platforms: 'macos linux' })
   const hub = wfText(repo, 'cd.hub.yml')
   assert.ok(hub.startsWith(ASSETS('cd.hub.yml').split('# hub:links begin')[0]))
-  assert.match(hub, /      # hub:links begin\n      # hub:link:skills v1\n      - name: Link skills\n[\s\S]*          link-file: \.hub-links\/skills\.json\n          catalog-repository: octolab\/skills\n          tool: mytool\n          extra-skills: helper\n          embedded: 'true'\n      # \/hub:link:skills\n      # hub:links end\n/)
+  assert.match(hub, /      # hub:links begin\n      # hub:link:skills v1\n      - name: Link skills\n[\s\S]*          link-file: \.hub-links\/skills\.json\n          catalog-repository: octolab\/skills\n          tool: mytool\n          extra-skills: helper\n      # \/hub:link:skills\n      # hub:links end\n/)
   assert.match(hub, /  # hub:publish begin\n  # hub:publish:skills v1\n  skills:\n[\s\S]*          links: \$\{\{ needs\.links\.outputs\.links \}\}\n[\s\S]*          platforms: macos linux\n          embedded: 'true'\n  # \/hub:publish:skills\n  # hub:publish end\n/)
   assert.doesNotMatch(hub, /permission-[a-z]+:|__[A-Z_]+__/)
   // The job hub is the last of jobs:, with the tag condition; the text before it is unchanged.
@@ -287,8 +292,9 @@ test('no release workflow: the minimal cd.yml; no CI on pull requests: ci.hub.ym
   assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f)), before)
   const ci = wfText(repo, 'ci.hub.yml')
   assert.ok(ci.startsWith(ASSETS('ci.hub.yml').split('      # hub:check end')[0]))
-  // check needs the hub: its site makes the card's link
-  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          catalog-repository: octolab\/skills\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
+  // check needs no showcase: it previews the facts of the card
+  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          tool: mytool\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
+  assert.doesNotMatch(ci, /catalog-repository/)
 })
 
 test('the areas of other channels stay; ours goes in the order of the channels; a newer one is left', () => {
@@ -486,17 +492,48 @@ test('the check command connect prints carries the options of the connection', (
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
   const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
   const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
-  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --hub octolab/skills`)
-  // false is the default and is left out; --repository given wins over origin; another hub is named.
+  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool`)
+  // false is the default and is left out; --repository given wins over origin; the showcase is not named.
   const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
-  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
+  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other`)
 })
 
-test('the area Check skills without the hub is replaced by the same version that names it', () => {
-  const v1 = '      # hub:check:skills v1\n      - name: Check skills\n        uses: octomation/skills-action@v0.3.3\n        with:\n          command: check\n          tool: mytool\n      # /hub:check:skills\n'
+test('the area Check skills that names the showcase is replaced by the same version without it', () => {
+  const v1 = '      # hub:check:skills v1\n      - name: Check skills\n        uses: octomation/skills-action@v0.3.3\n        with:\n          command: check\n          catalog-repository: octolab/skills\n          tool: mytool\n      # /hub:check:skills\n'
   const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v1}      # hub:check end\n`
-  const next = ASSETS('check.region.yml').replaceAll('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
+  const next = ASSETS('check.region.yml').replace('__INPUTS__', '          tool: mytool\n')
+  assert.doesNotMatch(next, /__HUB__|catalog-repository/)
   const r = checkJob(ci, next, 'ci.yml')
   assert.ok(r.text.includes(next), r.text)
-  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*\+           catalog-repository: octolab\/skills/)
+  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*-           catalog-repository: octolab\/skills/)
+})
+
+test('cd.hub.yml: the step that merged the links into an object becomes the one that gathers them into an array; another form is refused', () => {
+  const skeleton = ASSETS('cd.hub.yml')
+  const merge = /      - name: Merge the links\n        id: merge\n        run: \|\n          shopt -s nullglob\n          files=\(\.hub-links\/\*\.json\)\n          links='\[\]'\n          if \(\(\$\{#files\[@\]\}\)\); then links="\$\(jq -c -s '\.' "\$\{files\[@\]\}"\)"; fi\n          echo "links=\$\{links\}" >> "\$\{GITHUB_OUTPUT\}"\n/
+  assert.match(skeleton, merge)
+  // The repository's own cd.hub.yml has the same step.
+  assert.match(readFileSync(fileURLToPath(new URL('../.github/workflows/cd.hub.yml', import.meta.url)), 'utf8'), merge)
+  const old = skeleton.replace(merge, `      - id: merge\n        name: Merge the links\n        run: |\n          mkdir -p .hub-links\n          links=$(jq -cn 'reduce inputs as $l ({}; . + {(input_filename | split("/")[-1] | rtrimstr(".json")): $l})' .hub-links/*.json 2>/dev/null || echo '{}')\n          echo "links=$links" >> "$GITHUB_OUTPUT"\n`)
+  assert.notEqual(old, skeleton)
+  const empty = { link: '      # hub:link:skills v1\n      # /hub:link:skills\n', publish: '  # hub:publish:skills v1\n  # /hub:publish:skills\n' }
+  const r = cdHub(old, empty)
+  assert.ok(r.changed)
+  assert.match(r.text, merge)
+  assert.doesNotMatch(r.text, /reduce inputs/)
+  assert.match(r.notes.join('\n'), /cd\.hub\.yml:\d+: the step id: merge gathered the links into an object by channel; replaced/)
+  // Again: nothing to change in the step.
+  assert.deepEqual(cdHub(r.text, empty).notes.filter((n) => n.includes('id: merge')), [])
+  // A step of another form, or none, is a refusal: publish would refuse what it gives.
+  const hand = skeleton.replace(merge, `      - id: merge\n        run: echo "links={}" >> "$GITHUB_OUTPUT"\n`)
+  assert.throws(() => cdHub(hand, empty), (err) => err instanceof Refusal && /cd\.hub\.yml:\d+: the step id: merge is not the one of the skeleton/.test(err.message))
+  assert.throws(() => cdHub(skeleton.replace(merge, ''), empty), /no step id: merge in the job links/)
+  // A step id: merge of another job before the links is not this one.
+  assert.throws(() => cdHub(skeleton.replace('jobs:\n', 'jobs:\n  other:\n    runs-on: x\n    steps:\n      - id: merge\n        run: true\n').replace(merge, ''), empty), /no step id: merge in the job links/)
+  // A comment inside the old step at the level of its dash stays inside it.
+  const commented = old.replace("        name: Merge the links\n        run: |\n          mkdir", "        name: Merge the links\n      # a note\n        run: |\n          mkdir")
+  assert.notEqual(commented, old)
+  const c = cdHub(commented, empty)
+  assert.match(c.text, merge)
+  assert.doesNotMatch(c.text, /reduce inputs|mkdir -p \.hub-links|a note/)
 })

@@ -1,17 +1,21 @@
 #!/usr/bin/env node
-// publish: one released tag of a tool into a skills hub (docs/content/publish.md).
-// It refuses only on identity, the gate, the signature and the artifact;
-// an error of form in the core or a bad input of the channel writes the
-// field as null (surface: its defaults) with a warning.
+// publish: one released tag of a tool into a skills showcase
+// (docs/content/publish.md). It writes the card and the file of the version
+// by the contract of Hugs (schema/hugs/), checked with cue before anything
+// is written, and the plugin, the marketplace entry and the tag of the
+// showcase. It refuses on the showcase (hugs.json: its type and the contract
+// it accepts), the input links, identity, the gate, the signature and the
+// artifact; an error of form in the core or a bad input of the channel
+// writes the field as null (surface: its defaults) with a warning.
 //
 // The action runs it from the tool's release workflow. Environment:
 //   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
 //   SOURCE_TAG                  the released tag (input tag); empty: the newest stable release
-//   LINKS                       the links of the neighbours, JSON (input links)
+//   LINKS                       the links of the other channels, a JSON array (input links)
 //   DRY_RUN                     true: everything but the writes to the hub
 //   CALLER_REPOSITORY_ID        the id of the repository running the workflow
-//   CATALOG_REPOSITORY          the hub, owner/name
-//   CATALOG_TOKEN               contents write on the hub and variables read
+//   CATALOG_REPOSITORY          the showcase, owner/name
+//   CATALOG_TOKEN               contents write on the showcase and variables read
 //   SOURCE_TOKEN                reads the tool repository (github.token)
 //   GITHUB_OUTPUT               step outputs
 //
@@ -25,8 +29,9 @@
 
 import { appendFileSync } from 'node:fs'
 
-import { requireRule } from '../schema/address.mjs'
+import { CueRunError, showcaseProblem, vetValue } from '../schema/contract.mjs'
 import { buildCore } from './core.mjs'
+import { ensureCue } from './cue.mjs'
 import { client } from './github.mjs'
 import { HubStale, githubHub } from './hub.mjs'
 import {
@@ -45,7 +50,7 @@ import {
   provenanceSkills,
   recordedSkills,
 } from './lib.mjs'
-import { assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
+import { NeighborsError, assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
 import { githubSource } from './source.mjs'
 
 const ATTEMPTS = 5
@@ -179,17 +184,39 @@ export const escape = (m) => String(m).replace(/%/g, '%25').replace(/\r/g, '%0D'
 // green and the hub as it was.
 const SKIP = Object.freeze({ decision: 'skip', changed: false, 'catalog-tag': '', 'catalog-commit': '', record: '', warnings: '[]', 'payload-digest': '', 'skills-digests': '' })
 
+// contractOf gives the check of a value by a definition of the contract
+// with the cue of cue: a function that returns the path of the binary.
+const contractOf = (cue) => {
+  let bin = null
+  return async () => {
+    bin ??= await cue()
+    return (definition, value, name) => {
+      try {
+        return vetValue(bin, definition, value, name)
+      } catch (err) {
+        if (err instanceof CueRunError) fail(err.message)
+        throw err
+      }
+    }
+  }
+}
+
 // publish runs one publication. inputs: { tool, extraSkills, platforms,
-// embedded, binary, mcp, guide, tag, sha, callerId, dryRun }; source reads
-// the tool repository, hub the hub. With dryRun it reads all and checks
+// embedded, binary, mcp, guide, tag, sha, links, catalog, callerId, dryRun };
+// source reads the tool repository, hub the showcase; cue gives the path of
+// cue v0.18.0 (ensureCue by default). With dryRun it reads all and checks
 // all, prints what it would commit and tag, and writes nothing.
-export async function publish(inputs, { source, hub, log = console.log, wait = sleep, publisher = PUBLISHER, now = () => new Date() } = {}) {
+export async function publish(inputs, { source, hub, log = console.log, wait = sleep, publisher = PUBLISHER, now = () => new Date(), cue = () => ensureCue() } = {}) {
   const { tool } = inputs
   const dryRun = inputs.dryRun === true || inputs.dryRun === 'true'
   let { tag } = inputs
   if (!tool) fail('tool is required')
-  // The card carries its link: a hub without a known site gets no card.
-  const rule = requireRule(inputs.catalog || hub.repository)
+  // The gate of the showcase before anything else: hugs.json says its type
+  // and the highest contract it accepts.
+  const showcase = inputs.catalog || hub.repository
+  const refused = showcaseProblem(await hub.read('hugs.json'), showcase)
+  if (refused) fail(refused)
+  const contract = contractOf(cue)
   if (!tag) {
     // A publication again by hand without a tag: the newest stable release.
     tag = await latestTag(source)
@@ -209,6 +236,15 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const ch = parseInputs(tool, inputs)
   if (ch.errors.length) fail(ch.errors.join('; '))
   const names = [tool, ...ch.extra]
+  // The links of the other channels, by the contract: the own one dropped.
+  let nb
+  try {
+    nb = neighborsOf(inputs.links, { showcase, vet: await contract() })
+  } catch (err) {
+    if (err instanceof NeighborsError) fail(err.message)
+    throw err
+  }
+  for (const n of nb.notes) log(`::notice::${escape(n)}`)
 
   // Identity and the gate.
   const repo = await source.repo()
@@ -263,21 +299,20 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const warnings = [...diagnostics, ...ch.warnings, ...skills.flatMap((s) => s.meta.warnings)]
   const record = assemble({
     profile: 'published',
-    publisher,
+    writtenBy: publisher,
     tool,
     core,
+    neighbors: nb.neighbors,
     skills: skills.map((s) => ({ name: s.name, summary: s.meta.summary, platforms: s.meta.platforms })),
     range: skills[0].meta.range,
     platforms: ch.platforms,
     surface: ch.surface,
     guide: ch.guide,
     digest: skills[0].digest,
-    rule,
   })
-  // The neighbours as the publisher passed them.
-  const nb = neighborsOf(inputs.links)
-  if (nb.neighbors) record.neighbors = nb.neighbors
-  warnings.push(...nb.warnings)
+  const vet = await contract()
+  const wrong = vet('#SkillsRecord', record, 'index.json')
+  if (wrong.length) fail(`the card of ${tool} ${tag} does not pass #SkillsRecord of the contract; nothing is written:\n${wrong.join('\n')}`)
   for (const w of warnings) log(`::warning::${escape(`${w.field}: ${w.class}${w.detail ? `: ${w.detail}` : ` (${w.code})`}`)}`)
 
   const ctag = catalogTag(tool, version)
@@ -301,7 +336,10 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     if (held && held.sha !== commit) fail(`${hpath} records ${tag} at ${held.sha}, not ${commit}; a version keeps its commit`)
     if (held && held.repository_id !== record.repository_id) fail(`${hpath} belongs to repository ${held.repository_id}, not ${record.repository_id}`)
     const listed = held ? held.listed_at ?? null : listedAt
-    return Buffer.from(formatRecord(historyOf(record, { listedAt: listed, notes, rule })))
+    const file = historyOf(record, { listedAt: listed, notes, ref: ctag })
+    const wrong = vet('#SkillsVersion', file, `${tag}.json`)
+    if (wrong.length) fail(`${hpath} does not pass #SkillsVersion of the contract; nothing is written:\n${wrong.join('\n')}`)
+    return Buffer.from(formatRecord(file))
   }
   const sameBytes = (a, b) => (a === null && b === null) || (a !== null && b !== null && a.equals(b))
   // DRY is the commit a dry run would make: it names none.

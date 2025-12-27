@@ -1,8 +1,9 @@
-// End to end without network: the commands run on the hub octolab/skills at
-// HEAD and on snapshots of the API answers (tests/fixtures/core/snapshots);
-// commits and tags go to a local log instead of a push (scripts/hub.mjs).
-// tests/fixtures/e2e/ holds the hub and publisher states, built once by a
-// script of the hubs' reference data and kept as data.
+// End to end without network: the commands run on a showcase of skills and
+// on snapshots of the API answers (tests/fixtures/core/snapshots); commits
+// and tags go to a local log instead of a push (scripts/hub.mjs).
+// tests/fixtures/e2e/ holds the showcase and publisher states, kept as data:
+// hub/base is the showcase with its hand-written records, as-is the derived
+// cards describe gives it, target the cards the publishers give it.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -12,35 +13,54 @@ import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { vetValue } from '../schema/contract.mjs'
 import { report, vet } from '../schema/vet.mjs'
 import { check } from '../scripts/check.mjs'
 import { cueDir, ensureCue } from '../scripts/cue.mjs'
 import { describe, run } from '../scripts/describe.mjs'
 import { localHub } from '../scripts/hub.mjs'
 import { publish } from '../scripts/publish.mjs'
+import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
 import { dirSource, snapshotIndex, snapshotSource } from '../scripts/source.mjs'
 
 const F = fileURLToPath(new URL('./fixtures', import.meta.url))
 const SNAPS = process.env.CORE_FIXTURES ? join(process.env.CORE_FIXTURES, 'snapshots') : join(F, 'core', 'snapshots')
 const E2E = join(F, 'e2e')
 const TOOLS = ['indexit', 'maintainer', 'reminders']
-// The hub the records link to: a local hub has no name of its own.
+// The name of the showcase: a local one has no name of its own.
 const HUB = 'octolab/skills'
 const GATE = { indexit: 1230552290, maintainer: 325270885, review: 325270885, reminders: 1477481831, sync: 1477481831 }
 // vet runs cue by name, as a hub does: the cue of ensureCue goes first on
 // PATH (the pinned download when PATH has another version), so no other cue
 // found by name runs.
-const CUE_DIR = cueDir(await ensureCue())
+const cue = await ensureCue()
+const CUE_DIR = cueDir(cue)
 if (CUE_DIR) process.env.PATH = `${CUE_DIR}${delimiter}${process.env.PATH}`
 const quiet = () => {}
 // A hub checkout without git: no hub tags to read.
 const noTags = { tags: () => [], show: () => null }
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
-// The examples name the version of the action that wrote them, v0.3.0; a
-// record written now names the version of package.json. The comparisons
-// below read both with the version of the publisher set aside.
-const anyVersion = (text) => String(text).replace(/("publisher": "octomation\/skills-action@)v\d+\.\d+\.\d+"/g, '$1vX.Y.Z"')
+// The examples name the version of the action that wrote them; a record
+// written now names the version of package.json. The comparisons below read
+// both with the version of the writer set aside.
+const anyVersion = (text) => String(text).replace(/("written_by": "octomation\/skills-action@)v\d+\.\d+\.\d+"/g, '$1vX.Y.Z"')
 const sameRecord = (a, b) => assert.deepEqual(JSON.parse(anyVersion(JSON.stringify(a, null, 2))), JSON.parse(anyVersion(JSON.stringify(b, null, 2))))
+
+// withHistory writes the file of the current version of every card, as
+// publish writes it with the card: the states hold the cards only.
+const withHistory = (root) => {
+  for (const tool of TOOLS) {
+    const rec = json(join(root, 'catalog', tool, 'index.json'))
+    mkdirSync(join(root, 'history', tool), { recursive: true })
+    const ref = rec.profile === 'published' ? `${tool}--${rec.tag}` : null
+    writeFileSync(join(root, 'history', tool, `${rec.tag}.json`), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', notes: notesOf(rec), ref })))
+  }
+  return root
+}
+
+// What vet says of plugin.json and marketplace.json as the showcase had them
+// before the action: off the rule of the action, which publish writes.
+const OLD_MANIFEST = /^(plugins\/\w+\/\.claude-plugin\/plugin\.json: (description|author\.name|author\.url) is |\.claude-plugin\/marketplace\.json: \w+: the description is not the one of its main SKILL\.md(;|$))/
 
 const hubCopy = (state = null) => {
   const root = mkdtempSync(join(tmpdir(), 'skills-e2e-'))
@@ -86,7 +106,7 @@ const STATE_FILES = (state) => {
     for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name
       if (e.isDirectory()) walk(dir, r)
-      else if (r !== 'catalog.json') out.push(r)
+      else out.push(r)
     }
   }
   walk(join(E2E, 'hub', 'states', state))
@@ -100,7 +120,6 @@ test('describe over the hub as it is gives the records of the catalog stub as-is
   const manifests = (dir) => [join('.claude-plugin', 'marketplace.json'), ...TOOLS.map((t) => join('plugins', t, '.claude-plugin', 'plugin.json'))].map((rel) => readFileSync(join(dir, rel), 'utf8'))
   const before = manifests(root)
   const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
-  assert.ok(res.ok)
   assert.deepEqual(res.skipped, [])
   assert.deepEqual(res.described, TOOLS.map((tool) => ({ tool, action: 'replaced-by-derived' })))
   assert.deepEqual(manifests(root), before)
@@ -117,9 +136,21 @@ test('describe over the hub as it is gives the records of the catalog stub as-is
   for (const tool of TOOLS) {
     const rec = json(join(root, 'catalog', tool, 'index.json'))
     const h = json(join(root, 'history', tool, `${rec.tag}.json`))
-    assert.deepEqual([h.profile, h.sha, h.listed_at], ['derived', rec.sha, undefined])
+    assert.deepEqual([h.profile, h.sha, h.listed_at, h.ref], ['derived', rec.sha, null, null])
+    assert.deepEqual(vetValue(cue, '#SkillsVersion', h), [])
+    assert.deepEqual(vetValue(cue, '#SkillsRecord', rec), [])
   }
-  assert.equal(res.checked.ok, true)
+  // The check of the showcase after it, in the transition mode: the cards
+  // and the files of their versions pass; the manifests the old pin wrote
+  // under the derived cards are warnings, until each tool publishes again.
+  assert.ok(res.ok, res.checked.problems.join('\n'))
+  assert.equal(res.checked.warnings.filter((w) => OLD_MANIFEST.test(w)).length, 3 * TOOLS.length + TOOLS.length)
+  assert.ok(res.checked.warnings.every((w) => !OLD_MANIFEST.test(w) || /; the next publication of \w+ \(publish again\) restores the rule$/.test(w)))
+  // strict accepts the rule only: the same lines are problems.
+  const strict = vet({ hub: root, mode: 'strict' })
+  assert.deepEqual(strict.problems.filter((p) => !OLD_MANIFEST.test(p)), [])
+  assert.equal(strict.problems.length, 3 * TOOLS.length + TOOLS.length)
+  assert.match(strict.summary, /, mode strict$/)
   assert.ok(res.warnings.some((w) => w.code === 'no-declaration'))
   const again = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
   assert.equal(again.changes.size, 0, 'a second run changes nothing')
@@ -172,7 +203,7 @@ test('describe skips a record of a newer schema', async () => {
 })
 
 test('describe over the stub states: a derived record is written again, a published one is kept', async () => {
-  for (const state of ['as-is', 'd3-1', 'd3-3', 'd3-4', 'target']) {
+  for (const state of ['as-is', 'target']) {
     const root = hubCopy(state)
     const res = await describe({ root, gate: GATE }, { sourceFor: state === 'as-is' ? sourceFor : targetSourceFor, git: noTags, log: quiet })
     assert.deepEqual(res.skipped, [], state)
@@ -204,15 +235,23 @@ test('describe keeps a published record even when the repository changed: a publ
 
 test('describe puts the neighbours of the links files into a derived record', async () => {
   const root = hubCopy()
-  const links = {
-    brew: { 325270885: { repository: 'octomation/maintainer', url: 'https://brew.octolab.org/maintainer/', name: 'maintainer', service: true } },
+  const brew = { type: 'brew', showcase: 'octolab/homebrew-tap', name: 'maintainer', tag: 'v0.6.2', package: 'formula', service: true }
+  const install = { type: 'install', showcase: 'octolab/install', name: 'indexit', tag: 'v0.4.2', since: 'v0.4.2', platforms: ['darwin/arm64', 'linux/amd64'] }
+  // The link of a skills showcase to itself is dropped.
+  const own = { type: 'skills', showcase: HUB, name: 'indexit', tag: 'v0.4.2', skills: ['indexit'] }
+  const links = [
+    { 325270885: { repository: 'octomation/maintainer', ...brew } },
     // matched by the name when the id differs; any case
-    install: { 1: { repository: 'OCTOPOT/indexit', url: 'https://install.octolab.org/catalog/indexit/', since: 'v0.4.2' } },
-  }
-  const res = await describe({ root, gate: GATE, links }, { sourceFor, git: noTags, log: quiet })
-  assert.deepEqual(JSON.parse(res.changes.get('catalog/maintainer/index.json')).neighbors, { brew: { url: 'https://brew.octolab.org/maintainer/', service: true } })
-  assert.deepEqual(JSON.parse(res.changes.get('catalog/indexit/index.json')).neighbors, { install: { url: 'https://install.octolab.org/catalog/indexit/', since: 'v0.4.2' } })
-  assert.equal(JSON.parse(res.changes.get('catalog/reminders/index.json')).neighbors, undefined)
+    { 1: { repository: 'OCTOPOT/indexit', ...install }, 2: { repository: 'octopot/indexit', ...own } },
+  ]
+  const res = await describe({ root, gate: GATE, links, repository: HUB }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(JSON.parse(res.changes.get('catalog/maintainer/index.json')).neighbors, [brew])
+  assert.deepEqual(JSON.parse(res.changes.get('catalog/indexit/index.json')).neighbors, [install])
+  assert.deepEqual(JSON.parse(res.changes.get('catalog/reminders/index.json')).neighbors, [])
+  // A link of no contract: a warning, and the card has no neighbours.
+  const bad = await describe({ root: hubCopy(), gate: GATE, links: [{ 325270885: { repository: 'octomation/maintainer', ...brew, url: 'https://brew.octolab.org/maintainer/' } }], repository: HUB }, { sourceFor, git: noTags, log: quiet })
+  assert.deepEqual(JSON.parse(bad.changes.get('catalog/maintainer/index.json')).neighbors, [])
+  assert.ok(bad.warnings.some((w) => w.tool === 'maintainer' && w.code === 'neighbors' && /not the links of contract 1/.test(w.detail)))
 })
 
 for (const tool of TOOLS) {
@@ -240,11 +279,17 @@ for (const tool of TOOLS) {
     const again = await publish({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag }, { source: p.source, hub, log: quiet, wait: async () => {} })
     assert.equal(again.changed, false)
     assert.equal(hub.commits.length, 1)
-    // The card and history the publication wrote pass; the hand-written
-    // records of the other tools are refused with their fix.
-    const checked = vet({ hub: root, mode: 'transition' })
-    assert.deepEqual(checked.problems.filter((p) => !/: a hand-written record of hub-kit, which no version reads any more; describe gives the tool a derived card/.test(p)), [])
-    assert.equal(checked.problems.length, TOOLS.length - 1)
+    // The card and the file of its version pass the package; the
+    // hand-written records of the other tools are refused with their fix.
+    assert.deepEqual(vetValue(cue, '#SkillsRecord', json(join(root, 'catalog', tool, 'index.json'))), [])
+    const version = json(join(root, 'history', tool, `${p.tag}.json`))
+    assert.equal(version.ref, `${tool}--${p.tag}`)
+    assert.deepEqual(vetValue(cue, '#SkillsVersion', version), [])
+    const checked = vet({ hub: root })
+    const others = TOOLS.filter((t) => t !== tool)
+    assert.deepEqual(checked.problems.filter((p) => !OLD_MANIFEST.test(p) && !/: not of contract 1: it carries link or publisher, .*; publish \w+ again with this version$/.test(p)), [])
+    assert.deepEqual(checked.problems.filter((p) => p.includes(`/${tool}/`) || p.includes(` ${tool}:`)), [])
+    assert.equal(checked.problems.filter((p) => !OLD_MANIFEST.test(p)).length, others.length)
   })
 }
 
@@ -274,10 +319,10 @@ test('publish refuses a name the gate does not admit for the repository', async 
   }
 })
 
-test('the full migration: publish all three after describe, then vet strict', async () => {
+test('the full migration: publish all three after describe, then vet', async () => {
   const root = hubCopy()
   const res = await run({ root, gate: GATE }, { sourceFor, git: noTags, log: quiet, write: quiet })
-  assert.ok(res.ok)
+  assert.deepEqual(res.skipped, [])
   const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
   for (const tool of TOOLS) {
     const p = publisher(tool)
@@ -293,37 +338,29 @@ test('the full migration: publish all three after describe, then vet strict', as
     if (rel.endsWith('.json')) assert.equal(anyVersion(got), anyVersion(want), `${rel}: bytes`)
     else assert.ok(got.equals(want), `${rel}: bytes`)
   }
-  const strict = vet({ hub: root, mode: 'strict' })
-  assert.ok(strict.ok, strict.problems.join('\n'))
+  const checked = vet({ hub: root })
+  assert.ok(checked.ok, checked.problems.join('\n'))
   const after = await describe({ root, gate: GATE }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
   assert.deepEqual(after.described.map((d) => d.action), ['kept', 'kept', 'kept'])
   assert.equal(after.changes.size, 0)
 })
 
-test('vet passes the stub states of the catalog in the transition mode, and refuses a card behind its artifact and a hand-written record, naming the fix', () => {
-  const states = readdirSync(join(E2E, 'hub', 'states'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
-  assert.deepEqual(states.sort(), ['as-is', 'd3-1', 'd3-2', 'd3-3', 'd3-4', 'mixed', 'target'])
-  const refused = {
-    // an old pin published reminders 0.1.1 without touching its card
-    'd3-2': [/^catalog\/reminders\/index\.json: tag v0\.1\.0, provenance\.json v0\.1\.1: the card is behind plugins\/reminders; publish reminders again: run the Hubs workflow \(cd\.hub\.yml\) of tact-app\/reminders by hand with an empty tag$/],
-    // the hand-written records of hub-kit
-    mixed: ['maintainer', 'reminders'].map((t) => new RegExp(`^catalog/${t}/index\\.json: a hand-written record of hub-kit, which no version reads any more; describe gives the tool a derived card \\(octolab-skills describe\\), or publish ${t} again$`)),
+test('vet refuses the states of the showcase before describe and publish, naming the fix', async () => {
+  // The hand-written records of the showcase as it was.
+  const base = vet({ hub: hubCopy() })
+  assert.deepEqual(base.problems.filter((p) => !OLD_MANIFEST.test(p)), TOOLS.map((t) => `catalog/${t}/index.json: not of contract 1: it carries link or publisher, as the records of skills-action v0.3.3 and earlier and the hand-written ones before them; publish ${t} again with this version`))
+  // The cards of as-is and target without the files of their versions.
+  for (const state of ['as-is', 'target']) {
+    const t = vet({ hub: hubCopy(state) })
+    assert.deepEqual(t.problems.filter((p) => !/^catalog\/\w+\/index\.json: version v[\d.]+ without its file history\/\w+\/v[\d.]+\.json; publish \w+ again$/.test(p)), [], state)
+    assert.equal(t.problems.length, TOOLS.length, state)
   }
-  const strictFails = []
-  for (const state of states) {
-    const root = hubCopy(state)
-    const t = vet({ hub: root, mode: 'transition' })
-    if (refused[state]) {
-      assert.equal(t.problems.length, refused[state].length, `${state}: ${t.problems.join('; ')}`)
-      refused[state].forEach((re, i) => assert.match(t.problems[i], re))
-      continue
-    }
-    assert.ok(t.ok, `${state}: ${t.problems.join('; ')}`)
-    if (!vet({ hub: root, mode: 'strict' }).ok) strictFails.push(state)
-  }
-  // A step in between is not strict: a marketplace entry the old pin wrote
-  // (d3-3).
-  assert.deepEqual(strictFails.sort(), ['d3-3'])
+  // A card behind its artifact: the publication of another version that
+  // did not reach the card.
+  const root = withHistory(hubCopy('target'))
+  const prov = join(root, 'plugins', 'reminders', 'provenance.json')
+  writeFileSync(prov, JSON.stringify({ ...json(prov), version: '0.1.1', source: { ...json(prov).source, tag: 'v0.1.1' } }, null, 2) + '\n')
+  assert.deepEqual(vet({ hub: root }).problems, ['catalog/reminders/index.json: tag v0.1.0, provenance.json v0.1.1: the card is behind plugins/reminders; publish reminders again: run the Hubs workflow (cd.hub.yml) of tact-app/reminders by hand with an empty tag', 'plugins/reminders/.claude-plugin/plugin.json: version is "0.1.0", the rule gives "0.1.1"'])
 })
 
 const workingCopy = (tool) => {
@@ -336,11 +373,13 @@ const workingCopy = (tool) => {
   return { p, wc }
 }
 
-const RELEASE_ONLY = ['schema', 'profile', 'publisher', 'tag', 'sha', 'published_at', 'slogan', 'links']
+const RELEASE_ONLY = ['schema', 'type', 'profile', 'written_by', 'neighbors', 'tag', 'sha', 'published_at', 'slogan', 'links']
 
 for (const tool of TOOLS) {
   test(`check on the working copy of ${tool} prints the preview of its record`, async () => {
     const { p, wc } = workingCopy(tool)
+    // The working copy stands for the showcase: its hugs.json and its gate.
+    writeFileSync(join(wc, 'hugs.json'), readFileSync(join(E2E, 'hub', 'base', 'hugs.json')))
     const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
     const res = await check({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), hub, log: quiet })
     assert.deepEqual(res.refusals, [])
@@ -386,10 +425,10 @@ test('check refuses what publish would write as null, and a version off the tag'
 void report
 
 test('describe reads the gate only when a tool needs it, and then fails closed', async () => {
-  // Every record of schema 2 names its repository: a broken gate is not read.
+  // Every card of the contract names its repository: a broken gate is not read.
   const target = await run({ root: hubCopy('target'), gate: 'not json' }, { sourceFor: targetSourceFor, git: noTags, log: quiet, write: quiet })
   assert.ok(target.ok)
-  // Records of schema 1 need it: an empty or broken gate refuses before writing.
+  // The hand-written records need it: an empty or broken gate refuses before writing.
   const root = hubCopy()
   const before = readFileSync(join(root, 'catalog', 'indexit', 'index.json'))
   await assert.rejects(run({ root, gate: '' }, { sourceFor, git: noTags, log: quiet, write: quiet }), /gate: empty, but indexit, maintainer, reminders need their repository ids/)
@@ -443,32 +482,70 @@ test('describe fills the history of every version the hub had, by its tags, with
   assert.ok(other.warnings.some((w) => w.code === 'history'))
 })
 
-test('vet hashes the skill folders and checks the tags of the hub', () => {
-  const root = hubCopy('target')
-  assert.ok(vet({ hub: root, mode: 'transition' }).ok)
+test('vet hashes the skill folders and checks the tags of the showcase', () => {
+  const root = withHistory(hubCopy('target'))
+  assert.ok(vet({ hub: root }).ok)
   writeFileSync(join(root, 'plugins', 'indexit', 'skills', 'indexit', 'SKILL.md'), '\n', { flag: 'a' })
-  const tampered = vet({ hub: root, mode: 'transition' })
+  const tampered = vet({ hub: root })
   assert.ok(tampered.problems.some((p) => /^plugins\/indexit\/skills\/indexit: hashes to sha256:\w+, provenance\.json records sha256:/.test(p)), tampered.problems.join('\n'))
-  // A git checkout of the hub: tags of the published versions.
+  // A git checkout of the showcase: tags of the published versions.
   const git = mkdtempSync(join(tmpdir(), 'skills-git-'))
-  cpSync(hubCopy('target'), git, { recursive: true })
+  cpSync(withHistory(hubCopy('target')), git, { recursive: true })
   const g = (...a) => spawnSync('git', ['-C', git, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...a], { encoding: 'utf8' })
   g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'hub')
-  const missing = vet({ hub: git, mode: 'transition' })
+  const missing = vet({ hub: git })
+  assert.ok(missing.ok)
   assert.ok(missing.warnings.some((w) => /^tags: not checked/.test(w)))
   for (const [t, v] of [['indexit', '0.4.2'], ['maintainer', '0.6.2'], ['reminders', '0.1.0']]) g('tag', `${t}--v${v}`)
   g('tag', 'indexit--vx')
-  const tagged = vet({ hub: git, mode: 'transition' })
+  const tagged = vet({ hub: git })
   assert.deepEqual(tagged.problems, ['tag indexit--vx: not <tool>--v<version>'])
+  // A tag publish has not set yet: it sets it right after its commit.
   g('tag', '-d', 'indexit--vx'); g('tag', '-d', 'reminders--v0.1.0')
-  assert.deepEqual(vet({ hub: git, mode: 'strict' }).problems, ['plugins/reminders: no tag reminders--v0.1.0 for the published version'])
-  const transition = vet({ hub: git, mode: 'transition' })
-  assert.ok(transition.ok)
-  assert.ok(transition.warnings.includes('plugins/reminders: no tag reminders--v0.1.0 for the published version'))
+  const behind = vet({ hub: git })
+  assert.ok(behind.ok)
+  assert.ok(behind.warnings.includes('plugins/reminders: no tag reminders--v0.1.0 for the published version; publish sets it right after its commit'))
+  assert.ok(behind.warnings.includes('history/reminders/v0.1.0.json: ref reminders--v0.1.0 is not a tag of the checkout'))
+  // strict wants them.
+  assert.deepEqual(vet({ hub: git, mode: 'strict' }).problems, ['plugins/reminders: no tag reminders--v0.1.0 for the published version; publish sets it right after its commit', 'history/reminders/v0.1.0.json: ref reminders--v0.1.0 is not a tag of the checkout'])
+})
+
+test('vet: the identity of plugin.json is a problem in both modes; a renamed repository and a plugin without a card only in strict', () => {
+  const root = withHistory(hubCopy('as-is'))
+  const pjPath = join(root, 'plugins', 'indexit', '.claude-plugin', 'plugin.json')
+  const pj = json(pjPath)
+  for (const mode of ['transition', 'strict']) {
+    writeFileSync(pjPath, JSON.stringify({ ...pj, name: 'other' }))
+    assert.ok(vet({ hub: root, mode }).problems.includes('plugins/indexit/.claude-plugin/plugin.json: name is "other", not indexit'), mode)
+  }
+  // The repository of provenance.json, in any case: a rename, in transition only.
+  const prov = json(join(root, 'plugins', 'indexit', 'provenance.json'))
+  writeFileSync(pjPath, JSON.stringify({ ...pj, repository: `https://github.com/${prov.source.repository.toUpperCase()}` }))
+  assert.ok(!vet({ hub: root }).problems.some((p) => p.includes('plugin.json: repository')))
+  assert.ok(vet({ hub: root, mode: 'strict' }).problems.some((p) => p.startsWith('plugins/indexit/.claude-plugin/plugin.json: repository is ')))
+  // A card published by this version: its inventory follows the rule in both modes.
+  const pub = withHistory(hubCopy('target'))
+  const mPath = join(pub, '.claude-plugin', 'marketplace.json')
+  const m = json(mPath)
+  writeFileSync(mPath, JSON.stringify({ ...m, plugins: m.plugins.map((p) => (p.name === 'indexit' ? { ...p, description: 'By hand.' } : p)) }))
+  assert.ok(vet({ hub: pub }).problems.includes('.claude-plugin/marketplace.json: indexit: the description is not the one of its main SKILL.md'))
+  // A plugin without its card yet.
+  const bare = withHistory(hubCopy('target'))
+  rmSync(join(bare, 'catalog', 'maintainer'), { recursive: true })
+  rmSync(join(bare, 'history', 'maintainer'), { recursive: true })
+  const t = vet({ hub: bare })
+  assert.ok(t.ok, t.problems.join('\n'))
+  assert.ok(t.warnings.includes('plugins/maintainer: no card yet; describe in the showcase writes a derived one'))
+  assert.ok(vet({ hub: bare, mode: 'strict' }).problems.includes('plugins/maintainer: no card catalog/maintainer/index.json; describe in the showcase writes a derived one'))
+  // Its marketplace entry as an old pin wrote it: a warning too, until it publishes.
+  const bm = join(bare, '.claude-plugin', 'marketplace.json')
+  writeFileSync(bm, JSON.stringify({ ...json(bm), plugins: json(bm).plugins.map((p) => (p.name === 'maintainer' ? { ...p, description: 'By hand.' } : p)) }))
+  assert.ok(vet({ hub: bare }).ok)
+  assert.ok(vet({ hub: bare, mode: 'strict' }).problems.includes('.claude-plugin/marketplace.json: maintainer: the description is not the one of its main SKILL.md'))
 })
 
 test('vet refuses a root that does not exist instead of passing an empty hub', () => {
-  const res = vet({ hub: join(tmpdir(), 'no-such-hub-' + process.pid), mode: 'transition' })
+  const res = vet({ hub: join(tmpdir(), 'no-such-hub-' + process.pid) })
   assert.equal(res.ok, false)
   assert.match(res.problems[0], /no such directory$/)
 })
@@ -498,89 +575,73 @@ test('check refuses skills of differing versions and warns on platforms off the 
   assert.match(again.refusals.join('\n'), /metadata\.tool-version-range: required/)
 })
 
-test('vet checks the history: the schema of a version file, its name and repository, the file of the current version against the record', async () => {
-  const { historyOf, formatRecord, notesOf, withInstall } = await import('../scripts/record.mjs')
-  const { hubRule } = await import('../schema/address.mjs')
-  const rule = hubRule(HUB)
-  const fresh = () => {
-    const root = hubCopy('target')
-    for (const tool of TOOLS) {
-      const rec = json(join(root, 'catalog', tool, 'index.json'))
-      mkdirSync(join(root, 'history', tool), { recursive: true })
-      writeFileSync(join(root, 'history', tool, `${rec.tag}.json`), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', rule })))
-    }
-    return root
-  }
-  const ok = vet({ hub: fresh(), mode: 'strict' })
+test('vet checks the history: the contract of a version file, its name and repository, the file of the current version against the card', () => {
+  const ok = vet({ hub: withHistory(hubCopy('target')) })
   assert.ok(ok.ok, ok.problems.join('\n'))
-  assert.match(ok.summary, /3 history files/)
+  assert.match(ok.summary, /3 files of versions/)
   const broken = (edit) => {
-    const root = fresh()
+    const root = withHistory(hubCopy('target'))
     const path = join(root, 'history', 'indexit', 'v0.4.2.json')
     const file = edit(json(path), root)
     if (file) writeFileSync(path, JSON.stringify(file))
-    return vet({ hub: root, mode: 'transition' }).problems.join('\n')
+    return vet({ hub: root }).problems.join('\n')
   }
-  assert.match(broken((h) => ({ ...h, schema: 2 })), /history\/indexit\/v0\.4\.2\.json: does not match #History/)
-  assert.match(broken((h) => withInstall({ ...h, tag: 'v0.4.1' }, rule, 'indexit')), /holds v0\.4\.1; the file of a version is <tag>\.json/)
-  // install: the commands of its own version, pinned by the schema; of
-  // another hub than the card's, named by vet with the fix.
-  assert.match(broken((h) => ({ ...h, install: withInstall({ ...h, tag: 'v0.4.1' }, rule, 'indexit').install })), /v0\.4\.2\.json: does not match #History:\n\s+install\.0\.command/)
-  assert.match(broken((h) => ({ ...h, install: h.install.map((c) => ({ ...c, command: c.command.replaceAll('octolab/skills', 'acme/skills') })) })), /v0\.4\.2\.json: install is not what the rule of octolab\/skills gives for indexit v0\.4\.2, .*; rewrite the hub: octolab-skills rewrite --root <hub checkout>/)
-  assert.match(broken((h) => { const { install, ...rest } = h; return rest }), /v0\.4\.2\.json: no install, the commands of its version, which skills-action v0\.3\.0 to v0\.3\.3 did not write; rewrite the hub: octolab-skills rewrite --root <hub checkout>/)
+  assert.match(broken((h) => ({ ...h, schema: 2 })), /history\/indexit\/v0\.4\.2\.json: does not match #SkillsVersion/)
+  assert.match(broken((h) => ({ ...h, ref: 'indexit--v0.4.1' })), /history\/indexit\/v0\.4\.2\.json: does not match #SkillsVersion/)
+  assert.match(broken((h) => ({ ...h, tag: 'v0.4.1', ref: 'indexit--v0.4.1' })), /holds v0\.4\.1; the file of a version is <tag>\.json/)
+  // A version file of the contract before: the commands of install.
+  assert.match(broken((h) => ({ ...h, install: [] })), /history\/indexit\/v0\.4\.2\.json: not of contract 1: it carries install or publisher, .*; publish indexit again with this version at its tag v0\.4\.2: run the Hubs workflow \(cd\.hub\.yml\) of the tool by hand with that tag/)
   assert.match(broken((h) => ({ ...h, slogan: 'Something else' })), /history\/indexit\/v0\.4\.2\.json: slogan differ from catalog\/indexit\/index\.json/)
-  assert.match(broken((h) => ({ ...h, repository_id: 1 })), /repository 1, the record 1230552290/)
-  // Every common field: the publisher and the notes, which follow the changelog neighbour.
-  assert.match(broken((h) => ({ ...h, publisher: 'octomation/skills-action@v0.0.1' })), /v0\.4\.2\.json: publisher differ from/)
-  assert.match(broken((h) => ({ ...h, notes: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/' } })), /v0\.4\.2\.json: notes differ from/)
-  assert.match(broken((h, root) => {
+  assert.match(broken((h) => ({ ...h, repository_id: 1 })), /repository 1, the card 1230552290/)
+  // Every common field: the writer and the notes, which follow the link to changelog.
+  assert.match(broken((h) => ({ ...h, written_by: 'octomation/skills-action@v0.0.1' })), /v0\.4\.2\.json: written_by differ from/)
+  assert.match(broken((h) => ({ ...h, notes: { url: 'https://indexit.octolab.org/changelog/v0.4.2/', slogan: null } })), /v0\.4\.2\.json: notes differ from/)
+  const changelog = { type: 'changelog', showcase: 'octolab/changelog', name: 'indexit', tag: 'v0.4.2', notes: 'https://indexit.octolab.org/changelog/v0.4.2/', slogan: 'Telegram, exported' }
+  const noted = (root) => {
     const path = join(root, 'catalog', 'indexit', 'index.json')
-    writeFileSync(path, formatRecord({ ...json(path), neighbors: { changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/', slogan: 'Telegram, exported' } } }))
-    return null
-  }), /v0\.4\.2\.json: notes differ from/)
-  const noted = fresh()
-  const recPath = join(noted, 'catalog', 'indexit', 'index.json')
-  const rec = { ...json(recPath), neighbors: { changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.4.2/', slogan: 'Telegram, exported' } } }
-  writeFileSync(recPath, formatRecord(rec))
-  writeFileSync(join(noted, 'history', 'indexit', 'v0.4.2.json'), formatRecord(historyOf(rec, { listedAt: '2026-11-22T18:42:49Z', notes: notesOf(rec), rule })))
-  const withNotes = vet({ hub: noted, mode: 'strict' })
+    writeFileSync(path, formatRecord({ ...json(path), neighbors: [changelog] }))
+    return root
+  }
+  assert.match(broken((h, root) => { noted(root); return null }), /v0\.4\.2\.json: notes differ from/)
+  const withNotes = vet({ hub: withHistory(noted(hubCopy('target'))) })
   assert.ok(withNotes.ok, withNotes.problems.join('\n'))
   assert.match(broken((h, root) => {
-    writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify(withInstall({ ...h, tag: 'v0.4.1', repository_id: 2 }, rule, 'indexit')))
+    writeFileSync(join(root, 'history', 'indexit', 'v0.4.1.json'), JSON.stringify({ ...h, tag: 'v0.4.1', ref: 'indexit--v0.4.1', repository_id: 2 }))
     return null
   }), /history\/indexit\/v0\.4\.1\.json: repository 2/)
   // A history without its tool: a revoke takes it with it.
-  const orphan = fresh()
+  const orphan = withHistory(hubCopy('target'))
   mkdirSync(join(orphan, 'history', 'gone'), { recursive: true })
-  assert.match(vet({ hub: orphan, mode: 'transition' }).problems.join('\n'), /history\/gone: no plugins\/gone\//)
-  // No file of the record's version: a warning, not a problem.
-  const none = fresh()
+  assert.match(vet({ hub: orphan }).problems.join('\n'), /history\/gone: no plugins\/gone\//)
+  // No file of the card's version: a problem, publish writes it with the card.
+  const none = withHistory(hubCopy('target'))
   rmSync(join(none, 'history', 'indexit'), { recursive: true })
-  const v = vet({ hub: none, mode: 'strict' })
-  assert.ok(v.ok)
-  assert.ok(v.warnings.some((w) => /version v0\.4\.2 without a history file/.test(w)))
+  assert.deepEqual(vet({ hub: none }).problems, ['catalog/indexit/index.json: version v0.4.2 without its file history/indexit/v0.4.2.json; publish indexit again'])
 })
 
-test('check refuses a hub without a known site, and without one at all: publish would refuse it after the release', async () => {
+test('check needs no showcase: it previews the facts of the card, no address and no command; with one it reads its hugs.json', async () => {
   const { p, wc } = workingCopy('indexit')
   const src = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
   const none = await check({ tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
-  assert.ok(none.refusals.includes('catalog-repository: required; the hub, owner/name, whose site the card links to (octolab/skills)'))
-  assert.equal(none.preview.link, null)
-  const other = await check({ catalog: 'acme/skills', tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
-  assert.ok(other.refusals.includes('catalog-repository acme/skills: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: octolab/skills'))
-  const ok = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
-  assert.deepEqual(ok.refusals, [])
-  assert.equal(ok.preview.link.url, 'https://skills.octolab.org/tools/indexit/')
+  assert.deepEqual(none.refusals, [])
+  assert.equal(Object.hasOwn(none.preview, 'link'), false)
+  const named = await check({ catalog: 'acme/skills', tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
+  assert.deepEqual(named.refusals, [])
+  assert.deepEqual(named.preview, none.preview)
+  // With a token for the showcase, its hugs.json and its gate, as publish reads them.
+  const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
+  const bare = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, hub, log: quiet })
+  assert.deepEqual(bare.refusals.map((r) => r.replace(/^.* has no hugs\.json/, '<showcase> has no hugs.json')), ['<showcase> has no hugs.json at its root, so it takes no records of contract 1; its owner adds the file, or the publisher names another showcase'])
+  writeFileSync(join(wc, 'hugs.json'), JSON.stringify({ schema: 1, type: 'brew', site: 'https://brew.example.org' }))
+  assert.match((await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, hub, log: quiet })).refusals.join('\n'), /a showcase of type "brew"/)
 })
 
-test('describe leaves a card of schema 2 to rewrite, and needs no gate for it', async () => {
+test('describe leaves a published card of the contract before to its publisher, and needs no gate for it', async () => {
   const root = hubCopy('target')
   const path = join(root, 'catalog', 'indexit', 'index.json')
-  const { digest, link, ...old } = json(path)
-  writeFileSync(path, JSON.stringify({ ...old, schema: 2 }))
+  const { written_by, type, neighbors, ...card } = json(path)
+  writeFileSync(path, JSON.stringify({ ...card, publisher: written_by, link: { url: 'https://example.org/indexit/', install: [] } }))
   const res = await describe({ root, gate: null }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
-  assert.deepEqual(res.skipped, [{ tool: 'indexit', reason: 'the card is of schema 2, which skills-action v0.3.0 to v0.3.3 wrote; rewrite the hub first: octolab-skills rewrite --root <hub checkout>' }])
+  assert.deepEqual(res.skipped, [{ tool: 'indexit', reason: 'a published card of a contract before 1 (with link or publisher); publish indexit again with this version' }])
   assert.ok(![...res.changes.keys()].some((p) => p.includes('/indexit/')))
-  await assert.rejects(describe({ root, gate: GATE, repository: 'acme/skills' }, { sourceFor: targetSourceFor, git: noTags, log: quiet }), /the hub acme\/skills: no site of a skills catalog this action knows/)
 })

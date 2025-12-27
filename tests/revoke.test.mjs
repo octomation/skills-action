@@ -20,12 +20,11 @@ function hub() {
     writeFileSync(join(seed, p), t)
   }
   for (const [tool, id, skills] of [['alpha', 11, ['alpha', 'alpha-extra']], ['beta', 22, ['beta']]]) {
-    put(`catalog/${tool}/index.json`, JSON.stringify({ schema: 2, repository_id: id, repository: `acme/${tool}`, skills: skills.map((name) => ({ name })) }))
+    put(`catalog/${tool}/index.json`, JSON.stringify({ schema: 1, type: 'skills', repository_id: id, repository: `acme/${tool}`, skills: skills.map((name) => ({ name })) }))
     put(`plugins/${tool}/.claude-plugin/plugin.json`, '{}\n')
     put(`history/${tool}/v1.0.0.json`, '{}\n')
   }
   put('.claude-plugin/marketplace.json', JSON.stringify({ name: 'acme', plugins: [{ name: 'alpha' }, { name: 'beta' }] }, null, 2) + '\n')
-  put('catalog.json', '{\n  "tools": {\n    "alpha": {\n      "keywords": ["a", "b"]\n    },\n    "beta": {\n      "keywords": ["c"]\n    }\n  }\n}\n')
   git(root, 'init', '--quiet', '-b', 'main', seed)
   git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.')
   git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'seed')
@@ -71,12 +70,11 @@ test('revoke: --dry-run prints the plan and changes nothing; without it, the nam
   run(h, gh)
   assert.deepEqual(gh.gate, { beta: 22 })
   const head = git(h.origin, 'log', '-1', '--format=%B', 'main')
-  assert.match(head, /^chore\(alpha\): revoke\n\nReason: the project is archived\nRemoved: catalog\/alpha\/, plugins\/alpha\/, history\/alpha\/, the entry alpha of \.claude-plugin\/marketplace\.json, the entry alpha of catalog\.json\nNames off PUB_SKILLS: alpha, alpha-extra/)
+  assert.match(head, /^chore\(alpha\): revoke\n\nReason: the project is archived\nRemoved: catalog\/alpha\/, plugins\/alpha\/, history\/alpha\/, the entry alpha of \.claude-plugin\/marketplace\.json\nNames off PUB_SKILLS: alpha, alpha-extra/)
   const files = git(h.origin, 'ls-tree', '-r', '--name-only', 'main').split('\n')
   assert.ok(!files.some((f) => /alpha/.test(f)))
   assert.ok(files.includes('catalog/beta/index.json'))
   assert.deepEqual(JSON.parse(readFileSync(join(h.dir, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins, [{ name: 'beta' }])
-  assert.equal(readFileSync(join(h.dir, 'catalog.json'), 'utf8'), '{\n  "tools": {\n    "beta": {\n      "keywords": ["c"]\n    }\n  }\n}\n')
 
   const again = run(h, gh)
   assert.equal(gh.writes, 1)
@@ -204,6 +202,8 @@ test('revoke: the command line', () => {
   })
   assert.throws(() => parseArgs(['--reason', 'gone']), /usage: revoke\.mjs <name>\.\.\. --reason/)
   assert.throws(() => parseArgs(['alpha']), /usage/)
+  // The skill names no showcase of its own: --hub-repository is required.
+  assert.throws(() => parseArgs(['alpha', '--reason', 'gone', '--hub', '/x']), /usage: revoke\.mjs <name>\.\.\. --reason/)
   assert.throws(() => parseArgs(['alpha', '--reason', 'x', '--yes']), /unknown option --yes/)
   assert.throws(() => parseArgs(['alpha', '--reason', 'x', '--tool', 'y']), /unknown option --tool/)
   assert.throws(() => parseArgs(['alpha', '--reason', 'x', '--hub-path', '/y']), /unknown option --hub-path/)
@@ -219,7 +219,7 @@ test('revoke: a dry run leaves a checkout behind origin/main as it is; a run fas
   // Another commit reaches origin: beta changes.
   const other = join(h.dir, '..', 'other')
   git(h.dir, 'clone', '--quiet', h.origin, other)
-  writeFileSync(join(other, 'catalog', 'beta', 'index.json'), JSON.stringify({ schema: 2, repository_id: 22, repository: 'acme/beta', skills: [{ name: 'beta' }], v: 2 }))
+  writeFileSync(join(other, 'catalog', 'beta', 'index.json'), JSON.stringify({ schema: 1, type: 'skills', repository_id: 22, repository: 'acme/beta', skills: [{ name: 'beta' }], v: 2 }))
   git(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'beta')
   git(other, 'push', '--quiet', 'origin', 'HEAD:main')
   const before = git(h.dir, 'rev-parse', 'HEAD')

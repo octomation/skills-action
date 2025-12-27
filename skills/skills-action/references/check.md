@@ -1,8 +1,9 @@
 # What check says
 
 `check` runs on the working copy before the tag. It prints the preview of the
-record the hub will hold, without the fields a release gives (`tag`, `sha`,
-`published_at`, `slogan`, `links.release`) and without `profile` and `publisher`.
+card the hub will hold, without the fields a release gives (`tag`, `sha`,
+`published_at`, `slogan`, `links.release`) and without `schema`, `type`,
+`profile`, `written_by` and `neighbors`.
 
 **Refusals** — fix before the tag:
 
@@ -19,11 +20,10 @@ record the hub will hold, without the fields a release gives (`tag`, `sha`,
 - `skills[i].summary`, `skills[i].platforms`: `metadata.summary` is not one line of
   at most 160 characters, `metadata.platforms` names something else.
 - `platforms`, `guide`, `surface.*`, `extra-skills`: an input of the workflow.
-- `catalog-repository`: missing, or a hub without a known site; the card
-  carries its link to the hub's catalog (`octolab/skills`). The step
-  `Check skills` v1 lacks the input: run this skill again for v2.
 - `PUB_SKILLS`: a name is not admitted, or admitted for another repository (only
   with `catalog-repository` and `token`).
+- `hugs.json`: the hub has none, or it is of another type or an older contract
+  (only with `catalog-repository` and `token`); its owner adds it.
 
 **Warnings** — the hub shows less until they are fixed: no axis topic
 (`no-declaration`), no README heading or paragraph, a paragraph over 400

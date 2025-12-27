@@ -5,45 +5,49 @@
 // from a workflow.
 //
 // For every plugins/<tool>/ with provenance.json:
-//   - a card of schema 2, which skills-action v0.3.0 to v0.3.3 wrote:
-//     skipped; `octolab-skills rewrite` brings it to schema 1 first;
+//   - a published card of a contract before Hugs (with link or publisher):
+//     skipped; a publication again of the tool by this version writes it;
 //   - a record of a newer schema than this package knows: skipped (case 2);
-//   - a card of profile published: kept as it is. A publication writes it,
-//     and only a publication changes it; a published card behind the
-//     artifact is a refusal of vet, cleared by the next publication;
+//   - a card of contract 1, profile published: kept as it is. A
+//     publication writes it, and only a publication changes it; a published
+//     card behind the artifact is a refusal of vet, cleared by the next
+//     publication;
 //   - anything else (no record, a record of another form, a derived card):
-//     a derived card wholly, on the tag of provenance.json
-//     (case 3), with neighbors from the links files of the neighbour hubs
-//     (--links <channel>=<file>). plugin.json and marketplace.json are
-//     not written: the next publication brings them to the rule.
-// And the history: a file history/<tool>/<tag>.json for every
-// version the hub already had, by its tags <tool>--vX.Y.Z and the current
-// provenance.json, with the facts of the publisher's tags; a fact that is not
-// known is not written. A history file that exists stays as it is.
+//     a derived card wholly, on the tag of provenance.json (case 3), with
+//     neighbors from the links files of the other showcases (--links
+//     <file>, what `link --hub` of their actions gives). plugin.json and
+//     marketplace.json are not written: the next publication brings them to
+//     the rule.
+// And the history: a file history/<tool>/<tag>.json for every version the
+// showcase already had, by its tags <tool>--vX.Y.Z and the current
+// provenance.json, with the facts of the publisher's tags; a fact that is
+// not known is null. A history file that exists stays as it is.
 //
-//   octolab-skills describe <hub checkout> [--tool <tool>] [--gate <file>]
-//       [--links <channel>=<file>]... [--out <dir>] [--offline <snapshots>]
+//   octolab-skills describe <showcase checkout> [--tool <tool>] [--gate <file>]
+//       [--links <file>]... [--out <dir>] [--offline <snapshots>]
 //       [--repository owner/name]
 //
-// --repository: the hub, for the card's link; the origin of the checkout by
-// default. --gate: the value of PUB_SKILLS as a file (only a tool without a
-// card needs its repository id from it); --out: write the files
-// there, in the layout of the hub, and leave the checkout as it is. GitHub is
-// read with GET only, with GITHUB_TOKEN (or `gh auth token`).
+// --repository: the showcase, owner/name, whose own link the neighbours
+// leave out; the origin of the checkout by default. --gate: the value of
+// PUB_SKILLS as a file (only a tool without a card needs its repository id
+// from it); --out: write the files there, in the layout of the showcase,
+// and leave the checkout as it is. GitHub is read with GET only, with
+// GITHUB_TOKEN (or `gh auth token`). The cards and the files of versions
+// are checked with the contract (cue) before anything is written.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { requireRule } from '../schema/address.mjs'
+import { CONTRACT, TYPE, vetValue } from '../schema/contract.mjs'
 import { report, vet } from '../schema/vet.mjs'
 import { buildCore } from './core.mjs'
+import { ensureCue } from './cue.mjs'
 import { client } from './github.mjs'
 import { localHub } from './hub.mjs'
 import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, provenanceSkills } from './lib.mjs'
 import { parseGate, releaseOf } from './publish.mjs'
-import { SCHEMA, SCHEMA_OF_V030, assemble, formatRecord, historyOf, historyPath, neighborsOf, notesOf, skillMeta } from './record.mjs'
-import { originOf } from './rewrite.mjs'
+import { NeighborsError, assemble, formatRecord, historyOf, historyPath, neighborsOf, notesOf, skillMeta } from './record.mjs'
 import { githubSource, readTree, snapshotIndex, snapshotSource } from './source.mjs'
 
 class Skip extends Error {}
@@ -54,27 +58,36 @@ const skip = (reason) => {
 
 const readJSON = (bytes) => (bytes ? JSON.parse(bytes.toString('utf8')) : null)
 
-// decide is what describe does with a previous record: skipped
-// (case 2), kept (a published record: describe does not touch it), written
-// or replaced-by-derived (case 3). accepts are the schemas of the new
-// contract the package reads.
-// old are the schemas of an earlier form of this package's card, which
-// rewrite brings up first: 'rewrite'.
-export function decide(previous, { schema = SCHEMA, accepts = [SCHEMA], old = [] } = {}) {
-  if (previous && old.includes(previous.schema)) return 'rewrite'
+// ofContract tells whether a record is a card of the contract of this
+// package: of its number and type, without the fields of the forms before
+// it (link, publisher).
+export const ofContract = (record) => record?.schema === CONTRACT && record.type === TYPE && !Object.hasOwn(record, 'link') && !Object.hasOwn(record, 'publisher')
+
+// decide is what describe does with a previous record: previous (a
+// published card of a contract before this one: a publication again writes
+// it), skipped (case 2), kept (a published record: describe does not touch
+// it), written or replaced-by-derived (case 3). accepts are the schemas of
+// the contract the package reads; ofContract judges a published record.
+export function decide(previous, { schema = CONTRACT, accepts = [CONTRACT], ofContract: isCard = () => true } = {}) {
+  if (previous && previous.profile === 'published' && !isCard(previous)) return 'previous'
   if (previous && typeof previous.schema === 'number' && previous.schema > schema) return 'skipped'
   if (previous && accepts.includes(previous.schema) && previous.profile === 'published') return 'kept'
   return previous ? 'replaced-by-derived' : 'written'
 }
 
-// linksFor finds the link of a repository in the links files of the
-// neighbours: by repository_id, else by repository without ASCII case.
+// linksFor finds the links of a repository in the links files of the other
+// showcases, { "<repository_id>": { repository, ...#…Ref } } each: by
+// repository_id, else by repository without ASCII case. The field
+// repository says whose the link is; the link itself goes without it.
 export function linksFor(files, id, repository) {
-  const out = {}
-  for (const [channel, file] of Object.entries(files || {})) {
+  const out = []
+  for (const file of files || []) {
     let link = id != null ? file[String(id)] : undefined
     if (!link && repository) link = Object.values(file).find((l) => typeof l?.repository === 'string' && l.repository.toLowerCase() === repository.toLowerCase())
-    if (link) out[channel] = link
+    if (link && typeof link === 'object' && !Array.isArray(link)) {
+      const { repository: _, ...ref } = link
+      out.push(ref)
+    }
   }
   return out
 }
@@ -124,7 +137,7 @@ const rangeOf = (bytes) => {
 // historyOfVersion is the derived history file of one version the hub had:
 // the source and the skills from provenance.json at the hub tag, the range
 // from the main SKILL.md there, the release facts from the publisher's tag.
-async function historyOfVersion({ tool, version, record, source, git, publisher, warnings, rule }) {
+async function historyOfVersion({ tool, version, record, source, git, publisher, warnings }) {
   const prov = readJSON(git.show(version.ref, `${PLUGINS}/${tool}/provenance.json`))
   if (!prov?.source?.commit || prov.source.tag !== version.tag) {
     warnings.push({ field: `history.${version.tag}`, class: 'warning', code: 'history', detail: `${version.ref} holds no provenance.json of ${version.tag}; no history file` })
@@ -149,16 +162,16 @@ async function historyOfVersion({ tool, version, record, source, git, publisher,
       slogan: facts.slogan,
       links: { release: facts.release },
       profile: 'derived',
-      publisher,
+      written_by: publisher,
       skills: skills.map((name) => ({ name })),
       tool_version_range: range,
     },
-    { listedAt: version.date, rule },
+    { listedAt: version.date, ref: version.ref },
   )
   return file
 }
 
-// releaseOnly gives the release fields of core 2.1 for a tag through the
+// releaseOnly gives the release fields of the core for a tag through the
 // core of the channel, so the slogan and the link follow the same rules.
 function releaseOnly(repository, tag, rel) {
   const { core } = buildCore(
@@ -170,15 +183,15 @@ function releaseOnly(repository, tag, rel) {
 
 // describeTool returns { files: Map path → bytes|null, warnings, action } for
 // one tool, or throws Skip.
-const OLD = { old: [SCHEMA_OF_V030] }
+const OWN = { ofContract }
 
-async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher, log, rule }) {
+async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher, log, showcase, vet }) {
   const prov = readJSON(await hub.read(`${PLUGINS}/${tool}/provenance.json`))
   if (!prov) skip('no provenance.json')
   if (prov.schema !== 1 || !prov.source?.tag || !prov.source?.commit) skip('provenance.json is not of schema 1')
   const rec = readJSON(await hub.read(`catalog/${tool}/index.json`))
-  const action = decide(rec, OLD)
-  if (action === 'rewrite') skip(`the card is of schema ${rec.schema}, which skills-action v0.3.0 to v0.3.3 wrote; rewrite the hub first: octolab-skills rewrite --root <hub checkout>`)
+  const action = decide(rec, OWN)
+  if (action === 'previous') skip(`a published card of a contract before ${CONTRACT} (with link or publisher); publish ${tool} again with this version`)
   if (action === 'skipped') skip(`the record is of schema ${rec.schema}, newer than this package knows`)
 
   const warnings = []
@@ -188,7 +201,7 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
     if (rec.tag !== prov.source.tag) warnings.push({ field: 'tag', class: 'warning', code: 'behind', detail: `the published record is of ${rec.tag}, the artifact of ${prov.source.tag}; the next publication brings it up` })
   } else {
     // Case 3: a derived record on the tag of the artifact.
-    let id = rec?.schema === SCHEMA && Number.isSafeInteger(rec.repository_id) ? rec.repository_id : null
+    let id = ofContract(rec) && Number.isSafeInteger(rec.repository_id) ? rec.repository_id : null
     if (!id) {
       if (!Object.hasOwn(gate(), tool)) skip(`PUB_SKILLS has no entry for ${tool}`)
       id = gate()[tool]
@@ -220,14 +233,22 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
       skills.push({ name, summary: meta.summary, platforms: meta.platforms })
       if (i === 0) range = meta.range
     }
-    record = assemble({ profile: 'derived', publisher, tool, core, skills, range, platforms: null, surface: null, guide: null, digest: prov.digest?.value, rule })
-    // The neighbours as the neighbour hubs have them at the fill.
-    const found = linksFor(links, record.repository_id, record.repository)
-    if (Object.keys(found).length) {
-      const nb = neighborsOf(found)
-      if (nb.neighbors) record.neighbors = nb.neighbors
-      warnings.push(...nb.warnings)
+    // The neighbours as the other showcases have them at the fill.
+    let neighbors = []
+    const found = linksFor(links, repo.id, repo.full_name)
+    if (found.length) {
+      try {
+        const nb = neighborsOf(found, { showcase, vet })
+        neighbors = nb.neighbors
+        warnings.push(...nb.notes.map((detail) => ({ field: 'neighbors', class: 'warning', code: 'neighbors', detail })))
+      } catch (err) {
+        if (!(err instanceof NeighborsError)) throw err
+        warnings.push({ field: 'neighbors', class: 'warning', code: 'neighbors', detail: `${err.message}; the card has no neighbours` })
+      }
     }
+    record = assemble({ profile: 'derived', writtenBy: publisher, tool, core, neighbors, skills, range, platforms: null, surface: null, guide: null, digest: prov.digest?.value })
+    const wrong = vet('#SkillsRecord', record, 'index.json')
+    if (wrong.length) skip(`its derived card does not pass #SkillsRecord of the contract:\n${wrong.join('\n')}`)
     files.set(`catalog/${tool}/index.json`, Buffer.from(formatRecord(record)))
     if (record.thumb) files.set(`catalog/${tool}/thumb.png`, thumbBytes)
     const { paths } = await hub.state()
@@ -249,11 +270,16 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
     let file = null
     if (version.tag === record.tag) {
       // The current version: the record itself, the listing from its hub tag.
-      file = historyOf(record, { listedAt: version.date, notes: notesOf(record), rule })
+      file = historyOf(record, { listedAt: version.date, notes: notesOf(record), ref: version.ref })
     } else if (version.ref) {
-      file = await historyOfVersion({ tool, version, record, source, git, publisher, warnings, rule })
+      file = await historyOfVersion({ tool, version, record, source, git, publisher, warnings })
     }
     if (file) {
+      const wrong = vet('#SkillsVersion', file, `${version.tag}.json`)
+      if (wrong.length) {
+        warnings.push({ field: `history.${version.tag}`, class: 'warning', code: 'history', detail: `${path} does not pass #SkillsVersion of the contract; not written:\n${wrong.join('\n')}` })
+        continue
+      }
       files.set(path, Buffer.from(formatRecord(file)))
       written++
     }
@@ -267,18 +293,20 @@ async function describeTool(tool, { hub, gate, sourceFor, links, git, publisher,
 async function needsGate(hub, tool) {
   const prov = readJSON(await hub.read(`${PLUGINS}/${tool}/provenance.json`))
   const rec = readJSON(await hub.read(`catalog/${tool}/index.json`))
-  if (!prov?.source?.tag || ['skipped', 'rewrite'].includes(decide(rec, OLD))) return false
-  return !(rec?.schema === SCHEMA && Number.isSafeInteger(rec.repository_id))
+  if (!prov?.source?.tag || ['skipped', 'previous'].includes(decide(rec, OWN))) return false
+  return !(ofContract(rec) && Number.isSafeInteger(rec.repository_id))
 }
 
 // describe computes the changes for the hub at `root`; it does not write.
 // Returns { changes: Map, described: [{tool, action}], skipped: [{tool,
 // reason}], warnings: [{tool, field, class, code, detail}] }. gate is the
 // value of PUB_SKILLS, read only when a chosen tool needs it (fail closed,
-// docs/content/publish.md, "The gate"); links is { <channel>: <links file> }.
-export async function describe({ root, tool = null, gate = null, links = {}, repository = 'octolab/skills' }, { sourceFor, git = hubGit(root), log = console.log, publisher = PUBLISHER } = {}) {
-  // The card carries its link: a hub without a known site gets no card.
-  const rule = requireRule(repository, 'the hub')
+// docs/content/publish.md, "The gate"); links is a list of links files;
+// repository is the showcase, whose own link is left out of the
+// neighbours; cue gives the path of cue v0.18.0.
+export async function describe({ root, tool = null, gate = null, links = [], repository = null }, { sourceFor, git = hubGit(root), log = console.log, publisher = PUBLISHER, cue = () => ensureCue() } = {}) {
+  const bin = await cue()
+  const vet = (definition, value, name) => vetValue(bin, definition, value, name)
   const hub = localHub(root)
   const { paths } = await hub.state()
   const tools = [...new Set(paths.filter((p) => /^plugins\/[^/]+\/provenance\.json$/.test(p)).map((p) => p.split('/')[1]))].sort()
@@ -298,7 +326,7 @@ export async function describe({ root, tool = null, gate = null, links = {}, rep
   const warnings = []
   for (const t of chosen) {
     try {
-      const out = await describeTool(t, { hub, gate: gateOf, sourceFor, links, git, publisher, log, rule })
+      const out = await describeTool(t, { hub, gate: gateOf, sourceFor, links, git, publisher, log, showcase: repository, vet })
       for (const [p, b] of out.files) changes.set(p, b)
       warnings.push(...out.warnings.map((w) => ({ tool: t, ...w })))
       described.push({ tool: t, action: out.action })
@@ -348,15 +376,26 @@ export async function run(opts, { sourceFor, git, log = console.log, write = (s)
     return { ok: true, ...res }
   }
   writeChanges(opts.root, res.changes)
-  const checked = vet({ hub: opts.root, mode: 'transition' })
+  const checked = vet({ hub: opts.root })
   report(checked, write)
   log(checked.ok ? `describe: ${res.changes.size} file(s) written; review and commit them:\n\n${message(res.described, res.changes)}` : 'describe: the check of the working copy failed; fix it before a commit')
   return { ok: checked.ok, ...res, checked }
 }
 
+// originOf reads owner/name from the remote origin of a checkout, a
+// worktree too.
+export function originOf(root) {
+  try {
+    const url = execFileSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url)?.[1] || null
+  } catch {
+    return null
+  }
+}
+
 // parseArgs reads the options of the command line.
 export function parseArgs(args) {
-  const opts = { root: null, tool: null, gate: null, links: {}, out: null, offline: null, repository: null }
+  const opts = { root: null, tool: null, gate: null, links: [], out: null, offline: null, repository: null }
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     const value = () => {
@@ -369,10 +408,9 @@ export function parseArgs(args) {
     else if (a === '--out') opts.out = resolve(value())
     else if (a === '--offline') opts.offline = resolve(value())
     else if (a === '--links') {
-      const v = value()
-      const m = /^(brew|install|vanity|changelog)=(.+)$/.exec(v)
-      if (!m) throw new Error(`describe: --links takes <channel>=<file>, channel brew, install, vanity or changelog; not ${v}`)
-      opts.links[m[1]] = JSON.parse(readFileSync(m[2], 'utf8'))
+      const file = JSON.parse(readFileSync(value(), 'utf8'))
+      if (!file || typeof file !== 'object' || Array.isArray(file)) throw new Error(`describe: --links ${args[i]}: not a JSON object of repository ids and links`)
+      opts.links.push(file)
     } else if (a.startsWith('--')) throw new Error(`describe: unknown option ${a}`)
     else if (opts.root === null) opts.root = resolve(a)
     else throw new Error(`describe: one hub checkout, not ${a}`)
@@ -380,7 +418,7 @@ export function parseArgs(args) {
   opts.root ??= resolve('.')
   if (!existsSync(join(opts.root, PLUGINS))) throw new Error(`describe: ${opts.root} has no ${PLUGINS}/`)
   opts.repository ??= originOf(opts.root)
-  if (!opts.repository) throw new Error('describe: the checkout has no origin on GitHub; name the hub with --repository owner/name')
+  if (!opts.repository) throw new Error('describe: the checkout has no origin on GitHub; name the showcase with --repository owner/name')
   return opts
 }
 

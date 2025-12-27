@@ -280,7 +280,7 @@ export function checkSkill(tool, files, name = tool) {
   const range = meta['tool-version-range'] || ''
   if (!range) errors.push('SKILL.md metadata.tool-version-range: required')
   else if (!/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/.test(range)) {
-    // The record holds the range as one line (#Line of record.cue).
+    // The record holds the range as one line (#Line of schema/inventory.cue).
     errors.push('SKILL.md metadata.tool-version-range: separate the comparators with one space, no spaces at the ends')
   } else if (parseVersion(meta.version || '')) {
     const problem = checkRange(meta.version, range)

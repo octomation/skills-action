@@ -77,8 +77,10 @@ const sectionLevel = (headings, at) => {
 }
 
 // insert puts one block into the text of AGENTS.md. Returns { text, notes }:
-// notes say what was done or left for a person (a newer block, a block
-// changed by hand, a new release section).
+// notes say what was done (a block of another version replaced, a block
+// changed by hand, a new release section). A block of any version other than
+// the skill's is replaced: the numbers of the line started again at 1, so a
+// higher number is not a newer block.
 export function insert(text, block) {
   const notes = []
   const trailing = text === '' || text.endsWith('\n')
@@ -90,9 +92,7 @@ export function insert(text, block) {
     const level = sectionLevel(headings, existing.start)
     const current = lines.slice(existing.start, existing.end + 1)
     const wanted = render(block, level)
-    if (existing.version > block.version) {
-      notes.push(`hub:${block.name}: the file has v${existing.version}, newer than v${block.version} of this skill; left as it is`)
-    } else if (existing.version < block.version) {
+    if (existing.version !== block.version) {
       lines.splice(existing.start, current.length, ...wanted)
       notes.push(`hub:${block.name}: v${existing.version} replaced with v${block.version}`)
     } else if (normal(current) !== normal(wanted)) {

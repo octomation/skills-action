@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "type": "skills",
   "profile": "derived",
   "repository_id": 1477481831,
   "repository": "tact-app/reminders",
@@ -10,7 +11,7 @@
   "links": {
     "release": "https://github.com/tact-app/reminders/releases/tag/v0.1.0"
   },
-  "publisher": "octomation/skills-action@v0.3.0",
+  "written_by": "octomation/skills-action@v0.3.0",
   "project": {
     "name": "reminders",
     "title": "Tact Reminders",
@@ -27,6 +28,7 @@
     "upstream": null,
     "license": "MIT"
   },
+  "neighbors": [],
   "thumb": null,
   "skills": [
     {
@@ -44,22 +46,5 @@
   "platforms": null,
   "surface": null,
   "guide": null,
-  "digest": "sha256:67b9fc7d36843d2d4ed56163e09b40f08f2203977cf64560a9fe0300b711b041",
-  "link": {
-    "url": "https://skills.octolab.org/tools/reminders/",
-    "install": [
-      {
-        "id": "claude",
-        "command": "claude plugin marketplace add octolab/skills && claude plugin install reminders@octolab"
-      },
-      {
-        "id": "codex",
-        "command": "codex plugin marketplace add octolab/skills && codex plugin add reminders@octolab"
-      },
-      {
-        "id": "skills",
-        "command": "npx skills add octolab/skills --skill reminders --skill sync"
-      }
-    ]
-  }
+  "digest": "sha256:67b9fc7d36843d2d4ed56163e09b40f08f2203977cf64560a9fe0300b711b041"
 }

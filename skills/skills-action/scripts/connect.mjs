@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Connects a tool repository to the OctoLab skills hub:
-//   1. AGENTS.md: the common block hub:presentation v2 and the block
-//      hub:skills v2 after the shared algorithm of the four hub skills, and a
+// Connects a tool repository to a skills hub (a showcase of the type skills,
+// named by --hub; the skill names none of its own):
+//   1. AGENTS.md: the common block hub:presentation v1 and the block
+//      hub:skills v1 after the shared algorithm of the four hub skills, and a
 //      step about og.png turned into thumb.png (agents.mjs);
 //   2. .github/workflows/cd.hub.yml: the skeleton (assets/cd.hub.yml) when it is not
 //      there, the step Link skills and the job skills in their areas;
@@ -21,7 +22,7 @@
 //
 //   node connect.mjs [--repo <dir>] [--tool <name>] [--extra-skills "<a b>"]
 //     [--platforms "<macos linux>"] [--embedded true] [--binary <name>]
-//     [--mcp true] [--guide <https URL>] [--hub owner/name] [--dry-run]
+//     [--mcp true] [--guide <https URL>] --hub owner/name [--dry-run]
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -59,7 +60,6 @@ export function admission(hub, names, repository) {
 }
 
 const ASSETS = fileURLToPath(new URL('../assets/', import.meta.url))
-export const HUB = 'octolab/skills'
 export const SECRETS = ['OCTOLAB_RELEASER_CLIENT_ID', 'OCTOLAB_RELEASER_KEY']
 const ACTION = 'octomation/skills-action'
 
@@ -69,9 +69,9 @@ export const blocks = () => ({
 })
 
 // The inputs of the channel each area carries, in this order; link takes
-// the ones that change the link.
+// the ones that change the link: the names of the skills.
 const INPUTS = ['tool', 'extra-skills', 'platforms', 'embedded', 'binary', 'mcp', 'guide']
-const LINK_INPUTS = ['tool', 'extra-skills', 'embedded', 'binary']
+const LINK_INPUTS = ['tool', 'extra-skills']
 
 // yamlValue writes a value of an input: true and false quoted (inputs are
 // strings), the rest plain; the values are checked before.
@@ -142,7 +142,7 @@ export const isSelf = (repo, repository) => existsSync(join(repo, 'action.yml'))
 
 // areas are the texts of the skills channel for cd.hub.yml and CI; in the
 // action's own repository (self) they call it by ./.
-export function areas(inputs, hub = HUB, { self = false, pin = `@v${VERSION} ${PIN_MARK}` } = {}) {
+export function areas(inputs, hub, { self = false, pin = `@v${VERSION} ${PIN_MARK}` } = {}) {
   const [owner, name] = hub.split('/')
   const fill = (t) => {
     t = t.replaceAll('__HUB__', hub).replaceAll('__HUB_OWNER__', owner).replaceAll('__HUB_NAME__', name)
@@ -182,7 +182,7 @@ const onTags = (w) => w.wf.on.includes('push') && /^\s+tags(-ignore)?:/m.test(w.
 
 // plan computes every file to write, or throws: nothing is written before
 // all of them are known. Returns { files: [{ path, text, before }], notes }.
-export function plan(repo, inputs, hub = HUB, { self = false, list = lsRemote } = {}) {
+export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) {
   const notes = []
   const all = workflowsOf(repo).map((w) => ({ ...w, wf: parseWorkflow(w.text) }))
   let pin
@@ -281,7 +281,7 @@ export function leftover({ tool, extra, hub, repository }) {
 // before: names, platforms and owner/name need no quoting beyond the
 // double quotes of a list; a guide URL goes in single quotes, which it
 // cannot hold.
-export function checkCommand({ repo, inputs, repository = null, hub = HUB }) {
+export function checkCommand({ repo, inputs, repository = null }) {
   const opt = {
     'extra-skills': (v) => `"${v}"`,
     platforms: (v) => `"${v}"`,
@@ -293,8 +293,6 @@ export function checkCommand({ repo, inputs, repository = null, hub = HUB }) {
   let cmd = `node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${inputs.tool}`
   for (const [k, q] of Object.entries(opt)) if (inputs[k] !== undefined && inputs[k] !== '') cmd += ` --${k} ${q(inputs[k])}`
   if (repository) cmd += ` --repository ${repository}`
-  // check needs the hub: its site makes the card's link
-  if (hub) cmd += ` --hub ${hub}`
   return cmd
 }
 
@@ -312,7 +310,7 @@ const FLAGS = {
 }
 
 export function parseArgs(argv) {
-  const opts = { repo: '.', tool: null, extra: '', hub: HUB, repository: null, dryRun: false }
+  const opts = { repo: '.', tool: null, extra: '', hub: null, repository: null, dryRun: false }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dry-run') {
       opts.dryRun = true
@@ -352,6 +350,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
   const tool = opts.tool || (existsSync(skillsDir) && readdirSync(skillsDir).length === 1 ? readdirSync(skillsDir)[0] : null) || basename(repo)
   const extra = (opts.extra || '').split(/[\s,]+/).filter(Boolean)
   const repository = opts.repository || originOf(repo)
+  if (!opts.hub) throw new Error('--hub: name the hub, owner/name of the showcase repository the skills are published to')
   if (!isRepository(opts.hub)) throw new Error(`--hub: ${opts.hub} is not owner/name`)
   if (repository && !isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
   const inputs = { tool, 'extra-skills': extra.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, mcp: opts.mcp, guide: opts.guide }
@@ -385,7 +384,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
 
   write('\nLeft to people:\n')
   for (const l of leftover({ tool, extra, hub: opts.hub, repository })) write(`${l}\n`)
-  write(`\nNow run check and fix what it refuses:\n  ${checkCommand({ repo, inputs, repository, hub: opts.hub })}\n`)
+  write(`\nNow run check and fix what it refuses:\n  ${checkCommand({ repo, inputs, repository })}\n`)
   return { tool, text, notes: [...notes, ...wf.notes], files }
 }
 

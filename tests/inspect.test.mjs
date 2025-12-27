@@ -15,7 +15,7 @@ const cli = fileURLToPath(new URL('../bin/octolab-skills.mjs', import.meta.url))
 const COMMIT = 'a'.repeat(40)
 
 // published writes a catalog checkout with indexit published with skills and
-// no catalog.json: inspect must not need it. change edits the record.
+// no card: inspect reads the plugin only. change edits the record.
 function published(skills, change = () => {}) {
   const root = mkdtempSync(join(tmpdir(), 'inspect-'))
   const base = join(root, 'plugins', 'indexit')

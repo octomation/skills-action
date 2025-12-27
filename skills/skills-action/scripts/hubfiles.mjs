@@ -127,8 +127,56 @@ export function appendJob(lines, job) {
 const toLines = (text) => text.split('\n')
 const fromLines = (lines) => lines.join('\n')
 
+// MERGE is the step that gathers the links of the job links into one array,
+// the same in every action of the line: no file, an empty array; a broken
+// file fails the step.
+const MERGE = [
+  '- name: Merge the links',
+  '  id: merge',
+  '  run: |',
+  '    shopt -s nullglob',
+  '    files=(.hub-links/*.json)',
+  "    links='[]'",
+  '    if ((${#files[@]})); then links="$(jq -c -s \'.\' "${files[@]}")"; fi',
+  '    echo "links=${links}" >> "${GITHUB_OUTPUT}"',
+]
+// The step of the skeleton before it merged the links into one object by
+// the names of the channels, which publish no longer takes.
+const OLD_MERGE = /reduce inputs as \$l \(\{\};/
+
+// mergeStep brings the step id: merge of cd.hub.yml to MERGE: the previous
+// form is replaced with a note, any other form is a refusal naming its line.
+// Returns { lines, notes, changed }.
+export function mergeStep(lines, file) {
+  // The step follows the link steps of the job links.
+  const after = lines.findIndex((l) => /^\s*# hub:links end\s*$/.test(l))
+  const before = lines.findIndex((l) => /^\s*# hub:publish begin\s*$/.test(l))
+  const found = lines.slice(after + 1, before > after ? before : lines.length).findIndex((l) => /^\s*(- )?id: merge\s*(#.*)?$/.test(l))
+  const at = found < 0 ? -1 : after + 1 + found
+  if (at < 0) throw new Refusal(`${file}: no step id: merge in the job links; it gathers the links into the array publish takes (assets/cd.hub.yml)`)
+  let start = at
+  const own = /^(\s*)(- )?id:/.exec(lines[at])
+  const dash = own[2] ? own[1].length : own[1].length - 2
+  if (!own[2]) while (start > after + 1 && !(new RegExp(`^ {${dash}}- `).test(lines[start]))) start--
+  if (!new RegExp(`^ {${dash}}- `).test(lines[start])) throw new Refusal(`${file}:${at + 1}: id: merge is not a key of a step`)
+  // The step ends at the next key of its level or above; a comment ends it
+  // only to the left of its dash, and a comment at its dash after it
+  // belongs to what follows.
+  const indent = (l) => /^(\s*)/.exec(l)[1].length
+  let end = start + 1
+  while (end < lines.length && (lines[end].trim() === '' || indent(lines[end]) > dash || (lines[end].trim().startsWith('#') && indent(lines[end]) === dash))) end++
+  while (end > start + 1 && (lines[end - 1].trim() === '' || (lines[end - 1].trim().startsWith('#') && indent(lines[end - 1]) === dash))) end--
+  const want = MERGE.map((l) => ' '.repeat(dash) + l)
+  const step = lines.slice(start, end)
+  if (step.join('\n') === want.join('\n')) return { lines, notes: [], changed: false }
+  if (!step.some((l) => OLD_MERGE.test(l))) throw new Refusal(`${file}:${start + 1}: the step id: merge is not the one of the skeleton; make it gather the links into an array as assets/cd.hub.yml does`)
+  const notes = [`${file}:${start + 1}: the step id: merge gathered the links into an object by channel; replaced with the step that gathers them into an array, as publish takes them`]
+  return { lines: [...lines.slice(0, start), ...want, ...lines.slice(end)], notes, changed: true }
+}
+
 // cdHub writes the areas of a channel into cd.hub.yml: the skeleton when the
-// file is not there (text null), then the link step and the publish job.
+// file is not there (text null), then the link step and the publish job, and
+// brings the step that gathers the links to its form (mergeStep).
 // Returns { text, notes, changed }.
 export function cdHub(text, { link, publish }, file = '.github/workflows/cd.hub.yml') {
   let lines = toLines(text ?? asset('cd.hub.yml'))
@@ -138,7 +186,10 @@ export function cdHub(text, { link, publish }, file = '.github/workflows/cd.hub.
   // Both areas are checked before any change: a refusal writes nothing.
   areasOf(lines, 'links', file)
   areasOf(lines, 'publish', file)
-  let changed = text === null
+  const m = mergeStep(lines, file)
+  lines = m.lines
+  notes.push(...m.notes)
+  let changed = text === null || m.changed
   for (const [pair, area] of [['links', link], ['publish', publish]]) {
     const r = putArea(lines, pair, toLines(area.replace(/\n$/, '')), file)
     lines = r.lines

@@ -1,18 +1,19 @@
 name: OctoLab skills
 description: >-
-  Publishes a tool's released agent skills to a skills hub with a record of
-  the tool, checks a working copy of the tool before its release, and gives
-  the link the neighbour hubs show of it. Run check in CI, link and publish
-  from .github/workflows/cd.hub.yml after the GitHub release exists; vet
-  checks a hub checkout.
+  Publishes a tool's released agent skills to a skills showcase with a card
+  of the tool by the contract of Hugs, checks a working copy of the tool
+  before its release, and gives the other channels the link of this one.
+  Run check in CI, link and publish from .github/workflows/cd.hub.yml after
+  the GitHub release exists; vet checks a showcase checkout.
 author: OctoLab
 
 branding:
   icon: package
   color: purple
 
-# The contract: https://skills-action.octolab.org/. Inputs carry the
-# specifics of the skills channel only. The core of the record (name for
+# The documentation: docs/content/, the site of the action; the records are
+# those of the contract of Hugs, a copy of its package in schema/hugs/.
+# Inputs carry the specifics of the skills channel only. The core of the record (name for
 # people, what it is, site, kind, theme, family, status, license, picture,
 # slogan) comes from the repository, its release and the files at the tag,
 # never from an input.
@@ -21,21 +22,22 @@ inputs:
   command:
     description: >-
       check: the working copy, in CI and before the release tag. publish: the
-      released tag, into the hub; again for a tag already published, it
-      writes the card anew. link: the link the neighbour hubs show of the
-      tool, a JSON object in link-file. vet: check a hub checkout against the
-      schema of the cards (schema 1, with digest and link), their link and the
-      rule of plugin.json (needs cue on PATH).
-      inspect: read the published record of one tool in a hub checkout.
-      discovery: compare a saved listing of the skills CLI with what a hub
-      checkout publishes, offline.
+      released tag, into the showcase; again for a tag already published, it
+      writes the card anew. link: the link of this channel for the other
+      channels of the release, one JSON object #SkillsRef in link-file. vet:
+      check a showcase checkout: the cards and the files of versions against
+      the contract, their agreement with the plugins, the digests, the tags,
+      plugin.json and marketplace.json (needs cue v0.18.0, downloaded when
+      missing). inspect: read the published plugin of one tool in a showcase
+      checkout. discovery: compare a saved listing of the skills CLI with what
+      a showcase checkout publishes, offline.
     required: false
     default: publish
   tool:
     description: >-
       check, publish, link, inspect. The name of
       the tool: the folder skills/<tool> and the name of its main skill, a key
-      of the hub's gate PUB_SKILLS.
+      of the showcase's gate PUB_SKILLS.
     required: false
   extra-skills:
     description: >-
@@ -53,13 +55,13 @@ inputs:
     default: ''
   embedded:
     description: >-
-      check, publish, link. true when the binary of the tool installs these skills
+      check, publish. true when the binary of the tool installs these skills
       itself (`<binary> skill install`). Declared, not verified.
     required: false
     default: 'false'
   binary:
     description: >-
-      check, publish, link. The command that installs the skills when embedded is
+      check, publish. The command that installs the skills when embedded is
       true; the tool name by default.
     required: false
     default: ''
@@ -73,14 +75,16 @@ inputs:
     default: ''
   catalog-repository:
     description: >-
-      check, publish and link, required there. The hub, owner/name; there is
-      no default. Its site makes the card's link, so a hub without a known
-      site is refused. check: with token, also check the hub's gate.
+      publish and link, required there: the showcase, owner/name; there is no
+      default. publish writes there only when its hugs.json names the type
+      skills and a contract not older than this action's; link names it as
+      the showcase of the link. check: optional, with token, to check the
+      showcase's gate.
     required: false
   token:
     description: >-
-      publish: a token with contents write access to the hub and variables
-      read for its gate. check: optional, with catalog-repository, to check
+      publish: a token with contents write access to the showcase and
+      variables read for its gate. check: optional, with catalog-repository, to check
       the gate too.
     required: false
   tag:
@@ -97,19 +101,18 @@ inputs:
     default: ''
   links:
     description: >-
-      publish. The links of the neighbour hubs, JSON {channel: link}, as the
-      job links of cd.hub.yml merges them. The record keeps the neighbours
-      the skills catalog declares (brew, install, vanity, changelog), each
-      cut to its declared fields. Empty, not JSON or not an object: no
-      neighbours, a warning. A link without an https url is dropped with a
-      warning; an install command of an unknown id is skipped, a bad one is
-      dropped with a warning; a bad fact is dropped alone with a warning.
+      publish. The links of the other channels of the release, a JSON array
+      of #…Ref of the contract, as the job links of cd.hub.yml gathers them
+      (jq -s '.' .hub-links/*.json). The card keeps them as neighbors; the
+      link to this showcase itself is dropped. Empty: no neighbours, a
+      notice. Not an array, a link not of the contract or two links to one
+      showcase of one type: a refusal, nothing written.
     required: false
     default: ''
   dry-run:
     description: >-
       publish. true: read and check everything, print what would be
-      committed and tagged in the hub, and write nothing.
+      committed and tagged in the showcase, and write nothing.
     required: false
     default: 'false'
   link-file:
@@ -122,18 +125,23 @@ inputs:
     default: ${{ github.token }}
   path:
     description: >-
-      check: the working copy of the tool. vet, inspect, discovery: the hub
-      checkout.
+      check: the working copy of the tool. vet, inspect, discovery: the
+      showcase checkout.
     required: false
     default: .
   mode:
-    description: vet. transition (default) or strict, once every tool has a card.
+    description: >-
+      vet. transition (default) accepts, under a derived card, the inventory
+      an old pin of the publisher wrote (plugin.json and the entry of
+      marketplace.json off the rule) as warnings, and a tag not yet in the
+      checkout; strict accepts the rule only, once every tool has published
+      with this version. A record of the contract before is refused in both.
     required: false
     default: transition
   listing:
     description: >-
       discovery. Path of the saved listing of the skills CLI: resolveSource of
-      the package skills on the hub checkout, as JSON (docs: discovery).
+      the package skills on the showcase checkout, as JSON (docs: discovery).
     required: false
 
 outputs:
@@ -142,20 +150,20 @@ outputs:
       Every command. check, vet, inspect, discovery: pass or refuse. link:
       link or none. publish: publish (a new version, or the record changed
       on a publication again), unchanged (a publication again that changed
-      nothing), history (a tag older than the hub's version: its history
-      file only) or skip (a tag this channel does not publish: a
+      nothing), history (a tag older than the showcase's version: the file
+      of its version only) or skip (a tag this channel does not publish: a
       pre-release or a draft; the step stays green).
   changed:
-    description: Every command. Whether this run wrote to the hub; false but for publish.
+    description: Every command. Whether this run wrote to the showcase; false but for publish.
   catalog-commit:
-    description: publish. Hub commit this run made; empty when it committed nothing.
+    description: publish. Showcase commit this run made; empty when it committed nothing.
   catalog-tag:
-    description: publish. Hub tag of this release, <tool>--v<version>.
+    description: publish. Showcase tag of this release, <tool>--v<version>, the ref of the file of the version.
   record:
     description: >-
-      publish: the card as the hub gets it, JSON, schema 1 with its digest and
-      link. check: its preview, without schema, profile, publisher, tag, sha,
-      published_at, slogan and links.
+      publish: the card as the showcase gets it, JSON, #SkillsRecord of the
+      contract. check: its preview, without schema, type, profile,
+      written_by, neighbors, tag, sha, published_at, slogan and links.
   payload-digest:
     description: publish. Digest of the main skill's directory.
   skills-digests:
@@ -171,7 +179,7 @@ outputs:
   skills-paths:
     description: inspect. JSON object of every published skill's name and path in the tool's repository, the main skill first.
   link:
-    description: link. The link of the tool, JSON {url, install, skills}; empty when there is none.
+    description: link. The link of the tool, JSON #SkillsRef {type, showcase, name, tag, skills}; empty when there is none.
 
 runs:
   using: node24

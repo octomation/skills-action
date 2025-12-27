@@ -1,5 +1,6 @@
-// link: the link of one tool on a fake source; no link for a tag the hub
-// does not publish; link --hub picks the main tool of a repository.
+// link: the link of one tool on a fake source, #SkillsRef of the contract;
+// no link for a tag the showcase does not publish; link --hub picks the
+// main tool of a repository.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -7,49 +8,46 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { hubRule } from '../schema/address.mjs'
+import { vetValue } from '../schema/contract.mjs'
+import { ensureCue } from '../scripts/cue.mjs'
 import { link, linksOfHub, mainOf } from '../scripts/link.mjs'
-import { assemble } from '../scripts/record.mjs'
 
 const SHA = 'a'.repeat(40)
 const STABLE = { tag_name: 'v1.2.0', draft: false, prerelease: false, published_at: '2026-11-01T10:00:00Z' }
+const HUB = 'example/skills'
+const cue = await ensureCue()
 
 const fakeSource = ({ release = STABLE, tag = true } = {}) => ({
   repo: async () => ({ id: 7, full_name: 'acme/tool', private: false }),
   resolveTag: async () => (tag ? { commit: SHA, annotated: true, verified: true, reason: 'valid' } : null),
   release: async () => release,
-  file: async (path) => (path === 'skills/tool/SKILL.md' ? Buffer.from('---\nname: tool\n---\n') : null),
+  file: async (path) => (['skills/tool/SKILL.md', 'skills/tool-review/SKILL.md'].includes(path) ? Buffer.from('---\nname: tool\n---\n') : null),
   dir: async () => new Map(),
 })
 
-const run = async (opts) => {
+const run = async (opts, inputs = {}) => {
   const log = []
-  const out = await link({ tool: 'tool', tag: 'v1.2.0' }, { source: fakeSource(opts), hub: 'octolab/skills', log: (s) => log.push(s) })
+  const out = await link({ tool: 'tool', tag: 'v1.2.0', ...inputs }, { source: fakeSource(opts), hub: HUB, log: (s) => log.push(s) })
   return { out, log }
 }
 
-test('link gives the card and the commands of a tag with a stable GitHub release', async () => {
+test('link gives #SkillsRef of a tag with a stable GitHub release: facts, no address, no command', async () => {
   const { out } = await run()
-  assert.equal(out.url, 'https://skills.octolab.org/tools/tool/')
-  assert.deepEqual(out.skills, ['tool'])
-  // The card's own link, the code path the card is written with: every way
-  // whole, the binary only when the tool embeds its skills.
-  assert.deepEqual(out.install, [
-    { id: 'claude', command: 'claude plugin marketplace add octolab/skills && claude plugin install tool@octolab' },
-    { id: 'codex', command: 'codex plugin marketplace add octolab/skills && codex plugin add tool@octolab' },
-    { id: 'skills', command: 'npx skills add octolab/skills --skill tool' },
-  ])
-  const record = assemble({ profile: 'derived', publisher: 'octomation/skills-action@v0.0.0', tool: 'tool', core: { project: {} }, skills: [{ name: 'tool' }], digest: null, rule: hubRule('octolab/skills') })
-  assert.deepEqual({ url: out.url, install: out.install }, record.link)
-  const embedded = await link({ tool: 'tool', tag: 'v1.2.0', embedded: 'true', binary: 'toolctl' }, { source: fakeSource(), hub: 'octolab/skills', log: () => {} })
-  assert.deepEqual(embedded.install.at(-1), { id: 'binary', command: 'toolctl skill install --agent claude-code' })
+  assert.deepEqual(out, { type: 'skills', showcase: HUB, name: 'tool', tag: 'v1.2.0', skills: ['tool'] })
+  assert.deepEqual(vetValue(cue, '#SkillsRef', out), [])
+  // It is a neighbour of any card of the contract too.
+  assert.deepEqual(vetValue(cue, '#Neighbor', out), [])
+  const extra = await run({}, { extraSkills: 'tool-review', embedded: 'true', binary: 'toolctl' })
+  assert.deepEqual(extra.out, { type: 'skills', showcase: HUB, name: 'tool', tag: 'v1.2.0', skills: ['tool', 'tool-review'] })
+  assert.deepEqual(vetValue(cue, '#SkillsRef', extra.out), [])
 })
 
-test('link gives no link for a hub without a known site', async () => {
-  const log = []
-  const out = await link({ tool: 'tool', tag: 'v1.2.0' }, { source: fakeSource(), hub: 'acme/skills', log: (s) => log.push(s) })
-  assert.equal(out, null)
-  assert.match(log.join('\n'), /no link: no address rule for the hub acme\/skills; known: octolab\/skills/)
+test('link names the showcase it is given; a value that is not owner/name is an error', async () => {
+  const other = await link({ tool: 'tool', tag: 'v1.2.0' }, { source: fakeSource(), hub: 'acme/skills', log: () => {} })
+  assert.equal(other.showcase, 'acme/skills')
+  for (const hub of [undefined, '', 'skills', 'https://github.com/acme/skills']) {
+    await assert.rejects(link({ tool: 'tool', tag: 'v1.2.0' }, { source: fakeSource(), hub, log: () => {} }), /link: catalog-repository .* is not owner\/name/)
+  }
 })
 
 test('link gives no link for a tag without a release, with a draft or with a pre-release', async () => {
@@ -60,7 +58,7 @@ test('link gives no link for a tag without a release, with a draft or with a pre
   ]) {
     const { out, log } = await run({ release })
     assert.equal(out, null)
-    assert.deepEqual(log, [`no link: v1.2.0 has ${why}; the skills hub publishes releases only`])
+    assert.deepEqual(log, [`no link: v1.2.0 has ${why}; the skills showcase publishes releases only`])
   }
   // A tag that is not there is still an error of the inputs.
   await assert.rejects(run({ tag: false }), /has no tag v1\.2\.0/)
@@ -70,18 +68,19 @@ test('link with an empty tag takes the newest stable release; none, no link', as
   const releases = [STABLE, { ...STABLE, tag_name: 'v1.3.0', draft: true }, { ...STABLE, tag_name: 'v1.4.0', prerelease: true }, { ...STABLE, tag_name: 'v1.1.0' }]
   const log = []
   const source = { ...fakeSource(), releases: async () => releases }
-  const out = await link({ tool: 'tool', tag: '' }, { source, hub: 'octolab/skills', log: (s) => log.push(s) })
-  assert.equal(out.url, 'https://skills.octolab.org/tools/tool/')
+  const out = await link({ tool: 'tool', tag: '' }, { source, hub: HUB, log: (s) => log.push(s) })
+  assert.equal(out.tag, 'v1.2.0')
   assert.ok(log.includes('tag: v1.2.0, the newest stable release'))
-  const none = await link({ tool: 'tool', tag: '' }, { source: { ...fakeSource(), releases: async () => [] }, hub: 'octolab/skills', log: () => {} })
+  const none = await link({ tool: 'tool', tag: '' }, { source: { ...fakeSource(), releases: async () => [] }, hub: HUB, log: () => {} })
   assert.equal(none, null)
 })
 
 test('link --hub: several tools of one repository give the link of the main one, with a note', () => {
   const root = mkdtempSync(join(tmpdir(), 'link-hub-'))
-  const put = (tool, repository, tag, id = 7) => {
+  const card = (tool, repository, tag, id) => ({ schema: 1, type: 'skills', profile: 'published', repository_id: id, repository, tag, project: { name: tool }, skills: [{ name: tool }] })
+  const put = (tool, repository, tag, id = 7, value = card(tool, repository, tag, id)) => {
     mkdirSync(join(root, 'catalog', tool), { recursive: true })
-    writeFileSync(join(root, 'catalog', tool, 'index.json'), JSON.stringify({ schema: 1, repository_id: id, repository, tag, project: { name: tool }, skills: [{ name: tool }], surface: null }))
+    writeFileSync(join(root, 'catalog', tool, 'index.json'), JSON.stringify(value))
   }
   // The name of the repository wins over a newer tag.
   put('helper', 'acme/Tool', 'v2.0.0')
@@ -91,19 +90,21 @@ test('link --hub: several tools of one repository give the link of the main one,
   put('alpha', 'acme/suite', 'v1.9.0', 8)
   put('one', 'acme/pair', 'v1.0.0', 9)
   put('two', 'acme/pair', 'v1.0.0', 9)
-  // A card of schema 2 gives no link until the hub is rewritten.
-  mkdirSync(join(root, 'catalog', 'old'), { recursive: true })
-  writeFileSync(join(root, 'catalog', 'old', 'index.json'), JSON.stringify({ schema: 2, repository_id: 10, repository: 'acme/old', tag: 'v1.0.0', project: { name: 'old' }, skills: [{ name: 'old' }], surface: null }))
-  const { links, notes, skipped } = linksOfHub(root, 'octolab/skills')
+  // A card of a contract before Hugs gives no link.
+  put('old', 'acme/old', 'v1.0.0', 10, { ...card('old', 'acme/old', 'v1.0.0', 10), type: undefined, publisher: 'octomation/skills-action@v0.3.3' })
+  const { links, notes, skipped } = linksOfHub(root, HUB)
   assert.deepEqual(Object.keys(links), ['7', '8', '9'])
-  assert.deepEqual(skipped, [{ tool: 'old', reason: 'not a card of schema 1 of old: a card of schema 2, rewrite the hub first' }])
-  assert.equal(links['7'].url, 'https://skills.octolab.org/tools/tool/')
-  assert.equal(links['8'].url, 'https://skills.octolab.org/tools/beta/')
-  assert.equal(links['9'].url, 'https://skills.octolab.org/tools/one/')
+  assert.deepEqual(skipped, [{ tool: 'old', reason: 'not a card of contract 1 of old' }])
+  assert.deepEqual(links['7'], { repository: 'acme/Tool', type: 'skills', showcase: HUB, name: 'tool', tag: 'v1.0.0', skills: ['tool'] })
+  assert.equal(links['8'].name, 'beta')
+  assert.equal(links['9'].name, 'one')
+  const { repository, ...ref } = links['7']
+  assert.deepEqual(vetValue(cue, '#SkillsRef', ref), [])
   assert.deepEqual(notes, [
     "acme/Tool: tool, helper share the repository; the link is tool's",
     "acme/suite: beta, alpha share the repository; the link is beta's",
     "acme/pair: one, two share the repository; the link is one's",
   ])
   assert.deepEqual(mainOf([{ tool: 'b', repository: 'x/y', tag: null }, { tool: 'a', repository: 'x/y', tag: null }]).tool, 'a')
+  assert.throws(() => linksOfHub(root, undefined), /link --hub: \(none\) is not owner\/name/)
 })

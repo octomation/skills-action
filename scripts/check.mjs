@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // check: before the tag, on the publisher's working copy
-// (docs/content/check.md). It prints the preview of the record — repository_id,
+// (docs/content/check.md). It prints the preview of the card — repository_id,
 // repository, project.*, thumb, the fields of the channel known before a
-// release, the digest of the main skill as it is now and the card's link;
-// no profile, publisher, tag, sha, published_at, slogan, links.release — and
-// the warnings of its fields. It refuses where publish would write null or
-// refuse: an error of form, a bad input, a hub without a known site (the
-// card carries its link there), the skill contract, the identity of the
-// repository and, when the hub can be read, the gate. The schema of the
-// record does not apply to the preview.
+// release and the digest of the main skill as it is now; no schema, type,
+// profile, written_by, neighbors, tag, sha, published_at, slogan,
+// links.release — and the warnings of its fields. It refuses where publish
+// would write null or refuse: an error of form, a bad input, the skill
+// contract, the identity of the repository and, when the showcase can be
+// read, the gate. The contract does not apply to the preview.
 //
 // Environment of the action:
 //   HUB_PATH                the working copy (input path, default .)
@@ -17,18 +16,18 @@
 //   CALLER_REPOSITORY_ID    github.repository_id
 //   CALLER_REPOSITORY       github.repository
 //   SOURCE_TOKEN            reads the repository (github.token)
-//   CATALOG_REPOSITORY      the hub, owner/name: required, its site makes the card's link
-//   CATALOG_TOKEN           optional: check the gate too
+//   CATALOG_REPOSITORY      optional: the showcase, owner/name
+//   CATALOG_TOKEN           optional, with CATALOG_REPOSITORY: check the gate too
 //   GITHUB_OUTPUT           step outputs: decision (pass or refuse), changed
 //                           (false), record (the preview); the warnings go
 //                           to the log as ::warning:: lines
 
 import { execFileSync } from 'node:child_process'
 
+import { showcaseProblem } from '../schema/contract.mjs'
 import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
 import { client } from './github.mjs'
 import { githubHub } from './hub.mjs'
-import { hubRule, HUBS, linkOf } from '../schema/address.mjs'
 import { checkSkill, digestFiles, isMain, parseVersion } from './lib.mjs'
 import { GATE, PublishError, escape, parseGate, writeOutputs } from './publish.mjs'
 import { parseInputs, skillMeta } from './record.mjs'
@@ -57,11 +56,6 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
   refusals.push(...ch.errors)
   refusals.push(...ch.warnings.map((w) => `${w.field}: ${w.detail}`))
   const names = [tool, ...ch.extra]
-  // The card carries its link to the site of the hub: publish refuses a hub
-  // without one after the release, so check refuses it before the tag.
-  const rule = hubRule(inputs.catalog)
-  if (!inputs.catalog) refusals.push(`catalog-repository: required; the hub, owner/name, whose site the card links to (${Object.keys(HUBS).join(', ')})`)
-  else if (!rule) refusals.push(`catalog-repository ${inputs.catalog}: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: ${Object.keys(HUBS).join(', ')}`)
 
   let version = null
   if (inputs.tag) {
@@ -78,6 +72,9 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
   }
   if (hub) {
     try {
+      // The showcase takes the card only with its hugs.json, as publish reads it.
+      const showcase = showcaseProblem(await hub.read('hugs.json'), hub.repository || 'the showcase')
+      if (showcase) refusals.push(showcase)
       const gate = parseGate(await hub.variable(GATE))
       for (const name of names) {
         if (!Object.hasOwn(gate, name)) refusals.push(`${GATE}: no entry for ${name}; an owner of the hub's organization admits a name`)
@@ -87,7 +84,7 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
       refusals.push(err.message)
     }
   } else {
-    log(`note: the gate ${GATE} is not checked: no hub token (inputs catalog-repository and token)`)
+    log(`note: the gate ${GATE} is not checked: no showcase token (inputs catalog-repository and token)`)
   }
 
   const skills = []
@@ -154,7 +151,6 @@ export async function check(inputs, { source, hub = null, log = console.log }) {
     surface: ch.surface,
     guide: ch.guide,
     digest,
-    link: rule && skills.length === names.length && !ch.errors.length ? linkOf(rule, tool, names, ch.surface) : null,
   }
   // The axes as read: a value outside today's dictionary is shown,
   // neither a warning nor a refusal, so a typo like kind--clii is visible.

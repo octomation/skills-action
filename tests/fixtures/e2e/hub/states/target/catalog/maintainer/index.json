@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "type": "skills",
   "profile": "published",
   "repository_id": 325270885,
   "repository": "octomation/maintainer",
@@ -10,7 +11,7 @@
   "links": {
     "release": "https://github.com/octomation/maintainer/releases/tag/v0.6.2"
   },
-  "publisher": "octomation/skills-action@v0.3.0",
+  "written_by": "octomation/skills-action@v0.3.0",
   "project": {
     "name": "maintainer",
     "title": "I'm a maintainer",
@@ -27,6 +28,7 @@
     "upstream": null,
     "license": "MIT"
   },
+  "neighbors": [],
   "thumb": "thumb.png",
   "skills": [
     {
@@ -54,26 +56,5 @@
     "mcp": false
   },
   "guide": "https://maintainer.octolab.org/agents/",
-  "digest": "sha256:dcdb4fdf378b196b8727ff161404d516336f67d1b394194587c5639d5bc135e7",
-  "link": {
-    "url": "https://skills.octolab.org/tools/maintainer/",
-    "install": [
-      {
-        "id": "claude",
-        "command": "claude plugin marketplace add octolab/skills && claude plugin install maintainer@octolab"
-      },
-      {
-        "id": "codex",
-        "command": "codex plugin marketplace add octolab/skills && codex plugin add maintainer@octolab"
-      },
-      {
-        "id": "skills",
-        "command": "npx skills add octolab/skills --skill maintainer --skill review"
-      },
-      {
-        "id": "binary",
-        "command": "maintainer skill install --agent claude-code"
-      }
-    ]
-  }
+  "digest": "sha256:dcdb4fdf378b196b8727ff161404d516336f67d1b394194587c5639d5bc135e7"
 }

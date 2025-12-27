@@ -1,8 +1,8 @@
 // The reference cases of the hubs' transitions: what describe does
 // with the record of an entity (rules/describe.json) and the preview of
-// check before a release (rules/check-preview.json). The decision and the
-// rewrite in place are those of scripts/describe.mjs, the core that of
-// scripts/core.mjs, the preview that of scripts/check.mjs.
+// check before a release (rules/check-preview.json). The decision is that
+// of scripts/describe.mjs, the core that of scripts/core.mjs, the preview
+// that of scripts/check.mjs.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

@@ -13,7 +13,19 @@ const SHA2 = 'b'.repeat(40)
 const ID = 101
 const OTHER_ID = 202
 const PUBLISHER = 'octomation/skills-action@v9.9.9'
-const HUB = 'octolab/skills'
+// The showcase of the synthetic family of the contract: no name of a real
+// one, so that no name written into the action passes the tests.
+const HUB = 'example/skills'
+const HUGS = { schema: 1, type: 'skills', site: 'https://skills.example.org', marketplace: 'example' }
+// The links of the other channels of a release, #…Ref of the contract, as
+// the steps link of the other actions write them.
+const REFS = {
+  install: { type: 'install', showcase: 'example/install', name: 'indexit', tag: 'v0.2.0', since: 'v0.1.0', platforms: ['darwin/arm64', 'linux/amd64'] },
+  brew: { type: 'brew', showcase: 'example/homebrew-tap', name: 'indexit', tag: 'v0.2.0', package: 'formula', service: false },
+  vanity: { type: 'vanity', showcase: 'example/vanity', name: 'indexit', tag: 'v0.2.0', module: 'go.example.org/indexit', main_packages: ['go.example.org/indexit/cmd/indexit'] },
+  changelog: { type: 'changelog', showcase: 'example/changelog', name: 'indexit', tag: 'v0.2.0', notes: 'https://indexit.example.org/changelog/v0.2.0/', slogan: 'Telegram, exported' },
+  skills: { type: 'skills', showcase: HUB, name: 'indexit', tag: 'v0.2.0', skills: ['indexit'] },
+}
 const SRC = 'octopot/indexit'
 
 // png is the head of a PNG of the given size: what core.thumb reads.
@@ -94,6 +106,8 @@ function fakeGitHub({
   thumb = THUMB,
   hubFiles = {},
   marketplace = MARKETPLACE,
+  // hugs.json of the showcase; null: none
+  hugs = HUGS,
 } = {}) {
   const sourceFiles = {
     'skills/indexit/SKILL.md': skillText,
@@ -114,6 +128,7 @@ function fakeGitHub({
   source.files = sourceFiles
 
   const base = { ...ZETA, ...hubFiles }
+  if (hugs) base['hugs.json'] = JSON.stringify(hugs, null, 2) + '\n'
   if (marketplace) base['.claude-plugin/marketplace.json'] = JSON.stringify(marketplace, null, 2) + '\n'
   const commits = [{ oid: 'c0', files: Object.fromEntries(Object.entries(base).map(([p, v]) => [p, buf(v)])) }]
   const tags = {}
@@ -331,8 +346,10 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
   const record = gh.json('catalog/indexit/index.json')
   assert.deepEqual(JSON.parse(out.record), record)
   assert.equal(record.schema, 1)
+  assert.equal(record.type, 'skills')
   assert.equal(record.profile, 'published')
-  assert.equal(record.publisher, PUBLISHER)
+  assert.equal(record.written_by, PUBLISHER)
+  assert.deepEqual(record.neighbors, [])
   assert.equal(record.repository_id, ID)
   assert.equal(record.repository, SRC)
   assert.equal(record.tag, 'v0.2.0')
@@ -351,18 +368,10 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
   assert.deepEqual(record.platforms, ['macos', 'linux'])
   assert.deepEqual(record.surface, { embedded: true, binary: 'indexit', mcp: false })
   assert.equal(record.guide, 'https://indexit.octolab.org/docs/')
-  // What the card installs, the digest of provenance.json, and its own link.
+  // What the card installs, the digest of provenance.json; facts only, no
+  // address and no command.
   assert.equal(record.digest, prov.digest.value)
-  assert.deepEqual(record.link, {
-    url: 'https://skills.octolab.org/tools/indexit/',
-    install: [
-      { id: 'claude', command: 'claude plugin marketplace add octolab/skills && claude plugin install indexit@octolab' },
-      { id: 'codex', command: 'codex plugin marketplace add octolab/skills && codex plugin add indexit@octolab' },
-      { id: 'skills', command: 'npx skills add octolab/skills --skill indexit' },
-      { id: 'binary', command: 'indexit skill install --agent claude-code' },
-    ],
-  })
-  assert.deepEqual(Object.keys(record).slice(-3), ['guide', 'digest', 'link'])
+  assert.deepEqual(Object.keys(record), ['schema', 'type', 'profile', 'repository_id', 'repository', 'tag', 'sha', 'published_at', 'slogan', 'links', 'written_by', 'project', 'neighbors', 'thumb', 'skills', 'tool_version_range', 'platforms', 'surface', 'guide', 'digest'])
   // UTF-8 as is, the form of plugin.json and of the catalog's stubs.
   assert.match(gh.text('catalog/indexit/index.json'), /"emoji": "📦"/)
 
@@ -727,9 +736,9 @@ test('refuses a name the gate does not admit', async () => {
   assert.equal(gh.calls.graphql, 0)
   // The refusal carries the command for an owner of the hub's organization.
   await assert.rejects(run(gh), (err) => {
-    assert.match(err.message, /an owner of the organization of octolab\/skills runs: id=\$\(gh api repos\/octopot\/indexit --jq \.id\) && cur=\$\(gh variable get PUB_SKILLS --org octolab\) && \[ -n "\$cur" \] && gate=/)
+    assert.match(err.message, /an owner of the organization of example\/skills runs: id=\$\(gh api repos\/octopot\/indexit --jq \.id\) && cur=\$\(gh variable get PUB_SKILLS --org example\) && \[ -n "\$cur" \] && gate=/)
     assert.match(err.message, /\["indexit"\] as \$n/)
-    assert.match(err.message, /&& gh variable set PUB_SKILLS --org octolab --visibility selected --repos skills --body "\$gate"; then rerun the failed job$/)
+    assert.match(err.message, /&& gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "\$gate"; then rerun the failed job$/)
     return true
   })
 })
@@ -795,10 +804,32 @@ test('refuses a tag without a release', async () => {
   await assert.rejects(run(gh), /no GitHub release for v0\.2\.0/)
 })
 
-test('refuses a hub without a known site before it reads anything: the card carries its link there', async () => {
-  const gh = fakeGitHub()
-  await assert.rejects(publish({ ...INPUTS, catalog: 'acme/skills' }, gh.deps()), /catalog-repository acme\/skills: no site of a skills catalog this action knows, and the card carries its link to it; the hubs with a site: octolab\/skills/)
-  assert.equal(gh.calls.rest.length, 0)
+test('refuses a showcase without hugs.json, of another type or of no contract number, before it reads the source', async () => {
+  const cases = [
+    [null, /example\/skills has no hugs\.json at its root, so it takes no records of contract 1/],
+    [{ ...HUGS, type: 'brew' }, /hugs\.json of example\/skills: a showcase of type "brew"; skills-action writes to a showcase of type skills/],
+    [{ ...HUGS, schema: 0 }, /hugs\.json of example\/skills: schema 0 is not the number of a contract/],
+    ['not json', /hugs\.json of example\/skills: not JSON/],
+  ]
+  for (const [hugs, want] of cases) {
+    const gh = fakeGitHub({ hugs: hugs === 'not json' ? null : hugs, hubFiles: hugs === 'not json' ? { 'hugs.json': '{' } : {} })
+    await assert.rejects(publish({ ...INPUTS, catalog: HUB }, gh.deps()), want)
+    // Only hugs.json was read: nothing of the source, nothing written.
+    assert.deepEqual(gh.calls.rest, [`GET /repos/${HUB}/contents/hugs.json?ref=main`])
+    assert.equal(gh.calls.graphql, 0)
+  }
+  // A showcase that accepts a newer contract takes this one too.
+  const newer = fakeGitHub({ hugs: { ...HUGS, schema: 2 } })
+  assert.equal((await run(newer)).changed, true)
+})
+
+test('refuses a showcase whose contract is older than the action\'s', async () => {
+  const { showcaseProblem } = await import('../schema/contract.mjs')
+  // Contract 1 is the first, so the gate is shown for an action of contract
+  // 2 against a showcase that accepts 1.
+  assert.match(showcaseProblem(Buffer.from(JSON.stringify(HUGS)), HUB, 2), /hugs\.json of example\/skills: the showcase accepts contract 1, and this action writes contract 2; the showcase moves to a version of Hugs that accepts it first/)
+  assert.equal(showcaseProblem(Buffer.from(JSON.stringify(HUGS)), HUB), null)
+  assert.match(showcaseProblem(Buffer.from(JSON.stringify({ ...HUGS, schema: 0.5 })), HUB), /schema 0\.5 is not the number of a contract/)
 })
 
 test('refuses missing tool or tag', async () => {
@@ -990,62 +1021,64 @@ test('a new version writes its history file in the same commit, listed now', asy
   await publish({ ...INPUTS }, { ...gh.deps(), now: () => new Date('2026-12-06T10:00:00.123Z') })
   const h = gh.json('history/indexit/v0.2.0.json')
   assert.equal(gh.tags['indexit--v0.2.0'], gh.head().oid)
-  assert.deepEqual(Object.keys(h), ['schema', 'repository_id', 'tag', 'sha', 'published_at', 'listed_at', 'slogan', 'links', 'profile', 'publisher', 'skills', 'tool_version_range', 'install'])
-  // The commands that install exactly this version, by its hub tag.
-  assert.deepEqual(h.install, [
-    { id: 'claude', command: 'claude plugin marketplace add octolab/skills#indexit--v0.2.0 && claude plugin install indexit@octolab' },
-    { id: 'codex', command: 'codex plugin marketplace add octolab/skills --ref indexit--v0.2.0 && codex plugin add indexit@octolab' },
-    { id: 'skills', command: 'npx skills add octolab/skills#indexit--v0.2.0 --skill indexit' },
-  ])
+  assert.deepEqual(Object.keys(h), ['schema', 'type', 'profile', 'repository_id', 'tag', 'sha', 'published_at', 'listed_at', 'slogan', 'links', 'notes', 'written_by', 'ref', 'skills', 'tool_version_range'])
+  // The tag of the showcase the action set for this version; no command.
+  assert.equal(h.ref, 'indexit--v0.2.0')
+  assert.equal(h.written_by, PUBLISHER)
+  assert.equal(h.notes, null)
   assert.equal(h.listed_at, '2026-12-06T10:00:00Z')
   assert.equal(h.sha, SHA)
   assert.deepEqual(h.skills, ['indexit'])
   assert.equal(h.profile, 'published')
 })
 
-test('links: the declared neighbours with their declared fields; the own link and the rest are dropped', async () => {
+test('links: the links of the other channels become the neighbours in their order; the own link is dropped', async () => {
   const gh = fakeGitHub()
-  const links = JSON.stringify({
-    skills: { url: 'https://skills.octolab.org/tools/indexit/' },
-    brew: {
-      url: 'https://brew.octolab.org/indexit/',
-      name: 'indexit',
-      service: true,
-      install: [{ id: 'brew', command: 'brew install --formula octolab/tap/indexit' }],
-      life: [{ role: 'upgrade', command: 'brew upgrade --formula octolab/tap/indexit' }, { role: 'reboot', command: 'x' }, { role: 'stop', command: 'two\nlines' }, { command: 'no role' }],
-    },
-    install: {
-      url: 'https://install.octolab.org/catalog/indexit/',
-      install: [{ id: 'curl', command: 'curl -sSf https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }, { id: 'wget', command: 'wget -qO- https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }],
-      since: 'v0.2.0',
-      platforms: ['darwin/arm64', 'linux amd64'],
-    },
-    vanity: { url: 'http://go.octolab.org/indexit' },
-    changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' },
-    mystery: { url: 'https://x.example/' },
-  })
-  const out = await run(gh, { links })
+  const logs = []
+  const links = JSON.stringify([REFS.skills, REFS.install, REFS.brew, REFS.vanity, REFS.changelog])
+  const out = await publish({ ...INPUTS, links }, { ...gh.deps(), log: (l) => logs.push(l) })
+  assert.equal(out.changed, true)
   const record = gh.json('catalog/indexit/index.json')
-  assert.deepEqual(record.neighbors, {
-    // life of brew: a known role kept, an unknown one skipped, a bad
-    // command and an element without a role dropped with a warning
-    brew: { url: 'https://brew.octolab.org/indexit/', install: [{ id: 'brew', command: 'brew install --formula octolab/tap/indexit' }], life: [{ role: 'upgrade', command: 'brew upgrade --formula octolab/tap/indexit' }], service: true },
-    // wget is a known id
-    install: { url: 'https://install.octolab.org/catalog/indexit/', install: [{ id: 'curl', command: 'curl -sSf https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }, { id: 'wget', command: 'wget -qO- https://install.octolab.org/indexit | sh -s -- -b ~/.local/bin' }], since: 'v0.2.0' },
-    changelog: { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' },
-  })
-  const fields = JSON.parse(out.warnings).filter((w) => w.code === 'neighbors').map((w) => w.field)
-  assert.deepEqual(fields.sort(), ['neighbors.brew.life', 'neighbors.brew.life', 'neighbors.install.platforms', 'neighbors.vanity'])
-  assert.deepEqual(gh.json('history/indexit/v0.2.0.json').notes, { url: 'https://kamil.samigullin.info/notes/indexit-v0.2.0/', slogan: 'Telegram, exported' })
+  assert.deepEqual(record.neighbors, [REFS.install, REFS.brew, REFS.vanity, REFS.changelog])
+  assert.ok(logs.some((l) => /^::notice::links\[0\]: the link to example\/skills itself: dropped$/.test(l)))
+  // The release note of the version comes from the link to changelog.
+  assert.deepEqual(gh.json('history/indexit/v0.2.0.json').notes, { url: 'https://indexit.example.org/changelog/v0.2.0/', slogan: 'Telegram, exported' })
+  // The own link is known in any case of the repository; a second
+  // showcase of one type is a neighbour of its own.
+  const other = fakeGitHub()
+  const tap = { ...REFS.brew, showcase: 'acme/homebrew-tap' }
+  await run(other, { links: JSON.stringify([{ ...REFS.skills, showcase: 'Example/Skills' }, REFS.brew, tap]) })
+  assert.deepEqual(other.json('catalog/indexit/index.json').neighbors, [REFS.brew, tap])
 })
 
-test('links empty or not JSON: no neighbours, a warning, the publication goes on', async () => {
-  for (const links of ['', 'nope', '[1]']) {
+test('links: two links to one showcase of one type, a link of no contract, not an array: a refusal, nothing written', async () => {
+  const cases = [
+    [[REFS.brew, { ...REFS.brew, showcase: 'EXAMPLE/homebrew-tap' }], /links\[1\]: a second link of type brew to EXAMPLE\/homebrew-tap, after links\[0\]/],
+    [[REFS.brew, { ...REFS.brew, service: true }], /links\[1\]: a second link of type brew/],
+    // The form first: a pair of links of no contract is named by cue.
+    [[{ showcase: 'x' }, { showcase: 'x' }], /links: not the links of contract 1/],
+    [[{ ...REFS.brew, url: 'https://brew.example.org/catalog/indexit/' }], /links: not the links of contract 1 \(#Neighbor of schema\/hugs\/core\.cue\)/],
+    [[{ ...REFS.brew, type: 'pip' }], /links: not the links of contract 1/],
+    [[{ type: 'brew', name: 'indexit', tag: 'v0.2.0', package: 'formula', service: false }], /links: not the links of contract 1/],
+    [[REFS.install, 'brew'], /links\[1\]: not a JSON object/],
+    [{ brew: REFS.brew }, /links: not a JSON array/],
+    ['nope', /links: not JSON/],
+  ]
+  for (const [links, want] of cases) {
     const gh = fakeGitHub()
-    const out = await run(gh, { links })
+    await assert.rejects(run(gh, { links: typeof links === 'string' ? links : JSON.stringify(links) }), want, JSON.stringify(links))
+    assert.equal(gh.calls.graphql, 0)
+  }
+})
+
+test('links empty: no neighbours, a notice, the publication goes on', async () => {
+  for (const links of ['', undefined, '[]']) {
+    const gh = fakeGitHub()
+    const logs = []
+    const out = await publish({ ...INPUTS, links }, { ...gh.deps(), log: (l) => logs.push(l) })
     assert.equal(out.changed, true)
-    assert.equal(gh.json('catalog/indexit/index.json').neighbors, undefined)
-    assert.ok(JSON.parse(out.warnings).some((w) => w.field === 'neighbors'))
+    assert.deepEqual(gh.json('catalog/indexit/index.json').neighbors, [])
+    if (links !== '[]') assert.ok(logs.some((l) => /^::notice::input links is empty/.test(l)))
   }
 })
 
@@ -1061,12 +1094,12 @@ test('the same tag again rewrites the record only: no new hub tag, the artifact 
   assert.equal(gh.head().oid, tagOid)
   // The description and the neighbours changed: one commit, the hub tag stays.
   gh.source.repo = { ...gh.source.repo, description: '📨 Telegram, exported.' }
-  const again = await run(gh, { links: JSON.stringify({ brew: { url: 'https://brew.octolab.org/indexit/' } }) })
+  const again = await run(gh, { links: JSON.stringify([REFS.brew]) })
   assert.equal(again.changed, true)
   assert.notEqual(gh.head().oid, tagOid)
   assert.equal(gh.tags['indexit--v0.2.0'], tagOid)
   assert.equal(gh.json('catalog/indexit/index.json').project.about, 'Telegram, exported.')
-  assert.deepEqual(gh.json('catalog/indexit/index.json').neighbors, { brew: { url: 'https://brew.octolab.org/indexit/' } })
+  assert.deepEqual(gh.json('catalog/indexit/index.json').neighbors, [REFS.brew])
   assert.equal(gh.text('plugins/indexit/skills/indexit/SKILL.md'), skillBefore)
   assert.equal(gh.json('history/indexit/v0.2.0.json').listed_at, listed)
   assert.match(gh.message(), /^chore\(indexit\): publish v0\.2\.0 again/)

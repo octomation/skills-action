@@ -4,14 +4,13 @@
 // documents.
 //
 //   octolab-skills check                 the working copy before the tag: preview, warnings, refusals
-//   octolab-skills publish               a released tag into the hub
-//   octolab-skills link [--hub <hub>]    the link of a tool for the neighbour hubs, or of every tool of a hub checkout
-//   octolab-skills describe              once, locally: derived records and history of a hub checkout
-//   octolab-skills rewrite [--root <hub>] [--repository owner/name]   the cards and the history of a hub checkout in this version's form, in place
-//   octolab-skills vet <hub> [--mode transition|strict]   the hub checkout against the schema (needs cue)
-//   octolab-skills claude-validate       claude plugin validate on the hub checkout (needs claude)
-//   octolab-skills inspect <tool>        the published record of a tool, offline, in the hub checkout
-//   octolab-skills discovery <hub> <listing.json>   what the skills CLI finds against what the hub publishes
+//   octolab-skills publish               a released tag into the showcase
+//   octolab-skills link [--hub <dir>]    the link of a tool for the other channels, or of every tool of a showcase checkout
+//   octolab-skills describe              once, locally: derived cards and files of versions of a showcase checkout
+//   octolab-skills vet <showcase> [--mode transition|strict]  the showcase checkout against the contract and its inventory (needs cue)
+//   octolab-skills claude-validate       claude plugin validate on the showcase checkout (needs claude)
+//   octolab-skills inspect <tool>        the published plugin of a tool, offline, in the showcase checkout
+//   octolab-skills discovery <showcase> <listing.json>   what the skills CLI finds against what the showcase publishes
 
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +23,6 @@ const COMMANDS = {
   publish: 'scripts/publish.mjs',
   link: 'scripts/link.mjs',
   describe: 'scripts/describe.mjs',
-  rewrite: 'scripts/rewrite.mjs',
   vet: 'schema/vet.mjs',
   'claude-validate': 'scripts/claude-validate.mjs',
   inspect: 'scripts/inspect.mjs',

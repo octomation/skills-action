@@ -1,25 +1,27 @@
 #!/usr/bin/env node
-// link: what the neighbour hubs show of a tool published to a skills hub
-// (docs/content/link.md).
+// link: what a channel of skills tells the other channels of the same
+// release (docs/content/link.md): #SkillsRef of the contract of Hugs, the
+// type, the showcase it publishes into, the name of the tool there, the tag
+// and the names of its skills. Facts only: Hugs makes the page and the
+// commands from them and from the site of the showcase in the lock of its
+// family.
 //
-//   link        one tool, from the inputs of publish and the tag: a JSON
-//               object { url, install, skills } on stdout, in the file
-//               link-file and in the output link; no link, no file
-//   link --hub  every tool of a hub checkout, from its records: a JSON
-//               object { "<repository_id>": { repository, url, install,
-//               skills } }; several tools of one repository give the link
-//               of the main one (see linksOfHub), with a notice
+//   link        one tool, from the inputs of publish and the tag: one JSON
+//               object #SkillsRef on stdout, in the file link-file and in
+//               the output link; no link, no file
+//   link --hub  every tool of a showcase checkout, from its cards: a JSON
+//               object { "<repository_id>": { repository, ...#SkillsRef } };
+//               several tools of one repository give the link of the main
+//               one (see linksOfHub), with a notice
 //
-// link reads no hub. Its network is the publisher's own repository through
-// the API: is it public, is the tag there and released, are the skills at
-// the tag. The url and the commands follow from the inputs by the rule of
-// schema/address.mjs, the one the card carries; they are the public part
-// of the contract of this channel.
+// link reads no showcase. Its network is the publisher's own repository
+// through the API: is it public, is the tag there and released, are the
+// skills at the tag.
 //
 // Environment of the action:
-//   TOOL, EXTRA_SKILLS, EMBEDDED, BINARY   inputs of the channel
+//   TOOL, EXTRA_SKILLS                     inputs of the channel
 //   SOURCE_TAG                             the tag (input tag); empty: the newest stable release
-//   CATALOG_REPOSITORY                     the hub, owner/name
+//   CATALOG_REPOSITORY                     the showcase, owner/name
 //   CALLER_REPOSITORY_ID, CALLER_REPOSITORY, SOURCE_TOKEN
 //   LINK_FILE                              where to write the link
 //
@@ -28,38 +30,27 @@
 import { mkdirSync, readdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { AddressError, hubRule, HUBS, isName, linkOf as cardLinkOf } from '../schema/address.mjs'
+import { CONTRACT, TYPE } from '../schema/contract.mjs'
 import { client } from './github.mjs'
-import { compareVersions, isMain, parseVersion } from './lib.mjs'
+import { compareVersions, isMain, isRepository, isSkillName, parseVersion } from './lib.mjs'
 import { PublishError, escape, latestTag, writeOutputs } from './publish.mjs'
-import { parseInputs, SCHEMA } from './record.mjs'
+import { parseInputs } from './record.mjs'
 import { githubSource } from './source.mjs'
 
-// The rule of addresses lives in address.mjs, the code the card is written
-// with: link gives the neighbours the card's own link, and the names of the
-// skills after it.
-export { HUBS, hubRule, cardURL } from '../schema/address.mjs'
-
-// linkOf is the link for the neighbours: the link of the card, { url,
-// install }, then skills, the names of the skills, the main one first.
-export function linkOf({ rule, tool, skills, surface }) {
-  return { ...cardLinkOf(rule, tool, skills, surface), skills }
-}
+// refOf is #SkillsRef: the link of a tool in a showcase, the names of its
+// skills the main one first.
+export const refOf = ({ showcase, tool, tag, skills }) => ({ type: TYPE, showcase, name: tool, tag, skills })
 
 // link computes the link of one tool, or null when there is none to give:
 // a private repository, a tag that is not a release of this channel
 // (vX.Y.Z, no pre-release, with a GitHub release that is neither a draft nor
-// marked a pre-release), a hub without an address rule. A tag or a skill
+// marked a pre-release). A showcase that is not owner/name, a tag or a skill
 // that is not there is an error: the inputs are wrong.
 export async function link(inputs, { source, hub, log = console.log }) {
   const { tool } = inputs
   let { tag } = inputs
   if (!tool) throw new PublishError('link: tool is required')
-  const rule = hubRule(hub)
-  if (!rule) {
-    log(`no link: no address rule for the hub ${hub || '(none)'}; known: ${Object.keys(HUBS).join(', ')}`)
-    return null
-  }
+  if (!isRepository(hub)) throw new PublishError(`link: catalog-repository ${hub || '(none)'} is not owner/name; it names the showcase the channel publishes into`)
   if (!tag) {
     // An empty tag is the newest stable release, as for publish.
     tag = await latestTag(source)
@@ -93,10 +84,11 @@ export async function link(inputs, { source, hub, log = console.log }) {
   const resolved = await source.resolveTag(tag)
   if (!resolved) throw new PublishError(`link: ${repo.full_name} has no tag ${tag}`)
   // publish takes the files of a GitHub release only: no release, a draft
-  // or a pre-release is a tag the hub does not publish, so no link either.
+  // or a pre-release is a tag the showcase does not publish, so no link
+  // either.
   const rel = await source.release(tag)
   if (!rel || rel.draft || rel.prerelease) {
-    log(`no link: ${tag} has ${!rel ? 'no GitHub release' : rel.draft ? 'a draft release' : 'a release marked a pre-release'}; the skills hub publishes releases only`)
+    log(`no link: ${tag} has ${!rel ? 'no GitHub release' : rel.draft ? 'a draft release' : 'a release marked a pre-release'}; the skills showcase publishes releases only`)
     return null
   }
   const names = [tool, ...ch.extra]
@@ -106,7 +98,7 @@ export async function link(inputs, { source, hub, log = console.log }) {
       throw new PublishError(`link: ${repo.full_name}@${tag} has no skills/${name}/SKILL.md`)
     }
   }
-  return linkOf({ rule, tool, skills: names, surface: ch.surface })
+  return refOf({ showcase: hub, tool, tag, skills: names })
 }
 
 // mainOf picks the main entity of a repository with several tools: the one
@@ -127,14 +119,12 @@ export function mainOf(entries) {
   })[0]
 }
 
-// linksOfHub reads every card of a hub checkout and gives the links file
-// of `link --hub`. Anything but a card of schema 1 of its folder's tool
-// gives none (a card of schema 2 is rewritten first); it is named in
-// skipped. Several tools of one
-// repository give the link of the main one (mainOf); notes name the others.
+// linksOfHub reads every card of a showcase checkout and gives the links
+// file of `link --hub`. Anything but a card of contract 1 of its folder's
+// tool gives none; it is named in skipped. Several tools of one repository
+// give the link of the main one (mainOf); notes name the others.
 export function linksOfHub(root, hub) {
-  const rule = hubRule(hub)
-  if (!rule) throw new PublishError(`link --hub: no address rule for the hub ${hub}; known: ${Object.keys(HUBS).join(', ')}`)
+  if (!isRepository(hub)) throw new PublishError(`link --hub: ${hub || '(none)'} is not owner/name; name the showcase with --repository`)
   const dir = join(root, 'catalog')
   if (!existsSync(dir)) throw new PublishError(`link --hub: ${root} has no catalog/`)
   const by = new Map()
@@ -142,27 +132,18 @@ export function linksOfHub(root, hub) {
   for (const tool of readdirSync(dir).sort()) {
     const path = join(dir, tool, 'index.json')
     if (!existsSync(path)) {
-      skipped.push({ tool, reason: 'no record' })
+      skipped.push({ tool, reason: 'no card' })
       continue
     }
     const record = JSON.parse(readFileSync(path, 'utf8'))
-    if (record.schema !== SCHEMA || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isName(tool)) {
-      skipped.push({ tool, reason: `not a card of schema ${SCHEMA} of ${tool}${record.schema === 2 ? ': a card of schema 2, rewrite the hub first' : ''}` })
-      continue
-    }
-    const skills = (record.skills || []).map((s) => s.name)
-    let link
-    try {
-      link = { repository: record.repository, ...linkOf({ rule, tool, skills, surface: record.surface }) }
-    } catch (e) {
-      // a name the rule refuses: this card is skipped, the others go on
-      if (!(e instanceof AddressError)) throw e
-      skipped.push({ tool, reason: e.message })
+    const skills = Array.isArray(record.skills) ? record.skills.map((s) => s?.name) : []
+    if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName)) {
+      skipped.push({ tool, reason: `not a card of contract ${CONTRACT} of ${tool}` })
       continue
     }
     const id = String(record.repository_id)
     if (!by.has(id)) by.set(id, [])
-    by.get(id).push({ tool: record.project.name, tag: record.tag, repository: record.repository, link })
+    by.get(id).push({ tool, tag: record.tag, repository: record.repository, link: { repository: record.repository, ...refOf({ showcase: hub, tool, tag: record.tag, skills }) } })
   }
   const links = {}
   const notes = []
@@ -193,7 +174,7 @@ async function main() {
     if (at >= 0) {
       const root = resolve(args[at + 1] || env.HUB_PATH || '.')
       const named = args.indexOf('--repository')
-      const hub = named >= 0 ? args[named + 1] : env.CATALOG_REPOSITORY || hubOf(root) || 'octolab/skills'
+      const hub = named >= 0 ? args[named + 1] : env.CATALOG_REPOSITORY || hubOf(root)
       const { links, skipped, notes } = linksOfHub(root, hub)
       for (const s of skipped) console.error(`skipped: ${s.tool}: ${s.reason}`)
       for (const n of notes) console.error(`::notice::${escape(n)}`)
@@ -203,7 +184,7 @@ async function main() {
     const api = client(env.SOURCE_TOKEN || env.GITHUB_TOKEN)
     const source = githubSource(api.rest, env.CALLER_REPOSITORY_ID || env.CALLER_REPOSITORY, api.raw)
     const result = await link(
-      { tool: env.TOOL, extraSkills: env.EXTRA_SKILLS, embedded: env.EMBEDDED, binary: env.BINARY, tag: env.SOURCE_TAG },
+      { tool: env.TOOL, extraSkills: env.EXTRA_SKILLS, tag: env.SOURCE_TAG },
       { source, hub: env.CATALOG_REPOSITORY, log: (s) => console.error(s) },
     )
     if (!result) {
