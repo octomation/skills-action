@@ -131,7 +131,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.4.0
+        uses: octomation/skills-action@v0.4.1
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -173,7 +173,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.4.0
+        uses: octomation/skills-action@v0.4.1
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -457,7 +457,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.4.0`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.4.1`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.
@@ -538,7 +538,7 @@ showcase, `version` of `plugins/<tool>/provenance.json`:
 | :-- | :-- |
 | newer than the showcase's version | the first publication of the version: the plugin, the card, the file of the version and the tag `<tool>--vX.Y.Z` |
 | the showcase's version | a publication again: see below |
-| older than the showcase's version | only the file of its version, `history/<tool>/<tag>.json`; the card, the plugin and the showcase tags stay; commit `chore(<tool>): history vX.Y.Z` |
+| older than the showcase's version | the file of its version, `history/<tool>/<tag>.json`, if the showcase has its tag `<tool>--vX.Y.Z`, else refused; the card, the plugin and the showcase tags stay; commit `chore(<tool>): history vX.Y.Z` |
 | a pre-release, a draft release, or a release marked a pre-release | `skip`: a green step, the showcase unchanged |
 
 A publication again of the showcase's version checks the artifact first: the
@@ -555,6 +555,9 @@ GitHub shows it verified. The commit is `chore(<tool>): publish vX.Y.Z
 again` and `decision` is `publish`; when nothing differs, there is no
 commit, `changed` is `false` and `decision` is `unchanged`. An older tag
 ends with `decision: history`, written or not.
+
+Every publication, again or of an older tag, may also write the tool's line in
+`ownership.yml`: it claims a free name, or renews the `owner/repo` of the line.
 
 The showcase does not follow the repository between releases: a new description,
 website or topics, a renamed repository or an edited release reach the card

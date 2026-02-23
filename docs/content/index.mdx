@@ -1,6 +1,6 @@
 ---
 title: "Ship the skill with the tool."
-description: "skills-action publishes the agent skills of a tool release to a skills showcase with a card of the tool by the contract of Hugs in one signed commit, checks the working copy before the tag and links it for the other channels. Documentation for skills-action v0.4.0."
+description: "skills-action publishes the agent skills of a tool release to a skills showcase with a card of the tool by the contract of Hugs in one signed commit, checks the working copy before the tag and links it for the other channels. Documentation for skills-action v0.4.1."
 ---
 
 import Link from 'next/link'
@@ -8,12 +8,12 @@ import { Run } from '../components/run'
 import { Journey } from '../components/journey'
 import { Reveal } from '../components/reveal'
 
-export const publishStep = 'uses: octomation/skills-action@v0.4.0\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: example/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
+export const publishStep = 'uses: octomation/skills-action@v0.4.1\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: example/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
 
 <div className="home sa-home">
   <section className="hero">
     <div className="hero-copy">
-      <Link className="release-pill" href="/changelog/v0.4.0/">Latest release · v0.4.0 <span aria-hidden="true">↗</span></Link>
+      <Link className="release-pill" href="/changelog/v0.4.1/">Latest release · v0.4.1 <span aria-hidden="true">↗</span></Link>
       <p className="eyebrow">A GITHUB ACTION FOR AGENT SKILLS</p>
       <h1>Ship the skill<br />with the <em>tool.</em></h1>
       <p className="hero-lead">The skill lives in the tool’s repository. Before the tag, one step checks it; on a stable release, another copies it into the skills hub with a card of the tool built from the repository, where Claude Code, Codex and the skills CLI install it.</p>
@@ -38,7 +38,7 @@ export const publishStep = 'uses: octomation/skills-action@v0.4.0\nwith:\n  comm
     <div className="use-case-grid">
       <Link className="use-case" href="/check/"><span className="card-number">01 / CHECK</span><h3>Know before the tag</h3><p>On a pull request, see the record the hub will hold and fix what the release would be refused for: the card, the skills, the inputs, the gate.</p><span className="card-link">Check before the tag <span aria-hidden="true">↗</span></span></Link>
       <Link className="use-case" href="/publish/"><span className="card-number">02 / PUBLISH</span><h3>Release once, publish once</h3><p>The release workflow calls cd.hub.yml after the GitHub release exists. It checks the gate, the signed tag and the skills, then writes the plugin and the record in one commit and tags it.</p><span className="card-link">Publish from a tool <span aria-hidden="true">↗</span></span></Link>
-      <Link className="use-case" href="/publish/#running-it-again"><span className="card-number">03 / AGAIN</span><h3>Bring the card up to date</h3><p>The hub does not follow the repository. Run Hubs by hand: the latest release is published again with its card read anew, and an older tag joins the history.</p><span className="card-link">Publish it again <span aria-hidden="true">↗</span></span></Link>
+      <Link className="use-case" href="/publish/#running-it-again"><span className="card-number">03 / AGAIN</span><h3>Bring the card up to date</h3><p>The hub does not follow the repository. Run Hubs by hand: the hub's version gets its card written again, an older published tag its history file.</p><span className="card-link">Publish it again <span aria-hidden="true">↗</span></span></Link>
     </div>
   </section>
 
@@ -75,6 +75,6 @@ export const publishStep = 'uses: octomation/skills-action@v0.4.0\nwith:\n  comm
     </Reveal>
   </section>
 
-  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.4.0 — The gate admits publishers.</h2><p>PUB_SKILLS admits a repository by its id, once, whatever it publishes, and holds no names; a plugin name belongs to the repository of its line in the showcase's ownership.yml, claimed by publish and checked by vet. It breaks: the gate is <code>{'{"<repository id>": "owner/repo"}'}</code>, the showcase holds ownership.yml, and the owner switches the variable with the pins.</p></div><Link className="button-primary" href="/changelog/v0.4.0/">Read the release <span aria-hidden="true">→</span></Link></section>
+  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.4.1 — The hub jobs follow the released tag.</h2><p>The job hub the skill writes publishes on a dispatch of the release workflow with the input tag, the CI job hub-check checks the tag a release workflow passes, and Check skills names the showcase, so a plugin name held in ownership.yml is seen on the pull request. Workflows that call the action change nothing.</p></div><Link className="button-primary" href="/changelog/v0.4.1/">Read the release <span aria-hidden="true">→</span></Link></section>
   <p className="scope-note">skills-action publishes the skills of a tool release to a skills showcase with a card of the tool, checks the working copy before the tag, links the tool for the other channels, vets the showcase and inspects its plugins. How to install a skill is shown by the showcase’s site, which Hugs builds from the card.</p>
 </div>

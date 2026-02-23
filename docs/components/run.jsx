@@ -13,7 +13,7 @@ const RUNS = {
     hint: '01',
     job: 'octopot/indexit · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.4.0'],
+      ['uses', 'octomation/skills-action@v0.4.1'],
       ['with', null],
       ['  command', 'publish'],
       ['  tag', '${{ needs.tag.outputs.tag }}'],
@@ -44,9 +44,10 @@ const RUNS = {
     hint: '02',
     job: 'octopot/indexit · Hubs check',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.4.0'],
+      ['uses', 'octomation/skills-action@v0.4.1'],
       ['with', null],
       ['  command', 'check'],
+      ['  catalog-repository', 'octolab/skills'],
       ['  tool', 'indexit'],
       ['  platforms', 'macos linux'],
     ],
@@ -65,7 +66,7 @@ const RUNS = {
     hint: '03',
     job: 'octomation/maintainer · Hubs · skills',
     yaml: [
-      ['uses', 'octomation/skills-action@v0.4.0'],
+      ['uses', 'octomation/skills-action@v0.4.1'],
       ['with', null],
       ['  command', 'publish'],
       ['  tag', '${{ needs.tag.outputs.tag }}'],

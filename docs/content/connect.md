@@ -72,11 +72,11 @@ an object by channel, is replaced in an existing file; a step of another
 form is refused, naming its line.
 
 The areas call the action pinned to the commit of the skill's own version,
-v0.4.0, with the version in a comment: the skill names its version only
+v0.4.1, with the version in a comment: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
 Without network, or before the tag exists, it pins the tag, marked on the
-same line, `@v0.4.0 # pin: sha after release`, with a note, and the next
+same line, `@v0.4.1 # pin: sha after release`, with a note, and the next
 run with network pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
@@ -128,8 +128,9 @@ The showcase does not follow the repository between releases. To bring a
 card up to date without a release, run the workflow `Hubs` (`cd.hub.yml`) by
 hand: an empty tag means the latest stable release, whose card is written
 again from the repository, and an older tag the showcase published writes
-only that version's file of its history; one it never published is refused.
-See
+that version's file of its history and leaves the card; an older version it
+never published is refused. Either may also write the repository's line for
+the plugin name in the showcase's `ownership.yml`. See
 [Running it again](/publish/#running-it-again).
 
 ## Revoke
@@ -196,9 +197,9 @@ tool's skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
 release. Without a showcase, copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.4.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.4.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.4.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.4.1/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its
-`metadata.tool-version-range` is `>=0.4.0 <0.5.0`: the skill writes workflows
+`metadata.tool-version-range` is `>=0.4.1 <0.5.0`: the skill writes workflows
 for that series.
