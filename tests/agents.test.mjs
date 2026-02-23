@@ -4,6 +4,7 @@
 // files it writes. The neighbours' blocks are data (tests/fixtures/agents/).
 
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -301,9 +302,8 @@ test('no release workflow: the minimal cd.yml; no CI on pull requests: ci.hub.ym
   assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f)), before)
   const ci = wfText(repo, 'ci.hub.yml')
   assert.ok(ci.startsWith(ASSETS('ci.hub.yml').split('      # hub:check end')[0]))
-  // check needs no showcase: it previews the facts of the card
-  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          tool: mytool\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
-  assert.doesNotMatch(ci, /catalog-repository/)
+  // check names the showcase of the job skills: ownership.yml says there whether the plugin name is free
+  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
 })
 
 test('the areas of other channels stay; ours goes in the order of the channels; a newer one is left', () => {
@@ -507,14 +507,15 @@ test('the check command connect prints carries the options of the connection', (
   assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
 })
 
-test('the area Check skills that names the showcase is replaced by the same version without it', () => {
-  const v1 = '      # hub:check:skills v1\n      - name: Check skills\n        uses: octomation/skills-action@v0.3.3\n        with:\n          command: check\n          catalog-repository: octolab/skills\n          tool: mytool\n      # /hub:check:skills\n'
-  const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v1}      # hub:check end\n`
-  const next = ASSETS('check.region.yml').replace('__INPUTS__', '          tool: mytool\n')
-  assert.doesNotMatch(next, /__HUB__|catalog-repository/)
+test('the area Check skills of v0.4.0 gains the showcase of the job skills, in place, once', () => {
+  const v040 = '      # hub:check:skills v1\n      - name: Check skills\n        if: ${{ !cancelled() }}\n        uses: octomation/skills-action@v0.4.0\n        with:\n          command: check\n          tool: mytool\n      # /hub:check:skills\n'
+  const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v040}      # hub:check end\n`
+  const next = ASSETS('check.region.yml').replace('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
+  assert.match(next, /          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n/)
   const r = checkJob(ci, next, 'ci.yml')
   assert.ok(r.text.includes(next), r.text)
-  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*-           catalog-repository: octolab\/skills/)
+  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*\+           catalog-repository: octolab\/skills/)
+  assert.equal(checkJob(r.text, next, 'ci.yml').changed, false)
 })
 
 test('cd.hub.yml: the step that merged the links into an object becomes the one that gathers them into an array; another form is refused', () => {
@@ -564,4 +565,137 @@ test('the admission command runs: it adds the pair to a gate of the form, create
     assert.equal(res.value, bad, `${bad}: the variable is left as it was`)
   }
   assert.match(withFakeGh(cmd, '{"x":7}', ids).stderr, /PUB_SKILLS is not in the form \{"<repository id>": "owner\/repo"\}/)
+})
+
+// A release workflow that dispatches with a tag and calls CI with the ref of
+// the tag, and the CI it calls, as v0.4.0 connected them: the jobs hub and
+// hub-check of v0.4.0 at the end.
+const V040_HUB = "  hub:\n    needs: [ release ]\n    if: ${{ !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/') }}\n    uses: ./.github/workflows/cd.hub.yml\n    with:\n      tag: ${{ github.ref_name }}\n    secrets: inherit\n"
+const V040_CHECKOUT = '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n'
+const v040Check = (pin) => `  hub-check:\n    name: Hubs\n    runs-on: ubuntu-24.04\n    steps:\n${V040_CHECKOUT}      # hub:check begin\n      # hub:check:skills v1\n      - name: Check skills\n        if: \${{ !cancelled() }}\n        uses: octomation/skills-action@${pin}\n        with:\n          command: check\n          tool: mytool\n          extra-skills: helper\n      # /hub:check:skills\n      # hub:check end\n`
+const DISPATCHED = "name: CD\non:\n  push:\n    tags: [ 'v*' ]\n  workflow_dispatch:\n    inputs:\n      tag:\n        description: The version tag to release.\n        type: string\n        required: true\npermissions:\n  contents: read\njobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n    with:\n      ref: refs/tags/${{ inputs.tag || github.ref_name }}\n  release:\n    needs: [ ci ]\n    runs-on: ubuntu-24.04\n    permissions:\n      contents: write\n    steps:\n      - env:\n          GH_TOKEN: ${{ github.token }}\n          TAG: ${{ inputs.tag || github.ref_name }}\n        run: gh release create \"${TAG}\" --verify-tag\n\n"
+const CALLED = "name: CI\non:\n  pull_request:\n  push:\n    branches: [ main ]\n  workflow_call:\n    inputs:\n      ref:\n        description: The ref to check.\n        type: string\n        required: true\n  workflow_dispatch:\n    inputs:\n      reason:\n        type: string\n        default: manual\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with: { ref: '${{ inputs.ref }}', persist-credentials: false }\n      - run: make test\n\n"
+
+// actionlint checks the workflows of a repository from its root; without
+// it on PATH the check is skipped, never passed.
+const ACTIONLINT = spawnSync('actionlint', ['-version'], { encoding: 'utf8' }).status === 0
+const lint = (t, repo) => {
+  if (!ACTIONLINT) return t.diagnostic('actionlint is not installed: the workflows are not linted')
+  if (!existsSync(join(repo, '.git', 'HEAD'))) spawnSync('git', ['init', '-q', repo])
+  const r = spawnSync('actionlint', ['-no-color', '-shellcheck=', '-pyflakes='], { cwd: repo, encoding: 'utf8' })
+  assert.equal(r.status, 0, `actionlint:\n${r.stdout}${r.stderr}`)
+}
+
+test('v0.4.0 with a dispatch of the tag: the job hub publishes on it, hub-check checks the ref CI is called with, Check skills names the showcase; once', (t) => {
+  // What connect of v0.4.0 wrote is updated in place by a rerun.
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': DISPATCHED + V040_HUB, '.github/workflows/ci.yml': CALLED + v040Check(`${SHA} # v${VERSION}`) })
+  const out = connectOnce(repo)
+  const cd = wfText(repo, 'cd.yml')
+  assert.equal(cd, DISPATCHED + ASSETS('hub-dispatch.job.yml').replaceAll('__JOB__', 'release'))
+  assert.match(cd, /    if: \$\{\{ !cancelled\(\) && needs\.release\.result == 'success' && \(startsWith\(github\.ref, 'refs\/tags\/'\) \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.tag != ''\)\) \}\}\n/)
+  assert.match(cd, /      tag: \$\{\{ inputs\.tag \|\| github\.ref_name \}\}\n/)
+  assert.match(out, /cd\.yml: the job hub also runs on a dispatch with the input tag/)
+  const ci = wfText(repo, 'ci.yml')
+  assert.ok(ci.startsWith(CALLED), 'the text before the job hub-check stays')
+  assert.match(ci, /        with:\n          ref: \$\{\{ inputs\.ref \}\}\n          persist-credentials: false\n      # hub:check begin\n/)
+  assert.match(ci, /          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n/)
+  assert.match(out, /ci\.yml: the checkout of the job hub-check reads the ref of the input ref:\n\+           ref: \$\{\{ inputs\.ref \}\}/)
+  lint(t, repo)
+  // Again: nothing changes.
+  const before = ['cd.hub.yml', 'cd.yml', 'ci.yml'].map((f) => wfText(repo, f))
+  assert.match(connectOnce(repo), /nothing to change/)
+  assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.yml'].map((f) => wfText(repo, f)), before)
+})
+
+test('v0.4.0 without a tag input: the jobs hub and hub-check stay as v0.4.0 wrote them, only Check skills gains the showcase', (t) => {
+  const release = RELEASE.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      reason:\n        type: string\n        default: manual\n")
+  const ci = CI.replace('    branches: [ main ]\n', '    branches: [ main ]\n  workflow_dispatch:\n    inputs:\n      reason:\n        type: string\n        default: manual\n')
+  const v040 = { cd: release + '\n' + V040_HUB, ci: ci.trimEnd() + '\n\n' + v040Check(`${SHA} # v${VERSION}`) }
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': v040.cd, '.github/workflows/ci.yml': v040.ci })
+  const out = connectOnce(repo)
+  assert.equal(wfText(repo, 'cd.yml'), v040.cd)
+  assert.equal(V040_HUB, ASSETS('hub.job.yml').replaceAll('__JOB__', 'release'), 'the job hub without a tag input is the text of v0.4.0')
+  assert.equal(wfText(repo, 'ci.yml'), v040.ci.replace('          command: check\n', '          command: check\n          catalog-repository: octolab/skills\n'))
+  assert.doesNotMatch(out, /job hub|checkout of the job hub-check/)
+  lint(t, repo)
+  assert.match(connectOnce(repo), /nothing to change/)
+  // A fresh connection of such a repository writes the same jobs.
+  const fresh = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': release, '.github/workflows/ci.yml': ci })
+  connectOnce(fresh)
+  assert.equal(wfText(fresh, 'cd.yml'), v040.cd)
+  assert.match(wfText(fresh, 'ci.yml'), new RegExp(`\\n${V040_CHECKOUT.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&')}      # hub:check begin\\n`))
+})
+
+test('a fresh connection with a dispatch of the tag writes the job hub for it, and hub-check reads the input tag of CI', (t) => {
+  const ci = CI.replace('    branches: [ main ]\n', '    branches: [ main ]\n  workflow_dispatch:\n    inputs:\n      tag:\n        type: string\n        default: \'\'\n')
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': DISPATCHED.replace('  ci:\n    uses: ./.github/workflows/ci.yml\n    with:\n      ref: refs/tags/${{ inputs.tag || github.ref_name }}\n', '').replace('    needs: [ ci ]\n', ''), '.github/workflows/ci.yml': ci })
+  const out = connectOnce(repo)
+  assert.match(wfText(repo, 'cd.yml'), /\n  hub:\n    needs: \[ release \]\n    if: .*inputs\.tag != ''\)\) \}\}\n[\s\S]*      tag: \$\{\{ inputs\.tag \|\| github\.ref_name \}\}\n/)
+  assert.match(wfText(repo, 'ci.yml'), /          ref: \$\{\{ inputs\.tag \}\}\n          persist-credentials: false\n      # hub:check begin\n/)
+  assert.match(out, /the job hub added after release/)
+  lint(t, repo)
+  assert.match(connectOnce(repo), /nothing to change/)
+})
+
+test('the checkout of hub-check: an input gone drops its ref, both inputs or a step by hand are left with a note', () => {
+  const area = ASSETS('check.region.yml').replace('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
+  const job = (checkout) => `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n${checkout}      # hub:check begin\n${area}      # hub:check end\n`
+  const withRef = V040_CHECKOUT.replace('        with:\n', '        with:\n          ref: ${{ inputs.tag }}\n')
+  // The workflow no longer declares the input: the ref of the event, no undeclared input.
+  const gone = checkJob(job(withRef), area, 'ci.yml', null)
+  assert.equal(gone.text, job(V040_CHECKOUT))
+  assert.match(gone.notes.join('\n'), /reads the ref of the event:\n-           ref: \$\{\{ inputs\.tag \}\}/)
+  // Another input: the ref follows it.
+  assert.equal(checkJob(job(withRef), area, 'ci.yml', 'ref').text, job(withRef.replace('inputs.tag', 'inputs.ref')))
+  // A checkout written by hand stays; a note when it should read an input.
+  const hand = V040_CHECKOUT.replace('          persist-credentials: false\n', '          persist-credentials: false\n          fetch-depth: 0\n')
+  const h = checkJob(job(hand), area, 'ci.yml', 'ref')
+  assert.equal(h.text, job(hand))
+  assert.match(h.notes.join('\n'), /the checkout of the job hub-check is not the one of the skeleton; left as it is: give it ref: \$\{\{ inputs\.ref \}\}/)
+  assert.deepEqual(checkJob(job(hand), area, 'ci.yml', null).notes, [])
+  // Both ref and tag declared: which carries the tag is not known; the ref of the event.
+  const both = CALLED.replace('      reason:\n', '      tag:\n        type: string\n      reason:\n')
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/ci.yml': both })
+  const out = connectOnce(repo)
+  assert.match(out, /ci\.yml declares both inputs ref and tag; the checkout of the job hub-check reads the ref of the event/)
+  assert.match(wfText(repo, 'ci.yml'), new RegExp(`\\n${V040_CHECKOUT.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&')}      # hub:check begin\\n`))
+})
+
+test('a job hub written by hand stays; with a dispatch of the tag the note says how it publishes on it', () => {
+  const hand = V040_HUB.replace("startsWith(github.ref, 'refs/tags/')", "github.ref_type == 'tag'")
+  const r = hubJob(DISPATCHED + hand, null, 'cd.yml', true)
+  assert.equal(r.text, DISPATCHED + hand)
+  assert.match(r.notes.join('\n'), /cd\.yml: the job hub is not one the skill writes; left as it is: for a dispatch with the input tag to publish/)
+  assert.deepEqual(hubJob(DISPATCHED + hand, null, 'cd.yml', false).notes, [])
+  // A job hub of the dispatch form in a workflow that lost its input goes back to a tag push only.
+  const back = hubJob(DISPATCHED + ASSETS('hub-dispatch.job.yml').replaceAll('__JOB__', 'release'), null, 'cd.yml', false)
+  assert.equal(back.text, DISPATCHED + V040_HUB)
+  assert.match(back.notes.join('\n'), /the job hub runs on a tag only/)
+  // The job hub keeps what follows it: another job, a comment of that job.
+  const after = '  # the last job\n  last:\n    runs-on: x\n    steps:\n      - run: true\n'
+  const mid = hubJob(DISPATCHED + V040_HUB + '\n' + after, null, 'cd.yml', true)
+  assert.equal(mid.text, DISPATCHED + ASSETS('hub-dispatch.job.yml').replaceAll('__JOB__', 'release') + '\n' + after)
+})
+
+test('the workflow reader: the inputs of workflow_call and workflow_dispatch', () => {
+  const w = parseWorkflow(CALLED)
+  assert.deepEqual(w.inputs, { workflow_call: ['ref'], workflow_dispatch: ['reason'] })
+  assert.deepEqual(parseWorkflow('on: [push]\njobs: {}\n').inputs, {})
+  assert.deepEqual(parseWorkflow('on:\n  workflow_dispatch:\njobs: {}\n').inputs, {})
+})
+
+test('a ref of its own in the checkout of hub-check is never changed: with an input of its own, with a declared tag too', () => {
+  for (const extra of ['', '      tag:\n        type: string\n']) {
+    const ci = CALLED.replace('      ref:\n        description: The ref to check.\n', '      source_ref:\n        description: The ref to check.\n').replace("ref: '${{ inputs.ref }}'", "ref: '${{ inputs.source_ref }}'").replace('      reason:\n', `${extra}      reason:\n`)
+    const own = V040_CHECKOUT.replace('        with:\n', '        with:\n          ref: ${{ inputs.source_ref }}\n')
+    const text = ci + v040Check(`${SHA} # v${VERSION}`).replace(V040_CHECKOUT, own)
+    const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/ci.yml': text })
+    const out = connectOnce(repo)
+    const after = wfText(repo, 'ci.yml')
+    assert.ok(after.includes(`${own}      # hub:check begin\n`), after)
+    assert.match(out, /ci\.yml: the checkout of the job hub-check reads a ref of its own; left as it is/)
+    const before = wfText(repo, 'ci.yml')
+    assert.match(connectOnce(repo), /nothing to change/)
+    assert.equal(wfText(repo, 'ci.yml'), before)
+  }
 })

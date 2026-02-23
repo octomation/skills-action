@@ -47,7 +47,8 @@ scripts, the changelog) publishes from one layout at the publisher:
   one publish job per channel follows. Each channel's skill writes only its
   own areas between the `# hub:` markers; the rest of the file is yours.
 - The job `hub` of the release workflow calls it after the job that makes
-  the release, on a tag only.
+  the release, on a tag push, and on a dispatch of the release workflow
+  with the input `tag` when it has one.
 - The job `hub-check` of CI checks every channel on pull requests: see
   [Check before the tag](/check/).
 
@@ -63,6 +64,11 @@ GoReleaser or `gh release create`:
       tag: ${{ github.ref_name }}
     secrets: inherit
 ```
+
+When the release workflow takes the tag as the input `tag` of
+`workflow_dispatch`, the job also runs on that dispatch and passes
+`${{ inputs.tag || github.ref_name }}` as `tag`; its condition adds
+`(github.event_name == 'workflow_dispatch' && inputs.tag != '')`.
 
 A repository without a release workflow gets a minimal `cd.yml`, run by a
 push of `v*` tags: the job `release` makes the GitHub release of the tag

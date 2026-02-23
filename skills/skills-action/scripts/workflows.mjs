@@ -143,17 +143,27 @@ function readStep(lines, item) {
   return step
 }
 
-// parseWorkflow returns { on: [event names], jobs: [{ id, if, steps }] }.
+// parseWorkflow returns { on: [event names], inputs: { event: [input
+// names] }, jobs: [{ id, if, steps }] }; inputs holds the events that
+// declare inputs in block style (workflow_call, workflow_dispatch).
 export function parseWorkflow(text) {
   const lines = text.split('\n')
   const top = mapping(lines, lines.map((_, i) => i).filter((i) => !blank(lines[i]) && indentOf(lines[i]) === 0))
   const onKey = top.on || top.true
   let on = []
+  const inputs = {}
   if (onKey) {
     const v = onKey.value.trim()
     if (v.startsWith('[')) on = v.replace(/[[\]]/g, '').split(',').map(unquote).filter(Boolean)
     else if (v && !v.startsWith('#')) on = [unquote(v)]
-    else on = Object.keys(mapping(lines, children(lines, onKey.line)))
+    else {
+      const events = mapping(lines, children(lines, onKey.line))
+      on = Object.keys(events)
+      for (const [event, { line }] of Object.entries(events)) {
+        const body = mapping(lines, children(lines, line))
+        if (body.inputs) inputs[event] = Object.keys(mapping(lines, children(lines, body.inputs.line)))
+      }
+    }
   }
   const jobs = []
   if (top.jobs) {
@@ -169,5 +179,5 @@ export function parseWorkflow(text) {
       jobs.push(job)
     }
   }
-  return { on, jobs }
+  return { on, inputs, jobs }
 }

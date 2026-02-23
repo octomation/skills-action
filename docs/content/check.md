@@ -41,6 +41,7 @@ jobs:
         uses: octomation/skills-action@v0.4.0
         with:
           command: check
+          catalog-repository: example/skills
           tool: rocket
           extra-skills: rocket-review
           platforms: macos linux
@@ -50,7 +51,9 @@ jobs:
 ```
 
 The [skills-action skill](/connect/) writes the job and the step. Give
-`check` the same channel inputs as `publish`; it needs no showcase.
+`check` the same channel inputs as `publish`, and the showcase of the job
+`skills` as `catalog-repository`: it reads the public `ownership.yml` there
+without a token and says whether the plugin name is yours, free or held.
 `if: ${{ !cancelled() }}` runs it even when the check of another channel
 failed first.
 

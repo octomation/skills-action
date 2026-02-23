@@ -60,8 +60,9 @@ The step `Link skills` of the job `links` and the step `Check skills` of the
 CI job `hub-check` carry the same inputs of the channel; the whole layout is on
 the [Publish](https://skills-action.octolab.org/publish/) page. Run `Hubs`
 (`cd.hub.yml`) by hand to publish again: an empty tag means the newest stable
-release, whose record is written anew; an older tag adds that version to the
-hub's history.
+release, whose record is written anew; an older tag the hub published writes
+only that version's file of the hub's history, and one it never published is
+refused.
 
 Before the first release:
 

@@ -62,7 +62,7 @@ order:
 | :-- | :-- | :-- |
 | `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/), with `catalog-repository`, `tool` and `extra-skills`; it writes `.hub-links/skills.json` |
 | `# hub:publish:skills v1` | between `# hub:publish begin` and `end` of `cd.hub.yml` | the job `skills`: the App token and [`publish`](/publish/) |
-| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), without a showcase |
+| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), with `catalog-repository` for `ownership.yml` |
 
 The skeleton of `cd.hub.yml`, outside the areas, gathers the files of
 `.hub-links/` of every channel into one array with `jq -c -s '.'` (no file,
@@ -89,8 +89,14 @@ marker without its pair or twice, or when a pair of `# hub:` markers in a
 workflow is broken or an area is there twice; it names the line and exits
 with code 1.
 
-A release job not found, or more than one, gets nothing: add the job `hub`
-after it by hand. A workflow that calls `octomation/skills-action` outside
+The job `hub` publishes on a tag push; when the release workflow has the
+input `tag` of `workflow_dispatch`, also on that dispatch, with
+`inputs.tag || github.ref_name`. When CI declares the input `ref` or `tag`,
+the checkout of `hub-check` reads it, so a release workflow that calls CI
+with the tag checks the tag; without such inputs neither names one. A rerun
+brings the jobs the skill wrote to these forms; a job written by hand stays,
+with a note. A release job not found, or more than one, gets nothing: add
+the job `hub` after it by hand. A workflow that calls `octomation/skills-action` outside
 `cd.hub.yml` and `hub-check` is the old layout and would publish twice: the
 script names it and leaves it as it is; remove that job with the user's word.
 
@@ -121,8 +127,9 @@ inputs to `check` and `publish`, so all three see the same tool.
 The showcase does not follow the repository between releases. To bring a
 card up to date without a release, run the workflow `Hubs` (`cd.hub.yml`) by
 hand: an empty tag means the latest stable release, whose card is written
-again from the repository, and an older tag adds that version to the
-showcase's history. See
+again from the repository, and an older tag the showcase published writes
+only that version's file of its history; one it never published is refused.
+See
 [Running it again](/publish/#running-it-again).
 
 ## Revoke

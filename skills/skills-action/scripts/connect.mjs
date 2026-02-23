@@ -9,8 +9,11 @@
 //   3. the release workflow (on a push of tags): the job hub after the job
 //      that makes the release, or a minimal cd.yml when there is none: the
 //      job release (gh release create from the tag) and the job hub after it;
+//      with the input tag of workflow_dispatch, the job hub publishes on that
+//      dispatch too;
 //   4. the CI workflow (on pull_request): the job hub-check and the step
-//      Check skills in its area, or ci.hub.yml when there is none;
+//      Check skills in its area, or ci.hub.yml when there is none; with an
+//      input ref or tag, the checkout of hub-check reads it;
 //   5. what is left to people: the secrets of the App token and the admission
 //      of this repository, by its id, in the hub's gate PUB_SKILLS.
 // The templates name this action by its version only; connect pins it by the
@@ -30,7 +33,7 @@ import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { connect, parseBlock } from './agents.mjs'
-import { Refusal, asset, cdHub, checkJob, hubJob, makesRelease } from './hubfiles.mjs'
+import { Refusal, asset, cdHub, checkJob, hasJob, hubJob, makesRelease } from './hubfiles.mjs'
 import { parseWorkflow } from './workflows.mjs'
 
 // The names the hub accepts (the skill contract): kebab-case, at most 64
@@ -190,6 +193,24 @@ const workflowsOf = (repo) => {
 // onTags tells whether a workflow runs on a push of tags.
 const onTags = (w) => w.wf.on.includes('push') && /^\s+tags(-ignore)?:/m.test(w.text.slice(0, w.text.search(/^jobs:/m) >>> 0))
 
+// dispatchTag tells whether a release workflow takes the tag to release as
+// the input tag of workflow_dispatch: its job hub publishes on that dispatch
+// too. A workflow without it keeps the job hub of a tag push only, which
+// names no input it does not declare.
+const dispatchTag = (w) => (w.wf.inputs.workflow_dispatch || []).includes('tag')
+
+// refInput is the input of a CI workflow that carries the ref to check, so
+// that its job hub-check checks the tag a release workflow passes when it
+// calls or dispatches it: the one of ref and tag that workflow_call or
+// workflow_dispatch declares. Neither, or both: null, the ref of the event,
+// with a note for both.
+const refInput = (w, notes) => {
+  const declared = new Set([...(w.wf.inputs.workflow_call || []), ...(w.wf.inputs.workflow_dispatch || [])])
+  const found = ['ref', 'tag'].filter((n) => declared.has(n))
+  if (found.length > 1) notes.push(`.github/workflows/${w.f} declares both inputs ref and tag; the checkout of the job hub-check reads the ref of the event: give it the input that carries the tag by hand`)
+  return found.length === 1 ? found[0] : null
+}
+
 // plan computes every file to write, or throws: nothing is written before
 // all of them are known. Returns { files: [{ path, text, before }], notes }.
 export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) {
@@ -225,7 +246,13 @@ export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) 
   const callers = others.filter((w) => w.text.includes('./.github/workflows/cd.hub.yml'))
   const releasing = others.filter(onTags)
   if (callers.length) {
-    // The job hub is there (it is known by its name and its uses).
+    // The job hub is there (it is known by its name and its uses): one of
+    // the skill's forms is brought to the inputs of its workflow.
+    for (const w of callers.filter((c) => hasJob(textOf(c).split('\n'), 'hub'))) {
+      const r = hubJob(textOf(w), null, `.github/workflows/${w.f}`, dispatchTag(w))
+      notes.push(...r.notes)
+      if (r.changed) add(w.path, r.text, w.text)
+    }
   } else if (releasing.length === 0) {
     const path = join(dir, 'cd.yml')
     if (existsSync(path)) notes.push(`.github/workflows/cd.yml exists but does not run on tags; nothing written: call cd.hub.yml from the release workflow by hand (assets/hub.job.yml)`)
@@ -239,7 +266,7 @@ export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) 
       notes.push(`the job that makes the release is ${found.length ? 'not one' : 'not found'} in ${releasing.map((w) => w.f).join(', ')}; nothing written. Add after it:\n${asset('hub.job.yml').replaceAll('__JOB__', '<job>')}`)
     } else {
       const { w, j } = found[0]
-      const r = hubJob(textOf(w), j.id, `.github/workflows/${w.f}`)
+      const r = hubJob(textOf(w), j.id, `.github/workflows/${w.f}`, dispatchTag(w))
       notes.push(...r.notes)
       add(w.path, r.text, w.text)
     }
@@ -251,7 +278,7 @@ export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) 
     return pr.find((w) => /^\s+# hub:check begin\s*$/m.test(w.text)) || (pr.length === 1 ? pr[0] : pr.find((w) => w.f === 'ci.yml') || null)
   })()
   if (ci) {
-    const r = checkJob(textOf(ci), a.check, `.github/workflows/${ci.f}`)
+    const r = checkJob(textOf(ci), a.check, `.github/workflows/${ci.f}`, refInput(ci, notes))
     notes.push(...r.notes)
     add(ci.path, r.text, ci.text)
   } else {
