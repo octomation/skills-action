@@ -86,6 +86,7 @@ jobs:
         uses: ./
         with:
           command: check
+          catalog-repository: octolab/skills
           tool: skills-action
           platforms: macos linux windows
       # /hub:check:skills
