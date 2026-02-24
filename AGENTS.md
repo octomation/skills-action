@@ -133,6 +133,14 @@ contract and a change of the record changes `inspect` with it.
 
 ## Releasing
 
+`cd.hub.yml` publishes a tag with the action of that tag (`uses: ./`), so
+running `Hubs` by hand for an older tag behaves as that version did. Tags
+from v0.4.0 behave as the block on the skills below says. Tags v0.3.0 to
+v0.3.4 are refused before anything is written: their action does not read
+the present form of `PUB_SKILLS`, and the showcase already holds their
+history files. Tags before v0.3.0 were never published there and are refused
+as well.
+
 <!-- hub:presentation v1 -->
 ### How the hubs present this project
 
