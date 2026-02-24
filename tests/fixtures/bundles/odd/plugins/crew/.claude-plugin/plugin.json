@@ -1,0 +1,8 @@
+{
+  "name": "crew",
+  "description": "The tools of the crew in one plugin: Telegram exports, reviews and the sync of reminders.",
+  "author": {
+    "name": "OctoLab",
+    "url": "https://www.octolab.org/"
+  }
+}

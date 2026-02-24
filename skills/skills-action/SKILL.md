@@ -171,7 +171,10 @@ decision and that it stops every product of that repository, not only the revoke
 tool; that while the repository stays admitted, the tool returns with its next
 publish unless its workflow is disconnected; and that the name is not freed: its line
 in the hub's `ownership.yml` stays until a maintainer removes it in a commit of its
-own. Do not run that command unless they ask.
+own. Do not run that command unless they ask. A bundle of the hub (`bundles` of its
+`hugs.json`) that copies a skill of the tool keeps its copy, and the hub's check warns:
+tell the user to drop the skill from the bundle and build it again, best before the
+revoke. A bundle itself is no tool: take it off by its declaration in `hugs.json`.
 
 ```sh
 node <this skill>/scripts/revoke.mjs <name>... --reason <text> --hub-repository <owner/name> [--hub <dir>] [--dry-run] [--no-push]

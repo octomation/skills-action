@@ -181,6 +181,10 @@ against the card: `provenance.json` and its digests, `plugin.json`,
 `marketplace.json`, the files of versions and the tags; and `ownership.yml`,
 the names the showcase holds: every plugin name with records has a line,
 and every card and file of a version names the repository id of its line.
+A bundle that the showcase's `hugs.json` declares, built by Hugs from the
+skills of its tools, is checked as a bundle: `bundle.json`, its copies
+against their digests and sources, and no `provenance.json`; a source
+published or revoked since the bundle was built is a warning.
 It reads files only
 and needs `cue` v0.18.0, which the action installs and verifies itself. A
 card or a file of a version of the contract before, which v0.3.3 and earlier

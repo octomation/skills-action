@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "tool": "forms",
+  "version": "1.0.0",
+  "source": {
+    "repository": "acme/forms",
+    "tag": "v1.0.0",
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "path": "skills/forms"
+  },
+  "digest": {
+    "algorithm": "octolab-skill-sha256-v1",
+    "value": "sha256:f5e4147ae008104155033ed26678829b79942f67a60d56b777d2c0d6d1ce270c"
+  },
+  "skills": {
+    "forms": {
+      "path": "skills/forms",
+      "digest": "sha256:f5e4147ae008104155033ed26678829b79942f67a60d56b777d2c0d6d1ce270c"
+    },
+    "plain": {
+      "path": "skills/plain",
+      "digest": "sha256:c6454f3d2cee31ed97f175adfd1c512b15442d5e771d9e0d5616db8da1af905d"
+    },
+    "double": {
+      "path": "skills/double",
+      "digest": "sha256:5c107d5b53b31dc0215f992b892fe6e2e203692bdae97d83e7440a3425f23edb"
+    },
+    "single": {
+      "path": "skills/single",
+      "digest": "sha256:dae3a4d5ef619dd78aba85f3cf69f4cb5bda2de013f155364162adcda827a4ea"
+    },
+    "plain-space": {
+      "path": "skills/plain-space",
+      "digest": "sha256:117f76e2017d708e48aa251e5127a6549ab7b1a3f034ad22394d9a404b4efc23"
+    },
+    "block-tab": {
+      "path": "skills/block-tab",
+      "digest": "sha256:76223ad5b56c271ba516060a3f2f4764bcc5ad75398deee9b8866c07e5ec49b0"
+    },
+    "plain-tabs": {
+      "path": "skills/plain-tabs",
+      "digest": "sha256:ce150a438961c98b88ed9c720e4ba7fb62f2f9bc361efe6767ae7089e56d769f"
+    },
+    "double-tabs": {
+      "path": "skills/double-tabs",
+      "digest": "sha256:89d5a0b42b29850589e9191e5f887432c392aef6a54e81dd8d2df98c321c5fee"
+    },
+    "single-tabs": {
+      "path": "skills/single-tabs",
+      "digest": "sha256:87c4a9c5128cdabbe66cb84a1c73d543d408d3557de364d6be39ab3653167443"
+    },
+    "unicode": {
+      "path": "skills/unicode",
+      "digest": "sha256:17c81de9aab705d76a79f2ce3b95c34b6100f88f44742a154680ebc17ab72f93"
+    },
+    "folded": {
+      "path": "skills/folded",
+      "digest": "sha256:960aac1153fb47c4986bd5bcf369a1fb692b8d52e433b015447f39b6437c05e8"
+    },
+    "literal": {
+      "path": "skills/literal",
+      "digest": "sha256:d267ebf1832cf771c5173acd8882e062b953073537ee90bff0eea518ebc90008"
+    },
+    "windows": {
+      "path": "skills/windows",
+      "digest": "sha256:15f23f71fedab2d48707c6f57ff3a59805781513480e8a50f46024573f00c320"
+    },
+    "raw": {
+      "path": "skills/raw",
+      "digest": "sha256:d7ba214bcd23ecf3b682f2d1df9dc4404d848ad251f39d184ac452f2e02c416b"
+    }
+  },
+  "publisher": "octomation/skills-action@v0.4.1"
+}

@@ -33,7 +33,7 @@ scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
 schema/hugs/             the package of the contract of Hugs, a copy byte for byte: never edited here
 schema/contract.mjs      the number and type of the contract, cue vet of the package, the gate of hugs.json
-schema/inventory.cue     the inventory of the skills channel: provenance.json, plugin.json, marketplace.json
+schema/inventory.cue     the inventory of the skills channel: provenance.json, bundle.json, plugin.json, marketplace.json
 schema/vet.mjs           checks a showcase checkout against the package and the inventory
 schema/frontmatter.mjs   the frontmatter of SKILL.md, for lib.mjs and vet.mjs
 schema/ownership.mjs     the line grammar of ownership.yml, the same in the five hub actions; for vet.mjs too
@@ -41,6 +41,7 @@ tests/                   unit tests on a fake GitHub API, end to end on snapshot
 tests/fixtures/core/     the hubs' reference cases of the core, a copy; see its README
 tests/fixtures/e2e/      the showcase and the publishers offline; see tests/e2e.test.mjs
 tests/fixtures/showcase/ the skills showcase of the synthetic family of the contract, a copy
+tests/fixtures/bundles/  a bundle built by hugs bundle over the showcase of e2e; see its README
 docs/                    the site at skills-action.octolab.org; see docs/README.md
 .github/settings.json    the Pages site (domain, HTTPS, built by Actions) and SHA pins required
 .github/scripts/pages.mjs  Pages domain check, smoke test and doctor

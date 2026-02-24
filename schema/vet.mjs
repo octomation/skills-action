@@ -22,6 +22,9 @@
 // plugin only: the same name in two plugins is a notice, as the skills
 // CLI installs only the first of two skills of one name. vet reads no
 // PUB_SKILLS: the gate admits publishers, the showcase checks names. A
+// bundle, plugins/<bundle>/ whose name is a key of bundles in hugs.json, is
+// built by hugs bundle from the skills of the tools: it has bundle.json, no
+// provenance.json, card or history, and checkBundle checks it instead. A
 // record of a contract before Hugs (with link or publisher) is refused with
 // its fix, a publication again, in both modes. vet knows no address and
 // no command: Hugs makes them.
@@ -43,7 +46,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONTRACT, CueRunError, INVENTORY, TYPE, vetFiles } from './contract.mjs'
-import { parseFrontmatter } from './frontmatter.mjs'
+import { fieldSpan, parseFrontmatter, renameSkill } from './frontmatter.mjs'
 import { FILE as OWNERSHIP, MISSING, parse as parseOwnership, recordProblem } from './ownership.mjs'
 
 function usage(msg) {
@@ -86,13 +89,46 @@ const vetInventory = (definition, file) => cueVet(definition, file, [INVENTORY])
 // file it reads is a JSON object, so null, a list or a scalar is one too.
 let ROOT = '.'
 
-function readJSON(path, problems) {
+// duplicateKey is the first key that an object of a JSON text holds twice,
+// or null: JSON.parse keeps the last, and cue reads the text. text is valid
+// JSON.
+export function duplicateKey(text) {
+  const stack = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '"') {
+      let j = i + 1
+      while (text[j] !== '"') j += text[j] === '\\' ? 2 : 1
+      const top = stack.at(-1)
+      if (top?.keys && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1))
+        if (top.keys.has(key)) return key
+        top.keys.add(key)
+        top.expectKey = false
+      }
+      i = j
+    } else if (c === '{') stack.push({ keys: new Set(), expectKey: true })
+    else if (c === '[') stack.push({})
+    else if (c === '}' || c === ']') stack.pop()
+    else if (c === ',' && stack.at(-1)?.keys) stack.at(-1).expectKey = true
+  }
+  return null
+}
+
+function readJSON(path, problems, { unique = false } = {}) {
   const at = relative(ROOT, path) || path
   let value
+  let text
   try {
-    value = JSON.parse(readFileSync(path, 'utf8'))
+    text = readFileSync(path, 'utf8')
+    value = JSON.parse(text)
   } catch (err) {
     problems.push(`${at}: ${err.message}`)
+    return null
+  }
+  const twice = unique ? duplicateKey(text) : null
+  if (twice !== null) {
+    problems.push(`${at}: the key ${JSON.stringify(twice)} twice; JSON.parse and cue would read it apart`)
     return null
   }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -140,27 +176,55 @@ function agentDescription(hub, tool, problems) {
   }
 }
 
-// The digest of a skill folder (octolab-skill-sha256-v1, the catalog's
-// AGENTS.md): for every file in byte order of its path, sha256 takes the path,
-// NUL, the decimal size, NUL and the contents.
-function folderDigest(dir) {
-  const files = []
+// entriesOf lists a folder by the bytes of its names: { name, dirent },
+// name the name read as UTF-8, or null when its bytes are no UTF-8. Read as
+// strings, two names that are no UTF-8 would decode alike (U+FFFD) and one
+// file would hide the other.
+const UTF8 = new TextDecoder('utf-8', { fatal: true })
+export function utf8Name(bytes) {
+  try {
+    return UTF8.decode(bytes)
+  } catch {
+    return null
+  }
+}
+function entriesOf(d) {
+  return readdirSync(d, { withFileTypes: true, encoding: 'buffer' }).map((dirent) => ({ name: utf8Name(dirent.name), dirent }))
+}
+const lossy = (bytes) => Buffer.from(bytes).toString('utf8')
+
+// The files of a skill folder, its path with / → its bytes. A name that is
+// no UTF-8 is refused: the digest hashes paths as UTF-8.
+function folderFiles(dir) {
+  const files = new Map()
   const walk = (d, prefix) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const rel = prefix ? `${prefix}/${e.name}` : e.name
-      if (e.isDirectory()) walk(join(d, e.name), rel)
-      else if (e.isFile()) files.push(rel)
+    for (const { name, dirent: e } of entriesOf(d)) {
+      if (name === null) throw new Error(`${prefix ? `${prefix}/` : ''}${lossy(e.name)}: a file name that is no UTF-8`)
+      const rel = prefix ? `${prefix}/${name}` : name
+      if (e.isDirectory()) walk(join(d, name), rel)
+      else if (e.isFile()) {
+        if (files.has(rel)) throw new Error(`${rel}: two files of one path`)
+        files.set(rel, readFileSync(join(d, name)))
+      }
     }
   }
   walk(dir, '')
-  files.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+  return files
+}
+
+// The digest of a skill folder (octolab-skill-sha256-v1, the catalog's
+// AGENTS.md): for every file in byte order of its path, sha256 takes the path,
+// NUL, the decimal size, NUL and the contents.
+function filesDigest(files) {
   const h = createHash('sha256')
-  for (const rel of files) {
-    const bytes = readFileSync(join(dir, rel))
+  for (const rel of [...files.keys()].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
+    const bytes = files.get(rel)
     h.update(rel).update('\0').update(String(bytes.length)).update('\0').update(bytes)
   }
   return `sha256:${h.digest('hex')}`
 }
+
+const folderDigest = (dir) => filesDigest(folderFiles(dir))
 
 // checkDigests hashes plugins/<tool>/skills/<name>/ of every skill the
 // provenance lists and compares it with the recorded digest; it returns the
@@ -175,12 +239,259 @@ function checkDigests(hub, tool, prov, problems) {
       problems.push(`plugins/${tool}/skills/${name}: missing; provenance.json lists it`)
       continue
     }
-    const got = folderDigest(dir)
+    let got
+    try {
+      got = folderDigest(dir)
+    } catch (err) {
+      problems.push(`plugins/${tool}/skills/${name}/${err.message}`)
+      continue
+    }
     if (got !== want) problems.push(`plugins/${tool}/skills/${name}: hashes to ${got}, provenance.json records ${want}`)
     n++
   }
   for (const name of on) if (!list.some(([n]) => n === name)) problems.push(`plugins/${tool}/skills/${name}: not listed in provenance.json`)
   return n
+}
+
+// bundlesOf reads the bundles a hugs.json declares, as a Map of bundle name
+// to { description, skills }, skills a Map of the name of a skill in the
+// bundle to its source, <plugin>:<skill>, in the order of the file. It
+// reads what is there and skips the rest: vet checks hugs.json against
+// #Showcase.
+export function bundlesOf(config) {
+  const out = new Map()
+  const bundles = config?.bundles
+  if (!bundles || typeof bundles !== 'object' || Array.isArray(bundles)) return out
+  for (const [name, bundle] of Object.entries(bundles)) {
+    const skills = bundle?.skills && typeof bundle.skills === 'object' && !Array.isArray(bundle.skills) ? bundle.skills : {}
+    out.set(name, { description: bundle?.description, skills: new Map(Object.entries(skills).filter(([, from]) => typeof from === 'string')) })
+  }
+  return out
+}
+
+// declaredBundles reads the bundles of hugs.json at the root of a showcase:
+// none when the file is missing or unreadable.
+export function declaredBundles(hub) {
+  try {
+    return bundlesOf(JSON.parse(readFileSync(join(hub, 'hugs.json'), 'utf8')))
+  } catch {
+    return new Map()
+  }
+}
+
+// readBundles reads the bundles of hugs.json for vet: a hugs.json that
+// declares bundles is checked against #Showcase of the contract first, and
+// one that does not match declares none.
+function readBundles(hub, problems) {
+  const path = join(hub, 'hugs.json')
+  if (!existsSync(path)) return new Map()
+  const config = readJSON(path, problems, { unique: true })
+  if (!config || !Object.hasOwn(config, 'bundles')) return new Map()
+  const err = vetContract('#Showcase', path)
+  if (err) {
+    problems.push(`hugs.json: does not match #Showcase:\n${err.replace(/^/gm, '    ')}`)
+    return new Map()
+  }
+  return bundlesOf(config)
+}
+
+// treeOf reads a folder with lstat at every level: { files, odd }, files a
+// Map of its path with / to the bytes of every regular file, odd the paths
+// of what is neither a folder nor a regular file, a symbolic link included.
+function treeOf(dir) {
+  const files = new Map()
+  const odd = []
+  const why = new Map()
+  const walk = (d, prefix) => {
+    for (const { name, dirent } of entriesOf(d)) {
+      const rel = prefix ? `${prefix}/${name ?? lossy(dirent.name)}` : (name ?? lossy(dirent.name))
+      if (name === null) {
+        odd.push(rel)
+        why.set(rel, 'a file name that is no UTF-8')
+        continue
+      }
+      const st = lstatSync(join(d, name))
+      if (st.isDirectory()) walk(join(d, name), rel)
+      else if (st.isFile()) files.set(rel, readFileSync(join(d, name)))
+      else odd.push(rel)
+    }
+  }
+  walk(dir, '')
+  return { files, odd, why: (rel) => why.get(rel) ?? 'a symbolic link or not a regular file' }
+}
+
+// under is the files of a tree below a folder of it, by their paths there.
+const under = (files, prefix) => new Map([...files].filter(([rel]) => rel.startsWith(`${prefix}/`)).map(([rel, bytes]) => [rel.slice(prefix.length + 1), bytes]))
+
+// sourceDigest is the digest of the skill <plugin>:<skill> by the
+// provenance.json of its tool, both forms of the record, or null when the
+// showcase does not publish it.
+function sourceDigest(hub, plugin, skill) {
+  let prov
+  try {
+    prov = JSON.parse(readFileSync(join(hub, 'plugins', plugin, 'provenance.json'), 'utf8'))
+  } catch {
+    return null
+  }
+  const digest = prov?.skills !== undefined ? prov.skills?.[skill]?.digest : prov?.tool === skill ? prov.digest?.value : undefined
+  return typeof digest === 'string' && existsSync(join(hub, 'plugins', plugin, 'skills', skill)) ? digest : null
+}
+
+// nameOf is the value of name in the frontmatter of a SKILL.md, or throws.
+const nameOf = (bytes) => {
+  const span = fieldSpan(bytes, 'name')
+  if (!span) throw new Error('no name in its frontmatter')
+  return span.value
+}
+
+// The files of a bundle besides its skills, as hugs bundle writes them.
+const BUNDLE_FILES = ['.claude-plugin/plugin.json', 'README.md', 'bundle.json']
+
+// checkBundle checks plugins/<name>/, a bundle hugs.json declares, built by
+// hugs bundle instead of published by a tool, against what hugs bundle
+// writes: no provenance.json, card, history or tag; plugin.json, the
+// marketplace entry and bundle.json as hugs.json gives them; exactly the
+// files of the bundle, regular files only, every copy the folder
+// bundle.json records and the index skills/<name>/SKILL.md. A copy under
+// the name of its source is a byte copy (copy equals source); every copy
+// names itself by its key; a copy whose source still has the digest it was
+// copied from is that source, with only the value of name replaced when
+// its name in the bundle differs. A source published since, or gone, is a
+// warning in both modes: the showcase builds its bundles again after a
+// publication, and hugs bundle --mode check is the strict one.
+function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
+  const { description, skills } = declared
+  const base = `plugins/${name}`
+  const dir = join(hub, base)
+  if (existsSync(join(dir, 'provenance.json'))) problems.push(`${base}/provenance.json: ${name} is a bundle of hugs.json, and a bundle has none; name the bundle otherwise, a tool holds the name`)
+  for (const rel of [`catalog/${name}`, `history/${name}`]) {
+    if (existsSync(join(hub, rel))) problems.push(`${rel}: ${name} is a bundle of hugs.json; a bundle has no card and no history`)
+  }
+  const { files, odd, why } = treeOf(dir)
+  for (const rel of odd) problems.push(`${base}/${rel}: ${why(rel)}; a bundle holds regular files only`)
+  const keys = new Set(skills.keys())
+  let recorded = null
+  const bRel = `${base}/bundle.json`
+  if (!files.has('bundle.json')) problems.push(`${bRel}: missing; hugs bundle --mode write builds the bundle ${name} of hugs.json`)
+  else {
+    const b = readJSON(join(hub, bRel), problems, { unique: true })
+    const err = b && vetInventory('#Bundle', join(hub, bRel))
+    if (err) problems.push(`${bRel}: does not match #Bundle:\n${err.replace(/^/gm, '    ')}`)
+    else if (b) {
+      recorded = b.skills
+      if (b.bundle !== name) problems.push(`${bRel}: names the bundle ${b.bundle}, but lies under plugins/${name}`)
+      for (const [key, from] of skills) {
+        const rec = b.skills[key]
+        if (!rec) problems.push(`${bRel}: no skill ${key}; hugs.json takes it from ${from}`)
+        else if (rec.from !== from) problems.push(`${bRel}: ${key} from ${rec.from}; hugs.json takes it from ${from}`)
+      }
+      for (const key of Object.keys(b.skills)) {
+        keys.add(key)
+        if (!skills.has(key)) problems.push(`${bRel}: ${key} is not a skill of the bundle ${name} in hugs.json`)
+      }
+    }
+  }
+  if (keys.has(name)) problems.push(`${base}: names a skill ${name}, the name of the index of the bundle`)
+
+  // Exactly the files hugs bundle writes.
+  const stray = new Set()
+  for (const rel of [...files.keys(), ...odd]) {
+    if (BUNDLE_FILES.includes(rel) || rel === 'provenance.json' || rel === `skills/${name}/SKILL.md`) continue
+    const m = /^skills\/([^/]+)\/./.exec(rel)
+    if (m && m[1] !== name && keys.has(m[1])) continue
+    // a folder of skills/ that is no skill of the bundle is one problem
+    stray.add(m && m[1] !== name ? `skills/${m[1]}` : rel)
+  }
+  for (const rel of stray) problems.push(`${base}/${rel}: not a file of the bundle; a bundle holds plugin.json, README.md, bundle.json, its skills and its index only`)
+
+  const pjRel = `${base}/.claude-plugin/plugin.json`
+  if (!files.has('.claude-plugin/plugin.json')) problems.push(`${pjRel}: missing`)
+  else {
+    const pj = readJSON(join(hub, pjRel), problems, { unique: true })
+    const err = pj && vetInventory('#BundlePlugin', join(hub, pjRel))
+    if (err) problems.push(`${pjRel}: does not match #BundlePlugin, which carries no version or other field:\n${err.replace(/^/gm, '    ')}`)
+    else if (pj) {
+      if (pj.name !== name) problems.push(`${pjRel}: name is ${JSON.stringify(pj.name)}, not ${name}`)
+      if (pj.description !== description) problems.push(`${pjRel}: the description is not the one of the bundle ${name} in hugs.json`)
+      if (JSON.stringify(pj.author ?? null) !== JSON.stringify(owner ?? null)) problems.push(`${pjRel}: author is not the owner of .claude-plugin/marketplace.json`)
+    }
+  }
+
+  const index = `skills/${name}/SKILL.md`
+  if (!files.has(index)) problems.push(`${base}/${index}: missing; the index skill of the bundle`)
+  else {
+    try {
+      const own = nameOf(files.get(index))
+      if (own !== name) problems.push(`${base}/${index}: names the skill ${JSON.stringify(own)}; the index of a bundle is named as the bundle`)
+    } catch (e) {
+      problems.push(`${base}/${index}: ${e.message}`)
+    }
+  }
+  if (!recorded) return
+
+  for (const [key, rec] of Object.entries(recorded)) {
+    if (key === name) continue
+    const at = `${base}/skills/${key}`
+    const copy = under(files, `skills/${key}`)
+    if (!copy.size) {
+      problems.push(`${at}: missing; bundle.json lists it`)
+      continue
+    }
+    const [plugin, skill] = rec.from.split(':')
+    if (key === skill && rec.copy !== rec.source) problems.push(`${bRel}: ${key} keeps the name of ${rec.from}, and its copy ${rec.copy} is not its source ${rec.source}: a copy under the name of its source is a byte copy`)
+    if (!copy.has('SKILL.md')) problems.push(`${at}/SKILL.md: missing`)
+    else {
+      try {
+        const own = nameOf(copy.get('SKILL.md'))
+        if (own !== key) problems.push(`${at}/SKILL.md: names the skill ${JSON.stringify(own)}, and lies in skills/${key}`)
+      } catch (e) {
+        problems.push(`${at}/SKILL.md: ${e.message}`)
+      }
+    }
+    if (odd.some((rel) => rel.startsWith(`skills/${key}/`) || rel === `skills/${key}`)) continue
+    const got = filesDigest(copy)
+    if (got !== rec.copy) {
+      problems.push(`${at}: hashes to ${got}, bundle.json records ${rec.copy}; nobody edits a bundle: hugs bundle --mode write builds it again`)
+      continue
+    }
+    if (bundles.has(plugin)) {
+      problems.push(`${bRel}: ${key} from ${rec.from}, a skill of a bundle, not of a tool`)
+      continue
+    }
+    const current = sourceDigest(hub, plugin, skill)
+    if (current === null) {
+      warnings.push(`${at}: its source ${rec.from} is not in the showcase (its tool revoked, or the skill no longer published); the bundle keeps the copy built before: drop ${key} from the bundle in hugs.json, or publish ${rec.from} again`)
+      continue
+    }
+    if (current !== rec.source) {
+      warnings.push(`${at}: its source ${rec.from} is ${current} now, bundle.json records ${rec.source}; the bundle is behind until hugs bundle --mode write builds it again`)
+      continue
+    }
+    const source = treeOf(join(hub, 'plugins', plugin, 'skills', skill))
+    if (source.odd.length) {
+      problems.push(`plugins/${plugin}/skills/${skill}/${source.odd[0]}: ${source.why(source.odd[0])} in the source of ${at}`)
+      continue
+    }
+    let want
+    try {
+      if (key !== skill) source.files.set('SKILL.md', renameSkill(source.files.get('SKILL.md') ?? Buffer.alloc(0), key))
+      want = filesDigest(source.files)
+    } catch (e) {
+      problems.push(`${at}: its source ${rec.from} cannot be renamed ${key}: ${e.message}`)
+      continue
+    }
+    if (want !== rec.copy) problems.push(`${at}: not the copy of ${rec.from}: the source hashes to ${rec.source}, as bundle.json records, and its copy${key === skill ? '' : ` named ${key}`} to ${want}, not ${rec.copy}`)
+  }
+}
+
+// marketOwner is the header owner of .claude-plugin/marketplace.json, which
+// hugs bundle writes as the author of a bundle; null when there is none.
+function marketOwner(hub) {
+  try {
+    return JSON.parse(readFileSync(join(hub, '.claude-plugin', 'marketplace.json'), 'utf8'))?.owner ?? null
+  } catch {
+    return null
+  }
 }
 
 // checkTags reads the tags of the showcase's git checkout: every
@@ -189,7 +500,7 @@ function checkDigests(hub, tool, prov, problems) {
 // version. publish tags right after its commit, so in the transition mode a
 // missing tag may be one on its way: a warning; strict wants it. Without git
 // or without tags it says the tags were not checked.
-function checkTags(hub, versions, refs, problems, warnings, mode) {
+function checkTags(hub, versions, refs, problems, warnings, mode, bundles = new Map()) {
   const missing = mode === 'strict' ? problems : warnings
   // Only the showcase's own repository: a folder inside another checkout has none.
   const top = spawnSync('git', ['-C', hub, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' })
@@ -203,6 +514,7 @@ function checkTags(hub, versions, refs, problems, warnings, mode) {
   for (const t of tags) {
     const m = /^([a-z0-9]+(?:-[a-z0-9]+)*)--v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(t)
     if (!m) problems.push(`tag ${t}: not <tool>--v<version>`)
+    else if (bundles.has(m[1])) problems.push(`tag ${t}: ${m[1]} is a bundle of hugs.json, and a bundle has no version; delete the tag`)
   }
   for (const [tool, version] of versions) {
     if (!tags.includes(`${tool}--v${version}`)) missing.push(`plugins/${tool}: no tag ${tool}--v${version} for the published version; publish sets it right after its commit`)
@@ -293,7 +605,7 @@ function checkHistory(hub, records, plugins, problems, refs) {
 // and parses; every name with records has a line; every card and file of a
 // version names the repository of its line. A record that cannot be read is
 // the problem of its own check above. Returns the number of lines.
-function checkOwnership(hub, problems) {
+function checkOwnership(hub, problems, bundles = new Map()) {
   const path = join(hub, OWNERSHIP)
   // a directory or a link of that name is no file of the showcase
   if (!existsSync(path) || !lstatSync(path).isFile()) {
@@ -315,6 +627,7 @@ function checkOwnership(hub, problems) {
     }
   }
   for (const name of [...held].sort()) {
+    if (bundles.has(name)) continue
     if (!names.has(name)) {
       problems.push(recordProblem(names, name, null))
       continue
@@ -328,6 +641,11 @@ function checkOwnership(hub, problems) {
       const wrong = recordProblem(names, name, id)
       if (wrong) problems.push(`${rel}: ${wrong}`)
     }
+  }
+  // A bundle holds its name by a line too, whatever repository it names:
+  // the showcase's, which the files do not tell.
+  for (const name of bundles.keys()) {
+    if (!names.has(name)) problems.push(`plugins/${name}: the bundle ${name} has no line in ${OWNERSHIP}; a maintainer adds one for the showcase, so that no tool takes the name`)
   }
   return names.size
 }
@@ -377,12 +695,21 @@ export function vet({ hub, mode = 'transition' }) {
     records.set(tool, rec)
   }
 
-  // Plugins: provenance.json and, under a card, plugin.json.
+  // Plugins: provenance.json and, under a card, plugin.json; a bundle of
+  // hugs.json instead by checkBundle.
   const plugins = dirs(join(hub, 'plugins'))
+  const bundles = readBundles(hub, problems)
+  for (const name of bundles.keys()) {
+    if (!plugins.includes(name)) problems.push(`plugins/${name}: missing; hugs.json declares the bundle ${name}: commit what hugs bundle --mode write builds with the declaration`)
+  }
   const descriptions = new Map()
   const skillNames = new Map()
   for (const tool of plugins) {
     const base = join('plugins', tool)
+    if (bundles.has(tool)) {
+      checkBundle(hub, tool, bundles.get(tool), bundles, marketOwner(hub), problems, warnings)
+      continue
+    }
     const provPath = join(hub, base, 'provenance.json')
     const prov = existsSync(provPath) ? readJSON(provPath, problems) : null
     if (!prov) {
@@ -499,7 +826,7 @@ export function vet({ hub, mode = 'transition' }) {
   let entries = 0
   if (!existsSync(mPath)) problems.push(`${mRel}: missing`)
   else {
-    const m = readJSON(mPath, problems)
+    const m = readJSON(mPath, problems, { unique: bundles.size > 0 })
     const err = m && vetInventory('#Marketplace', mPath)
     if (err) problems.push(`${mRel}: does not match #Marketplace:\n${err.replace(/^/gm, '    ')}`)
     else if (m) {
@@ -510,6 +837,10 @@ export function vet({ hub, mode = 'transition' }) {
         seen.add(p.name)
         if (!plugins.includes(p.name)) {
           problems.push(`${mRel}: ${p.name} has no plugins/${p.name}/`)
+          continue
+        }
+        if (bundles.has(p.name)) {
+          if (p.description !== bundles.get(p.name).description) problems.push(`${mRel}: ${p.name}: the description is not the one of the bundle in hugs.json`)
           continue
         }
         const rule = descriptions.get(p.name)
@@ -539,11 +870,11 @@ export function vet({ hub, mode = 'transition' }) {
 
   const refs = []
   const histories = checkHistory(hub, records, plugins, problems, refs)
-  const tags = checkTags(hub, versions, refs, problems, warnings, mode)
-  const lines = checkOwnership(hub, problems)
+  const tags = checkTags(hub, versions, refs, problems, warnings, mode, bundles)
+  const lines = checkOwnership(hub, problems, bundles)
   const summary =
     `${records.size} cards (${counts.published} published, ${counts.derived} derived), ` +
-    `${plugins.length} plugins, ${digests} skill folders hashed, ${histories} files of versions, ${tags} tags, ${entries} marketplace entries, ${lines} lines of ${OWNERSHIP}, mode ${mode}`
+    `${plugins.length} plugins (${[...bundles.keys()].filter((b) => plugins.includes(b)).length} bundles), ${digests} skill folders hashed, ${histories} files of versions, ${tags} tags, ${entries} marketplace entries, ${lines} lines of ${OWNERSHIP}, mode ${mode}`
   return { ok: problems.length === 0, problems, warnings, notices, summary }
 }
 

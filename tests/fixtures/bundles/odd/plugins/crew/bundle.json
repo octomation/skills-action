@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "bundle": "crew",
+  "builder": "octolab/hugs@v0.2.2",
+  "skills": {
+    "telegram": {
+      "from": "indexit:indexit",
+      "source": "sha256:d6313ee1681aec12b80bb90c41c9588beac9189eecbbb172b0377782d40bec87",
+      "copy": "sha256:e920faf4a82a2b3baf907e422c9ec1bfd733caa1d89030b8af14dffb501b2a24"
+    },
+    "review": {
+      "from": "maintainer:review",
+      "source": "sha256:ab9c4c10121183ffd95095b848754489d5516906c1944eb8c973156a56f3392f",
+      "copy": "sha256:ab9c4c10121183ffd95095b848754489d5516906c1944eb8c973156a56f3392f"
+    },
+    "tasks": {
+      "from": "reminders:sync",
+      "source": "sha256:71aaa64ae3cb75ac2f5ccf6da1fc26ecc18062dd548b6ab4c4fc8e8a97e4accf",
+      "copy": "sha256:e619ce3b3b4b5f229262af80d9838ff9708675bf44048bc925e4db74d4b98d4d"
+    }
+  }
+}

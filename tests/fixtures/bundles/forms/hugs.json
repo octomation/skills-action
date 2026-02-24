@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "type": "skills",
+  "site": "https://skills.octolab.org",
+  "marketplace": "octolab",
+  "bundles": {
+    "crew": {
+      "description": "The tools of the crew in one plugin: Telegram exports, reviews and the sync of reminders.",
+      "skills": {
+        "telegram": "indexit:indexit",
+        "review": "maintainer:review",
+        "sync": "reminders:sync"
+      }
+    },
+    "kit": {
+      "description": "Every form of a name, renamed.",
+      "skills": {
+        "x-plain": "forms:plain",
+        "x-double": "forms:double",
+        "x-single": "forms:single",
+        "x-plain-space": "forms:plain-space",
+        "x-block-tab": "forms:block-tab",
+        "x-plain-tabs": "forms:plain-tabs",
+        "x-double-tabs": "forms:double-tabs",
+        "x-single-tabs": "forms:single-tabs",
+        "x-unicode": "forms:unicode",
+        "x-folded": "forms:folded",
+        "x-literal": "forms:literal",
+        "x-windows": "forms:windows",
+        "x-raw": "forms:raw"
+      }
+    }
+  }
+}

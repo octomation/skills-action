@@ -103,3 +103,108 @@ export function parseFrontmatter(text) {
   entries(0, data, '')
   return { data, body: lines.slice(end + 1).join('\n') }
 }
+
+// fieldSpan reads a top-level field of the frontmatter of SKILL.md as
+// parseFrontmatter does, and as hugs bundle does (fieldOf of hub/bundle.mjs
+// of Hugs), which renames a copy of a skill in a bundle: the lines split on
+// \n with a \r right before it dropped, read as UTF-8; a line `key:`, one or
+// more spaces and the rest; the rest is a block scalar when it is exactly
+// > >- | or |-, its lines indented by two characters of white space as
+// String.prototype.trim knows it; otherwise it is the value with the white
+// space at its ends trimmed, plain, in double quotes (JSON) or in single
+// quotes. { value, start, end }: the value and its span in the bytes, from
+// its first byte to its last, the white space at its ends left out; for a
+// block from the indicator to the end of its last line that is not blank.
+// Offsets are bytes of the source, so a byte that is no UTF-8 outside the
+// span stays as it is. null when the field is not there. source: a Buffer
+// or a string.
+const isBlank = (text) => text.trim() === ''
+const indentOf = (text) => text.length - text.trimStart().length
+const bytesOf = (text) => Buffer.byteLength(text, 'utf8')
+
+export function fieldSpan(source, key) {
+  const bytes = Buffer.isBuffer(source) ? source : Buffer.from(source, 'utf8')
+  const lines = []
+  for (let at = 0; at < bytes.length; ) {
+    const nl = bytes.indexOf(0x0a, at)
+    const stop = nl < 0 ? bytes.length : nl
+    const end = nl >= 0 && stop > at && bytes[stop - 1] === 0x0d ? stop - 1 : stop
+    lines.push({ start: at, end, text: bytes.subarray(at, end).toString('utf8') })
+    at = nl < 0 ? bytes.length : nl + 1
+  }
+  if (lines[0]?.text !== '---') throw new Error('SKILL.md must start with a --- frontmatter line')
+  const close = lines.findIndex((line, index) => index > 0 && line.text === '---')
+  if (close < 0) throw new Error('SKILL.md frontmatter has no closing --- line')
+  let found = null
+  for (let i = 1; i < close; i++) {
+    const { text: line } = lines[i]
+    if (isBlank(line) || line.trimStart().startsWith('#') || indentOf(line) > 0) continue
+    const m = line.match(/^([A-Za-z0-9_.-]+):(?:([ ]+)(.*))?$/)
+    if (!m) throw new Error(`unsupported line: ${line.trim()}`)
+    if (m[1] !== key) continue
+    if (found) throw new Error(`${key}: duplicate key`)
+    const rest = m[3] ?? ''
+    // the key, its colon and the spaces after it are ASCII: one byte each
+    const from = lines[i].start + m[1].length + 1 + (m[2]?.length ?? 0)
+    if (rest === '') throw new Error(`${key}: not a string`)
+    if (/^[>|]-?$/.test(rest)) {
+      const body = []
+      let last = i
+      for (let j = i + 1; j < close && (isBlank(lines[j].text) || indentOf(lines[j].text) > 0); j++) {
+        const content = lines[j].text
+        if (!isBlank(content)) {
+          if (indentOf(content) !== 2) throw new Error(`${key}: block lines must be indented by 2 spaces`)
+          last = j
+        }
+        body.push(isBlank(content) ? '' : content.slice(2))
+      }
+      if (last === i) throw new Error(`${key}: empty block scalar`)
+      const kept = body.slice(0, last - i)
+      let value = kept.join('\n')
+      if (rest.startsWith('>')) {
+        value = ''
+        let empty = 0
+        for (const part of kept) {
+          if (part === '') {
+            empty++
+            continue
+          }
+          if (value) value += empty ? '\n'.repeat(empty) : ' '
+          else if (empty) value += '\n'.repeat(empty)
+          value += part
+          empty = 0
+        }
+      }
+      if (!rest.endsWith('-')) value += '\n'
+      found = { value, start: from, end: lines[last].end }
+      i = last
+      continue
+    }
+    const raw = rest.trim()
+    const start = from + bytesOf(rest.slice(0, rest.length - rest.trimStart().length))
+    const end = lines[i].end - bytesOf(rest.slice(rest.trimEnd().length))
+    let value = raw
+    if (raw.startsWith('"')) {
+      if (!/^"(?:[^"\\]|\\.)*"$/.test(raw)) throw new Error(`${key}: unterminated or trailing double-quoted string`)
+      value = JSON.parse(raw)
+    } else if (raw.startsWith("'")) {
+      if (!/^'(?:[^']|'')*'$/.test(raw)) throw new Error(`${key}: unterminated or trailing single-quoted string`)
+      value = raw.slice(1, -1).replaceAll("''", "'")
+    }
+    found = { value, start, end }
+  }
+  return found
+}
+
+// renameSkill is SKILL.md with the value of name replaced by the given name
+// in double quotes, as hugs bundle writes a copy of a skill under another
+// name in a bundle: the bytes before and after the value are the source's.
+// A string in gives a string out, a Buffer a Buffer.
+export function renameSkill(source, name) {
+  const bytes = Buffer.isBuffer(source) ? source : Buffer.from(source, 'utf8')
+  const span = fieldSpan(bytes, 'name')
+  if (!span) throw new Error('SKILL.md has no name in its frontmatter')
+  const out = Buffer.concat([bytes.subarray(0, span.start), Buffer.from(JSON.stringify(name)), bytes.subarray(span.end)])
+  if (fieldSpan(out, 'name')?.value !== name) throw new Error(`name cannot be replaced by ${name}`)
+  return Buffer.isBuffer(source) ? out : out.toString('utf8')
+}

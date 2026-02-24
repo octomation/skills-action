@@ -7,6 +7,7 @@
 //   cue vet -c -d '#SkillsRecord'  schema/hugs/*.cue catalog/<tool>/index.json
 //   cue vet -c -d '#SkillsVersion' schema/hugs/*.cue history/<tool>/<tag>.json
 //   cue vet -c -d '#Provenance'    schema/inventory.cue plugins/<tool>/provenance.json
+//   cue vet -c -d '#Bundle'        schema/inventory.cue plugins/<bundle>/bundle.json
 //
 // schema/vet.mjs runs both over a showcase checkout, together with the
 // rules a schema can't see across files.
@@ -38,6 +39,37 @@ import "strings"
 }
 
 #Digest: =~"^sha256:[0-9a-f]{64}$"
+
+// plugins/<bundle>/bundle.json, schema 1, as hugs bundle writes it: a
+// bundle that hugs.json of the showcase declares, built by Hugs from the
+// skills its tools published. Every skill of the bundle, by its name in
+// the bundle: the skill it copies, <plugin>:<skill>, the digest of that
+// source when it was copied (the one its provenance.json recorded) and the
+// digest of the copy. A bundle has no provenance.json.
+#Bundle: {
+	schema!:  1
+	bundle!:  #SkillName
+	builder!: =~"^octolab/hugs@v\\d+\\.\\d+\\.\\d+$"
+	skills!: [#SkillName]: {
+		from!:   =~"^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$"
+		source!: #Digest
+		copy!:   #Digest
+	}
+}
+
+// plugins/<bundle>/.claude-plugin/plugin.json, as hugs bundle writes it:
+// the name and the description of the bundle, and the owner of the
+// marketplace as its author when the marketplace has one. No version: a
+// client follows the commit of the marketplace. Nothing else, so that it
+// names no other folder of skills.
+#BundlePlugin: {
+	name!:        #SkillName
+	description!: string & strings.MinRunes(1)
+	author?: {
+		name!: string & strings.MinRunes(1)
+		...
+	}
+}
 
 // plugins/<tool>/.claude-plugin/plugin.json: the action writes it whole.
 #Plugin: {

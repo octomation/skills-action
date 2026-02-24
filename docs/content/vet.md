@@ -37,13 +37,13 @@ with a card of skills-action v0.3.3, in part:
 
 ```text
 FAIL catalog/rocket/index.json: not of contract 1: it carries link or publisher, as the records of skills-action v0.3.3 and earlier and the hand-written ones before them; publish rocket again with this version
-FAIL 1 problem(s); 1 cards (1 published, 0 derived), 2 plugins, 3 skill folders hashed, 3 files of versions, 4 tags, 2 marketplace entries, mode transition
+FAIL 1 problem(s); 1 cards (1 published, 0 derived), 2 plugins (0 bundles), 3 skill folders hashed, 3 files of versions, 4 tags, 2 marketplace entries, mode transition
 ```
 
 and once rocket publishes again:
 
 ```text
-OK 2 cards (2 published, 0 derived), 2 plugins, 3 skill folders hashed, 4 files of versions, 4 tags, 2 marketplace entries, mode transition
+OK 2 cards (2 published, 0 derived), 2 plugins (0 bundles), 3 skill folders hashed, 4 files of versions, 4 tags, 2 marketplace entries, mode transition
 ```
 
 ## Modes
@@ -78,7 +78,8 @@ the modes are about the inventory, not about the cards.
   chunk is `IHDR` of 2400×1260 or 1200×630, at most 2 MiB.
 - Every `plugins/<tool>/provenance.json` against `#Provenance`, and every
   skill folder it lists hashed (`octolab-skill-sha256-v1`) to its recorded
-  digest, with no folder it doesn't list. Every plugin has a card (in
+  digest, with no folder it doesn't list; a file name that is no UTF-8 is
+  refused, since the digest hashes paths as UTF-8. Every plugin has a card (in
   `transition`, a plugin without one yet is a warning). The
   card's `tag` and `sha` equal the provenance's: a card behind it is
   refused, and the fix is a publication again of the tool (its `Hubs`
@@ -124,10 +125,60 @@ the modes are about the inventory, not about the cards.
   gives it to <label> (<id>)`). A line without records reserves the name.
   `publish` claims a free name and refuses a held one by the same file; a
   renamed repository keeps its id.
+- A bundle, a folder `plugins/<bundle>/` whose name is a key of `bundles`
+  in the showcase's `hugs.json`, is checked as a bundle, not as a tool; see
+  [Bundles](#bundles).
 - A skill name is unique inside its plugin (`provenance.json` keys its
   skills). The same name in two plugins, such as `maintainer:review` and
   `other:review`, passes with a notice: the marketplace keeps them apart,
   but the skills CLI installs only the first of two skills of one name.
+
+## Bundles
+
+A showcase may declare bundles in its `hugs.json`, plugins that Hugs
+builds (`hugs bundle`) from the skills its tools published:
+`"bundles": {"<bundle>": {"description": "…", "skills": {"<name>": "<plugin>:<skill>"}}}`.
+A `hugs.json` that declares bundles is checked against `#Showcase` of the
+package first. Every declared bundle has its folder `plugins/<bundle>/`,
+and for it, instead of the checks of a tool:
+
+- no `provenance.json`, no card, no history and no tag `<bundle>--v*`: a
+  folder with `provenance.json` is a tool, and a bundle does not take its
+  name;
+- `bundle.json` against `#Bundle` of `schema/inventory.cue`, naming the
+  bundle, with the skills and their sources (`from`) of `hugs.json`;
+  `.claude-plugin/plugin.json` against `#BundlePlugin`, closed: the name of
+  the bundle, the description of `hugs.json` and the `owner` of the
+  marketplace as `author`, no `version` and nothing else; an entry of
+  `.claude-plugin/marketplace.json` with `source` `./plugins/<bundle>`, the
+  description of `hugs.json` and no `version`;
+- integrity, an error in both modes: the folder holds exactly what
+  `hugs bundle` writes, regular files only (no symbolic link at any level,
+  no file name that is no UTF-8), each JSON file with every key once:
+  `.claude-plugin/plugin.json`, `README.md`, `bundle.json`, a folder
+  `skills/<name>/` per skill and the index `skills/<bundle>/SKILL.md`, named
+  as the bundle. Every copy hashes to the `copy` that `bundle.json` records
+  and its `SKILL.md` names it by its name in the bundle; a copy under the
+  name of its source is a byte copy, its `copy` equal to its `source`. When
+  a source still hashes to the `source` of `bundle.json`, the digest its
+  `provenance.json` records, the copy is that source with only the value of
+  `name` in the frontmatter of `SKILL.md` replaced, as `hugs bundle`
+  replaces it: by the name in double quotes, every other byte kept;
+- freshness, a warning in both modes: a source published again since the
+  bundle was built, or a source the showcase no longer holds (its tool
+  revoked, or a release without that skill). The showcase builds its
+  bundles again after a publication; `hugs bundle --mode check` is the
+  strict check, and `revoke` passes. A renamed copy whose source moved on
+  or left is checked only against the `copy` that `bundle.json` records,
+  since vet no longer has the bytes it was copied from: the digest guards
+  against an accidental edit, and anyone who can push to the showcase can
+  rewrite both;
+- the name of the bundle has its line in `ownership.yml`, so that no tool
+  takes it.
+
+A folder without `provenance.json` that `hugs.json` does not declare is an
+error, as before, and so is a declared bundle without its folder: commit
+the declaration with what `hugs bundle --mode write` builds.
 
 `vet` knows no address and no command: Hugs makes them from the facts. It
 reads no `PUB_SKILLS`: the gate admits publishers to `publish`, and the
@@ -144,7 +195,7 @@ node schema/vet.mjs ../skills
 
 The definitions also work with `cue vet` directly: `#SkillsRecord`,
 `#SkillsVersion` and `#SkillsRef` of the package in `schema/hugs/`, and
-`#Provenance`, `#Plugin`, `#Marketplace` and `#Gate` (the form of
+`#Provenance`, `#Bundle`, `#BundlePlugin`, `#Plugin`, `#Marketplace` and `#Gate` (the form of
 `PUB_SKILLS`, `{"<repository id>": "owner/repo"}`) of
 `schema/inventory.cue`:
 
@@ -169,6 +220,7 @@ and the hashing of the payloads are separate commands of the same package:
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
+      [ -f "${dir}provenance.json" ] || continue # a bundle has no tag to inspect
       npx --yes github:octomation/skills-action#v0.4.1 inspect "$(basename "${dir}")"
     done
 ```
