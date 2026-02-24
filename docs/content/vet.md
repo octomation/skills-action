@@ -13,7 +13,7 @@ files only: no token, no API. The showcase's CI runs it on every change, and
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.4.1
+  uses: octomation/skills-action@v0.4.2
   with:
     command: vet
 ```
@@ -211,17 +211,17 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.4.1
+  uses: octomation/skills-action@v0.4.2
   with:
     command: vet
 - name: Validate the plugins with Claude Code
-  run: npx --yes github:octomation/skills-action#v0.4.1 claude-validate
+  run: npx --yes github:octomation/skills-action#v0.4.2 claude-validate
 - name: Inspect every published plugin
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
       [ -f "${dir}provenance.json" ] || continue # a bundle has no tag to inspect
-      npx --yes github:octomation/skills-action#v0.4.1 inspect "$(basename "${dir}")"
+      npx --yes github:octomation/skills-action#v0.4.2 inspect "$(basename "${dir}")"
     done
 ```
 
