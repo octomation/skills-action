@@ -193,18 +193,29 @@ const workflowsOf = (repo) => {
 // onTags tells whether a workflow runs on a push of tags.
 const onTags = (w) => w.wf.on.includes('push') && /^\s+tags(-ignore)?:/m.test(w.text.slice(0, w.text.search(/^jobs:/m) >>> 0))
 
+// unknownInputs is where a workflow writes the inputs of the events in flow
+// style, which the reader does not read: { unknown: '<file>:<line>' }, or
+// null when every one of them is read.
+const unknownInputs = (w, events) => {
+  const line = events.map((e) => w.wf.unread[e]).filter(Boolean).sort((a, b) => a - b)[0]
+  return line ? { unknown: `.github/workflows/${w.f}:${line}` } : null
+}
+
 // dispatchTag tells whether a release workflow takes the tag to release as
 // the input tag of workflow_dispatch: its job hub publishes on that dispatch
 // too. A workflow without it keeps the job hub of a tag push only, which
-// names no input it does not declare.
-const dispatchTag = (w) => (w.wf.inputs.workflow_dispatch || []).includes('tag')
+// names no input it does not declare. Inputs in flow style are unknown,
+// never absent: { unknown }.
+const dispatchTag = (w) => unknownInputs(w, ['workflow_dispatch']) ?? (w.wf.inputs.workflow_dispatch || []).includes('tag')
 
 // refInput is the input of a CI workflow that carries the ref to check, so
 // that its job hub-check checks the tag a release workflow passes when it
 // calls or dispatches it: the one of ref and tag that workflow_call or
 // workflow_dispatch declares. Neither, or both: null, the ref of the event,
-// with a note for both.
+// with a note for both. Inputs in flow style are unknown: { unknown }.
 const refInput = (w, notes) => {
+  const unknown = unknownInputs(w, ['workflow_call', 'workflow_dispatch'])
+  if (unknown) return unknown
   const declared = new Set([...(w.wf.inputs.workflow_call || []), ...(w.wf.inputs.workflow_dispatch || [])])
   const found = ['ref', 'tag'].filter((n) => declared.has(n))
   if (found.length > 1) notes.push(`.github/workflows/${w.f} declares both inputs ref and tag; the checkout of the job hub-check reads the ref of the event: give it the input that carries the tag by hand`)

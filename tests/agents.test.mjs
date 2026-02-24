@@ -684,6 +684,78 @@ test('the workflow reader: the inputs of workflow_call and workflow_dispatch', (
   assert.deepEqual(parseWorkflow('on:\n  workflow_dispatch:\njobs: {}\n').inputs, {})
 })
 
+// The inputs of DISPATCHED and CALLED in flow style: on the line of inputs:,
+// on the line of the event, in a one-line on:.
+const DISPATCH_BLOCK = '  workflow_dispatch:\n    inputs:\n      tag:\n        description: The version tag to release.\n        type: string\n        required: true\n'
+const CALL_BLOCK = '  workflow_call:\n    inputs:\n      ref:\n        description: The ref to check.\n        type: string\n        required: true\n'
+const FLOW = {
+  dispatch: (w) => w.replace(DISPATCH_BLOCK, '  workflow_dispatch:\n    inputs: {tag: {type: string, required: true}}\n'),
+  dispatchEvent: (w) => w.replace(DISPATCH_BLOCK, '  workflow_dispatch: { inputs: { tag: { type: string } } }\n'),
+  call: (w) => w.replace(CALL_BLOCK, '  workflow_call:\n    inputs: { ref: { type: string, required: true } } # the ref to check\n'),
+  callEvent: (w) => w.replace(CALL_BLOCK, '  workflow_call: {inputs: {ref: {type: string}}}\n'),
+}
+
+test('the workflow reader: inputs in flow style are unread, with their line, never absent; block inputs as before', () => {
+  for (const [name, at] of [['dispatch', 6], ['dispatchEvent', 5]]) {
+    const w = parseWorkflow(FLOW[name](DISPATCHED))
+    assert.deepEqual([w.inputs, w.unread], [{}, { workflow_dispatch: at }], name)
+  }
+  for (const [name, at] of [['call', 7], ['callEvent', 6]]) {
+    const w = parseWorkflow(FLOW[name](CALLED))
+    assert.deepEqual([w.inputs, w.unread], [{ workflow_dispatch: ['reason'] }, { workflow_call: at }], name)
+  }
+  const on = parseWorkflow("on: { push: { tags: [ 'v*' ] }, workflow_dispatch: { inputs: { tag: { type: string } } } }\njobs: {}\n")
+  assert.deepEqual([on.inputs, on.unread], [{}, { workflow_dispatch: 1 }])
+  // block inputs, an input in flow style under a block inputs:, and events without inputs: nothing unread
+  assert.deepEqual(parseWorkflow(DISPATCHED).unread, {})
+  assert.deepEqual(parseWorkflow(CALLED).unread, {})
+  const inner = parseWorkflow('on:\n  workflow_dispatch:\n    inputs:\n      tag: { type: string }\njobs: {}\n')
+  assert.deepEqual([inner.inputs, inner.unread], [{ workflow_dispatch: ['tag'] }, {}])
+  for (const v of ['', ' {}', ' null', ' # by hand', ' { }']) assert.deepEqual(parseWorkflow(`on:\n  workflow_dispatch:${v}\n  workflow_call:\n    inputs: {}\njobs: {}\n`).unread, {}, v)
+})
+
+test('inputs in flow style: a first connection writes the jobs of v0.4.0 with a note, a rerun leaves the jobs it finds as they are', (t) => {
+  const release = DISPATCHED.replace('  ci:\n    uses: ./.github/workflows/ci.yml\n    with:\n      ref: refs/tags/${{ inputs.tag || github.ref_name }}\n', '').replace('    needs: [ ci ]\n', '')
+  const V040_HUB_AT = new RegExp(`\\n${V040_CHECKOUT.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&')}      # hub:check begin\\n`)
+  for (const [d, c] of [['dispatch', 'call'], ['dispatchEvent', 'callEvent']]) {
+    // first connection: the job hub of a tag push and the checkout without ref, as v0.4.0 wrote them
+    const cd = FLOW[d](release)
+    const ci = FLOW[c](CALLED)
+    const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': cd, '.github/workflows/ci.yml': ci })
+    const out = connectOnce(repo)
+    assert.equal(wfText(repo, 'cd.yml'), cd + V040_HUB, d)
+    assert.match(wfText(repo, 'ci.yml'), V040_HUB_AT, c)
+    const cdLine = parseWorkflow(cd).unread.workflow_dispatch
+    const ciLine = parseWorkflow(ci).unread.workflow_call
+    assert.ok(out.includes(`.github/workflows/cd.yml:${cdLine}: the inputs of workflow_dispatch are written in flow style, which the skill does not read; the job hub runs on a tag push only`), out)
+    assert.ok(out.includes(`.github/workflows/ci.yml:${ciLine}: the inputs of workflow_call or workflow_dispatch are written in flow style, which the skill does not read; the checkout of the job hub-check is left as it is`), out)
+    lint(t, repo)
+    assert.match(connectOnce(repo), /nothing to change/)
+  }
+  // a rerun after the inputs became flow mappings: the job hub of the dispatch and the checkout with ref stay
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': release, '.github/workflows/ci.yml': CALLED })
+  connectOnce(repo)
+  const block = { cd: wfText(repo, 'cd.yml'), ci: wfText(repo, 'ci.yml') }
+  assert.match(block.cd, /      tag: \$\{\{ inputs\.tag \|\| github\.ref_name \}\}\n/)
+  assert.match(block.ci, /          ref: \$\{\{ inputs\.ref \}\}\n/)
+  for (const [d, c] of [['dispatch', 'call'], ['dispatchEvent', 'callEvent']]) {
+    const flow = { cd: FLOW[d](block.cd), ci: FLOW[c](block.ci) }
+    writeFileSync(join(repo, '.github/workflows/cd.yml'), flow.cd)
+    writeFileSync(join(repo, '.github/workflows/ci.yml'), flow.ci)
+    const out = connectOnce(repo)
+    assert.equal(wfText(repo, 'cd.yml'), flow.cd, d)
+    assert.equal(wfText(repo, 'ci.yml'), flow.ci, c)
+    assert.match(out, /cd\.yml:\d+: the inputs of workflow_dispatch are written in flow style, which the skill does not read; the job hub is left as it is/)
+    assert.match(out, /ci\.yml:\d+: the inputs of workflow_call or workflow_dispatch are written in flow style, which the skill does not read; the checkout of the job hub-check is left as it is/)
+    assert.match(out, /nothing to change/)
+  }
+  // the same in hubJob: a job hub of either form stays, a hand-written one too
+  for (const form of [V040_HUB, ASSETS('hub-dispatch.job.yml').replaceAll('__JOB__', 'release')]) {
+    const r = hubJob(DISPATCHED + form, null, 'cd.yml', { unknown: 'cd.yml:5' })
+    assert.deepEqual([r.text, r.changed], [DISPATCHED + form, false])
+  }
+})
+
 test('a ref of its own in the checkout of hub-check is never changed: with an input of its own, with a declared tag too', () => {
   for (const extra of ['', '      tag:\n        type: string\n']) {
     const ci = CALLED.replace('      ref:\n        description: The ref to check.\n', '      source_ref:\n        description: The ref to check.\n').replace("ref: '${{ inputs.ref }}'", "ref: '${{ inputs.source_ref }}'").replace('      reason:\n', `${extra}      reason:\n`)

@@ -222,8 +222,13 @@ const CHECKOUT_REF = /^          ref: \$\{\{ inputs\.(ref|tag) \}\}$/
 
 // checkoutRef brings the checkout of the job hub-check to read the ref of
 // the input (a name, or null: none); a checkout of another form stays, with
-// a note when it should read an input. Returns { lines, notes, changed }.
+// a note when it should read an input. Inputs the workflow writes in flow
+// style, { unknown: '<file>:<line>' }, are not known to be absent: the
+// checkout stays as it is, with a note. Returns { lines, notes, changed }.
 export function checkoutRef(lines, input, file) {
+  if (input?.unknown) {
+    return { lines, notes: [`${input.unknown}: the inputs of workflow_call or workflow_dispatch are written in flow style, which the skill does not read; the checkout of the job hub-check is left as it is: if an input ref or tag carries the tag to check, give the checkout ref: \${{ inputs.<name> }}, or write the inputs as a block and connect again`], changed: false }
+  }
   const at = jobAt(lines, 'hub-check')
   const begin = at < 0 ? -1 : lines.findIndex((l, i) => i > at && l.trim() === '# hub:check begin')
   const uses = begin < 0 ? -1 : lines.findIndex((l, i) => i > at && i < begin && CHECKOUT.test(l))
@@ -242,7 +247,8 @@ export function checkoutRef(lines, input, file) {
 
 // checkJob writes the area of a channel into a CI workflow: the job hub-check
 // first when there is none (text null: the file ci.hub.yml), its checkout
-// reading the input ref (a name, or null) when the workflow declares one.
+// reading the input ref (a name, or null) when the workflow declares one;
+// with inputs of unknown, its checkout stays (checkoutRef).
 export function checkJob(text, area, file, ref = null) {
   const notes = []
   let lines = toLines(text ?? asset('ci.hub.yml'))
@@ -267,13 +273,20 @@ export const hubJobText = (releaseJob, dispatch) => asset(dispatch ? 'hub-dispat
 // hubJob adds the job hub to the release workflow after the job that makes
 // the release, or brings a job hub of the skill's forms to the one for the
 // workflow's inputs (dispatch: it has the input tag of workflow_dispatch); a
-// job hub written otherwise stays.
+// job hub written otherwise stays. When the inputs of workflow_dispatch are
+// written in flow style, { unknown: '<file>:<line>' }, whether it takes a tag
+// is not known: a job hub there stays as it is, and a new one runs on a tag
+// push only, each with a note.
 export function hubJob(text, releaseJob, file, dispatch = false) {
   const lines = toLines(text)
   const at = jobAt(lines, 'hub')
+  const unknown = dispatch?.unknown && `${dispatch.unknown}: the inputs of workflow_dispatch are written in flow style, which the skill does not read`
+  const byHand = 'if the workflow takes the tag to release as the input tag, give the job hub the condition and the tag of assets/hub-dispatch.job.yml, or write the inputs as a block and connect again'
   if (at < 0) {
-    return { text: fromLines(appendJob(lines, hubJobText(releaseJob, dispatch))), notes: [`${file}: the job hub added after ${releaseJob}`], changed: true }
+    const notes = [`${file}: the job hub added after ${releaseJob}`, ...(unknown ? [`${unknown}; the job hub runs on a tag push only: ${byHand}`] : [])]
+    return { text: fromLines(appendJob(lines, hubJobText(releaseJob, !unknown && dispatch))), notes, changed: true }
   }
+  if (unknown) return { text, notes: [`${unknown}; the job hub is left as it is: ${byHand}`], changed: false }
   const end = jobEnd(lines, at)
   const job = lines.slice(at, end)
   const needs = /^    needs: \[ ([A-Za-z0-9_-]+) \]$/.exec(job[1] || '')?.[1]

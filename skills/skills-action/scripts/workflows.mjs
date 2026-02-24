@@ -143,25 +143,48 @@ function readStep(lines, item) {
   return step
 }
 
+// INPUT_EVENTS are the events with inputs, as named in `on: { … }`.
+const INPUT_EVENTS = ['workflow_call', 'workflow_dispatch']
+
 // parseWorkflow returns { on: [event names], inputs: { event: [input
-// names] }, jobs: [{ id, if, steps }] }; inputs holds the events that
-// declare inputs in block style (workflow_call, workflow_dispatch).
+// names] }, unread: { event: line }, jobs: [{ id, if, steps }] }; inputs
+// holds the events that declare inputs in block style (workflow_call,
+// workflow_dispatch), unread those whose inputs are written in flow style
+// (`inputs: { tag: … }`, `workflow_dispatch: { inputs: … }`, or within `on:
+// { … }`), with the line (from 1) they are written on: not read, so not
+// known to be absent.
 export function parseWorkflow(text) {
   const lines = text.split('\n')
   const top = mapping(lines, lines.map((_, i) => i).filter((i) => !blank(lines[i]) && indentOf(lines[i]) === 0))
   const onKey = top.on || top.true
   let on = []
   const inputs = {}
+  const unread = {}
+  // a value in flow style that may hold inputs: anything but nothing, a
+  // comment, {} or null
+  const flowValue = (raw) => {
+    const v = raw.replace(/\s+#.*$/, '').trim()
+    return !!v && !v.startsWith('#') && !/^(\{\s*\}|null|~)$/.test(v)
+  }
   if (onKey) {
     const v = onKey.value.trim()
     if (v.startsWith('[')) on = v.replace(/[[\]]/g, '').split(',').map(unquote).filter(Boolean)
-    else if (v && !v.startsWith('#')) on = [unquote(v)]
+    else if (v.startsWith('{')) {
+      on = [unquote(v)]
+      for (const event of INPUT_EVENTS) if (v.includes(event) && /\binputs\b/.test(v)) unread[event] = onKey.line + 1
+    } else if (v && !v.startsWith('#')) on = [unquote(v)]
     else {
       const events = mapping(lines, children(lines, onKey.line))
       on = Object.keys(events)
-      for (const [event, { line }] of Object.entries(events)) {
+      for (const [event, { value, line }] of Object.entries(events)) {
+        if (flowValue(value)) {
+          if (/\binputs\b/.test(value)) unread[event] = line + 1
+          continue
+        }
         const body = mapping(lines, children(lines, line))
-        if (body.inputs) inputs[event] = Object.keys(mapping(lines, children(lines, body.inputs.line)))
+        if (!body.inputs) continue
+        if (flowValue(body.inputs.value)) unread[event] = body.inputs.line + 1
+        else inputs[event] = Object.keys(mapping(lines, children(lines, body.inputs.line)))
       }
     }
   }
@@ -179,5 +202,5 @@ export function parseWorkflow(text) {
       jobs.push(job)
     }
   }
-  return { on, inputs, jobs }
+  return { on, inputs, unread, jobs }
 }
