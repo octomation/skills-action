@@ -64,7 +64,13 @@ later and is installed outside the checkout, without install scripts:
 ## What it refuses
 
 A skill is the pair of its plugin and its name: the plugin is the listing's
-`pluginName`, else the folder of its `path`.
+`pluginName`, else the folder of its `path`. A bundle that the hub's
+`hugs.json` declares (see [Bundles](/vet/#bundles)) publishes every skill
+of its declaration under its name in the bundle,
+`plugins/<bundle>/skills/<name>`, and its index,
+`plugins/<bundle>/skills/<bundle>`. A copy under the name of its source is
+the same pair as its source: whichever of the two the CLI lists first, the
+other as its duplicate counts as found, with no notice.
 
 - a skill that a `plugins/<tool>/provenance.json` lists, but the CLI does
   not find, or finds anywhere but `plugins/<tool>/skills/<name>`;

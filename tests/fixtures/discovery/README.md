@@ -9,3 +9,5 @@
     await s.dispose()" <hub>
 
 The absolute path of the copy in `source` is replaced by `<hub>`. Refresh it the same way after a change of the CLI's pinned version.
+
+`bundle.listing.json` and `bundle-first.listing.json` are listings of the showcase with a bundle, `tests/fixtures/bundles/README.md`, made the same way on 2026-12-15.

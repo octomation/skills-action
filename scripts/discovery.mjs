@@ -14,7 +14,9 @@
 // that saves the listing.
 //
 // Every skill that a plugins/<tool>/provenance.json lists must be found once,
-// under plugins/<tool>/skills/<name>; nothing else may be found; a skill
+// under plugins/<tool>/skills/<name>, and so must every skill of a bundle
+// that hugs.json declares and its index, under plugins/<bundle>/skills/;
+// nothing else may be found; a skill
 // listed twice, a pluginName other than the tool, or a tool with no entry in
 // .claude-plugin/marketplace.json is a problem. A skill is the pair (plugin,
 // name): a name is unique inside its plugin only. The same name in two
@@ -25,13 +27,16 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { sameSkill } from '../schema/vet.mjs'
+import { declaredBundles, sameSkill } from '../schema/vet.mjs'
 import { MARKETPLACE, PLUGINS, isMain, provenanceSkills } from './lib.mjs'
 
 const readJSON = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
 // publishedSkills returns `<tool>/<name>` → { tool, name, path } of every
 // skill the hub publishes: a skill is the pair of its plugin and its name.
+// A bundle hugs.json declares, plugins/<bundle>/ without provenance.json,
+// publishes its skills by their names in the bundle, each with from, the
+// <plugin>:<skill> it copies, and its index, <bundle>/<bundle>.
 export function publishedSkills(hub) {
   const out = new Map()
   const dir = join(hub, PLUGINS)
@@ -40,6 +45,11 @@ export function publishedSkills(hub) {
     const prov = join(dir, tool, 'provenance.json')
     if (!existsSync(prov)) continue
     for (const name of provenanceSkills(readJSON(prov)).keys()) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` })
+  }
+  for (const [bundle, { skills }] of declaredBundles(hub)) {
+    if (!tools.includes(bundle) || existsSync(join(dir, bundle, 'provenance.json'))) continue
+    out.set(`${bundle}/${bundle}`, { tool: bundle, name: bundle, path: `${PLUGINS}/${bundle}/skills/${bundle}`, bundle })
+    for (const [name, from] of skills) out.set(`${bundle}/${name}`, { tool: bundle, name, path: `${PLUGINS}/${bundle}/skills/${name}`, bundle, from })
   }
   return out
 }
@@ -97,7 +107,13 @@ export function discovery({ hub, listing }) {
   for (const w of want.values()) byName.set(w.name, [...(byName.get(w.name) || []), w])
   const label = (w) => (byName.get(w.name).length > 1 ? `${w.tool}:${w.name}` : w.name)
   const notices = []
-  for (const [name, ws] of byName) if (ws.length > 1) notices.push(sameSkill(name, ws.map((w) => w.tool)))
+  // A copy of a skill in a bundle under its own name is no second skill of
+  // that name: the CLI lists it as a duplicate of its source, or the source
+  // as its duplicate, and they are the same pair.
+  for (const [name, ws] of byName) {
+    const apart = ws.filter((w) => !(w.from && ws.some((o) => o !== w && `${o.tool}:${o.name}` === w.from)))
+    if (apart.length > 1) notices.push(sameSkill(name, apart.map((w) => w.tool)))
+  }
   const seen = new Set()
   // covered: the published skills the CLI names as duplicates of a found
   // skill of the same name in another plugin; it lists, and installs, the

@@ -1,6 +1,6 @@
 // Bundles: plugins a showcase of skills builds with hugs bundle from the
 // skills its tools published, declared in its hugs.json. vet checks them as
-// bundles, not as tools.
+// bundles, not as tools, and discovery expects their copies.
 // tests/fixtures/bundles/state is the bundle crew over the hub state target
 // of tests/fixtures/e2e; see its README.
 
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { fieldSpan, renameSkill } from '../schema/frontmatter.mjs'
 import { duplicateKey, utf8Name, vet } from '../schema/vet.mjs'
 import { cueDir, ensureCue } from '../scripts/cue.mjs'
+import { discovery } from '../scripts/discovery.mjs'
 import { digestDir } from '../scripts/lib.mjs'
 import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
 import { applyHub } from '../skills/skills-action/scripts/revoke.mjs'
@@ -351,6 +352,30 @@ test('vet: a bundle has no tag', () => {
   assert.deepEqual(problems(root, 'strict'), [])
   git('tag', 'crew--v1.0.0')
   assert.deepEqual(problems(root, 'strict'), ['tag crew--v1.0.0: crew is a bundle of hugs.json, and a bundle has no version; delete the tag'])
+})
+
+test('discovery: the copies of a bundle are expected, whichever the skills CLI lists first', () => {
+  for (const [name, first] of [['bundle.listing.json', false], ['bundle-first.listing.json', true]]) {
+    const root = showcase()
+    if (first) {
+      // the entry of the bundle first in the marketplace: the CLI lists its copies first
+      const m = json(join(root, '.claude-plugin', 'marketplace.json'))
+      m.plugins.unshift(m.plugins.pop())
+      put(join(root, '.claude-plugin', 'marketplace.json'), m)
+    }
+    const res = discovery({ hub: root, listing: json(join(F, 'discovery', name)) })
+    assert.deepEqual(res.problems, [], name)
+    assert.deepEqual(res.notices, [], name)
+    assert.equal(res.summary, '7 skill(s) found by skills 1.9.0, 9 published, 4 marketplace entries')
+  }
+  // A listing without the bundle misses its skills.
+  const res = discovery({ hub: showcase(), listing: json(join(F, 'discovery', 'target.listing.json')) })
+  assert.deepEqual(res.problems, [
+    'crew: published at plugins/crew/skills/crew, but the skills CLI does not find it',
+    'telegram: published at plugins/crew/skills/telegram, but the skills CLI does not find it',
+    'crew:review: published at plugins/crew/skills/review, but the skills CLI does not find it',
+    'crew:sync: published at plugins/crew/skills/sync, but the skills CLI does not find it',
+  ])
 })
 
 test('renameSkill replaces only the value of name, in every form of the frontmatter', () => {
