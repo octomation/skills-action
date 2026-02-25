@@ -1,5 +1,6 @@
 export default {
   index: { title: 'All releases', theme: { toc: false, breadcrumb: false } },
+  'v0.4.3': 'v0.4.3 — Connect keeps what it cannot read.',
   'v0.4.2': 'v0.4.2 — The showcase checks the bundles it builds.',
   'v0.4.1': 'v0.4.1 — The hub jobs follow the released tag.',
   'v0.4.0': 'v0.4.0 — The gate admits publishers.',
