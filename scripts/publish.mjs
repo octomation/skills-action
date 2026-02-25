@@ -28,6 +28,7 @@
 // publish() takes a source and a hub (scripts/source.mjs, scripts/hub.mjs),
 // so the tests run it without network (tests/e2e.test.mjs).
 
+import { additions } from './project.mjs'
 import { appendFileSync } from 'node:fs'
 
 import { CueRunError, showcaseProblem, vetValue } from '../schema/contract.mjs'
@@ -368,6 +369,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
     { repo, release: releaseOf(tag, commit, rel, resolved.annotated), readme, thumb: thumbBytes },
     { channel: 'skills' },
   )
+  Object.assign(core.project, additions(core.project, repo.topics, await source.guide(commit)))
   const warnings = [...diagnostics, ...ch.warnings, ...skills.flatMap((s) => s.meta.warnings)]
   const record = assemble({
     profile: 'published',

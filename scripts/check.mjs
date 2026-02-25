@@ -161,13 +161,13 @@ export async function check(inputs, { source, hub = null, ownership = null, log 
 
   const readme = await source.file('README.md', null)
   const thumbBytes = await source.file('docs/public/thumb.png', null)
-  const { core, diagnostics } = buildCore({ repo, release: null, readme, thumb: thumbBytes }, { channel: 'skills' })
+  const { core, diagnostics } = buildCore({ repo, previewGuide: source.previewGuide ?? (() => undefined), release: null, readme, thumb: thumbBytes }, { channel: 'skills' })
   const own = diagnostics.filter((d) => !RELEASE_FIELDS.has(d.field))
   const warnings = [...own.filter((d) => d.class !== 'form-error'), ...skillWarnings]
   const formErrors = own.filter((d) => d.class === 'form-error')
   refusals.push(...formErrors.map((d) => `${d.field}: error of form (${d.code}${d.detail ? `: ${d.detail}` : ''})`))
   const topics = repo.topics || []
-  const occ = formErrors.some((d) => AXES.some((a) => d.field === `project.${a}`)) ? occupancy(topics) : null
+  const occ = formErrors.some((d) => d.field === 'project.series' || AXES.some((a) => d.field === `project.${a}`)) ? occupancy(topics) : null
 
   const preview = {
     repository_id: core.repository_id,

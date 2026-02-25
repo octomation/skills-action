@@ -1,3 +1,4 @@
+import { cardFields } from './project.mjs'
 // The record core shared by the OctoLab hubs: the release fields
 // and the project fields.
 // Pure functions of a snapshot: the API answers about the repository and
@@ -590,6 +591,7 @@ export function buildCore(input, { channel = 'skills' } = {}) {
     ...doc.diagnostics,
     ...media.diagnostics,
   ]
+  Object.assign(core.project, cardFields(core.project, repo.topics, input.guideFile, input.previewGuide, diagnostics))
   return forChannel({ core, diagnostics }, channel)
 }
 

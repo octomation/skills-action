@@ -121,11 +121,15 @@ check: OK
 `check` refuses, and fails the step, on:
 
 - an error of form in the card: two topics of one axis (`kind--`,
-  `theme--`, `family--`, `status--`), an empty value or one that is not
+  `theme--`, `family--`, `series--`, `status--`), an empty value or one that is not
   kebab-case, `kind--template` on a repository that is not a template or
   another kind on one that is, `status--archived` (the archived flag says
   that), or a `docs/public/thumb.png` that is not a PNG of 2400×1260 or
   1200×630 of at most 2 MiB;
+- a series without a family, or an invalid [guide declaration](/record/)
+  in the working copy. Use a regular `.github/hugs.json` file of at most
+  4096 bytes. Supply one or both paths relative to the HTTPS website.
+  Absolute URLs, leading slashes and parent directory segments are refused;
 - the skill contract of every skill: frontmatter, `name`, `description`,
   `metadata.tool`, `metadata.version` (and the tag to come),
   `metadata.tool-version-range`, a string for every `metadata` value, links
@@ -182,6 +186,10 @@ as it is:
 axes: kind=clii theme=dev-workflow family=octolab status=active
 info: project.kind: kind--clii is not in the values in use today (cli, app, action, service, library, research, catalog, template, site); the hubs show it as is
 ```
+
+A series appears in the preview as `project.series`. Its name is local to
+the family and has no dictionary. The preview reads `project.guides` from
+the working copy. Publication reads the file at the tagged commit.
 
 ### Topics occupancy
 

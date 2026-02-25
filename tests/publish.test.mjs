@@ -170,6 +170,7 @@ function fakeGitHub({
       return all.slice((m[2] - 1) * m[1], m[2] * m[1])
     }
     if ((m = rest.match(/^\/releases\/tags\/(.+)$/))) return source.releases[decodeURIComponent(m[1])] ?? null
+    if ((m = rest.match(/^\/git\/trees\/([a-f0-9]{40})$/))) return source.commits[m[1]] ? { tree: [], truncated: false } : null
     if ((m = rest.match(/^\/git\/trees\/([^?]+)\?recursive=1$/))) {
       const sha = decodeURIComponent(m[1])
       const files = source.commits[sha]
@@ -1394,4 +1395,51 @@ test('an empty tag is the newest stable release: a higher tag without a release,
   const none = fakeGitHub()
   none.source.releases['v0.2.0'] = { ...rel, prerelease: true }
   await assert.rejects(run(none, { tag: '' }), /no stable vX\.Y\.Z release/)
+})
+
+test('the same release can join and leave a series without changing the published skill or its history', async () => {
+  const gh = fakeGitHub({ repo: { ...REPO } })
+  await run(gh)
+  const path = 'catalog/indexit/index.json'
+  const frozen = gh.paths().filter((p) => p.startsWith('plugins/') || p.startsWith('history/'))
+  const before = frozen.map((p) => gh.text(p))
+  assert.ok(!Object.hasOwn(gh.json(path).project, 'series'))
+  assert.ok(!Object.hasOwn(gh.json(path).project, 'guides'))
+  gh.source.repo.topics = [...REPO.topics, 'series--editors']
+  await run(gh)
+  assert.equal(gh.json(path).project.series, 'editors')
+  assert.deepEqual(frozen.map((p) => gh.text(p)), before)
+  gh.source.repo.topics = REPO.topics
+  await run(gh)
+  assert.ok(!Object.hasOwn(gh.json(path).project, 'series'))
+  assert.deepEqual(frozen.map((p) => gh.text(p)), before)
+})
+
+test('publish reads guides from the release commit and refuses an incomplete tree before writing', async () => {
+  const guides = { human: 'docs/', agent: 'docs/agents/' }
+  const file = JSON.stringify({ guides })
+  const directory = 'c'.repeat(40)
+  const blob = 'd'.repeat(40)
+  for (const truncated of [true, false]) {
+    const gh = fakeGitHub()
+    const rest = gh.api.rest
+    gh.api.rest = async (method, path, body) => {
+      if (path === `/repos/${SRC}/git/trees/${SHA}`) {
+        return { truncated: false, tree: [{ path: '.github', type: 'tree', mode: '040000', sha: directory }] }
+      }
+      if (path === `/repos/${SRC}/git/trees/${directory}`) {
+        return { truncated, tree: [{ path: 'hugs.json', type: 'blob', mode: '100644', sha: blob, size: Buffer.byteLength(file) }] }
+      }
+      if (path === `/repos/${SRC}/git/blobs/${blob}`) return { sha: blob, encoding: 'base64', content: b64(file) }
+      return rest(method, path, body)
+    }
+    if (truncated) {
+      const before = gh.head()
+      await assert.rejects(run(gh), /cannot verify tree/)
+      assert.equal(gh.head(), before)
+    } else {
+      await run(gh)
+      assert.deepEqual(gh.json('catalog/indexit/index.json').project.guides, guides)
+    }
+  }
 })

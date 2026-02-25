@@ -13,6 +13,7 @@
 //   file(path, ref)   the bytes of a file at the ref, or null
 //   dir(path, ref)    Map of the files under a directory at the ref: rel → bytes
 
+import { remoteGuide, workingGuide } from './project.mjs'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
@@ -51,7 +52,9 @@ export function githubSource(rest, repository, raw = null) {
       if (list.length < 100) return all
     }
   }
+  // A release reads the declaration from a complete Git tree.
   const source = {
+    guide: (commit) => remoteGuide(rest, name, commit),
     async repo() {
       const r = await rest('GET', byId && !name ? `/repositories/${byId}` : `/repos/${name}`)
       if (!r) fail(`${repository}: repository not found`)
@@ -137,6 +140,7 @@ export function dirSource(root, api = null) {
     return api
   }
   return {
+    previewGuide: () => workingGuide(root),
     repo: () => need('the repository').repo(),
     resolveTag: (tag) => need('tags').resolveTag(tag),
     release: (tag) => need('releases').release(tag),
@@ -194,6 +198,12 @@ export function snapshotSource(root, { skills = null, overlay = null, thumb = nu
     return v ? readJSONFile(join(v, 'release.json')) : null
   }
   return {
+    previewGuide: () => workingGuide(variant(null)),
+    guide(ref) {
+      const dir = variant(ref)
+      if (!dir) fail('No snapshot for the project declaration')
+      return workingGuide(dir)
+    },
     async repo() {
       const r = readJSONFile(join(root, 'repo.json'))
       if (r.private) fail(`${r.full_name}: the repository is private`)

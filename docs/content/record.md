@@ -109,15 +109,36 @@ with a warning; only the errors of form listed in
 | `project.kind` | the topic `kind--<value>`, or `template` for a template repository; in use today: `cli`, `app`, `action`, `service`, `library`, `research`, `catalog`, `template`, `site` |
 | `project.theme` | the topic `theme--<value>`; in use today: `agents`, `dev-workflow`, `knowledge`, `productivity`, `go-toolkit`, `platform` |
 | `project.family` | the topic `family--<value>`; in use today: `octolab`, `tact`, `sparkle`, `hugs`, `lifeos` |
+| `project.series` | the optional `series--<slug>` topic within the project's family |
+| `project.guides` | one or both of `human` and `agent` from `.github/hugs.json` at the release commit, relative to `project.url` |
 | `project.status` | the topic `status--<value>`; in use today: `active`, `experimental`, `legacy`; `active` without one |
 | `project.archived`, `project.fork` | the flags of the repository |
 | `project.upstream` | the parent of a fork, `owner/name`; `null` otherwise |
 | `project.license` | the SPDX id GitHub found, never `NOASSERTION` |
 | `thumb` | `thumb.png` when `docs/public/thumb.png` at the tag is a PNG of 2400×1260 or 1200×630 of at most 2 MiB; it is copied next to the record as `catalog/<tool>/thumb.png` |
 
-The values of the axes are open: any kebab-case value is accepted, and
-[`check`](/check/#the-axes) notes one outside the values in use today. The
-channel carries `thumb`, not `icon`: a record with `icon` is invalid.
+A project can omit either field. A series groups related projects inside
+one family. The same series name in a different family names another group.
+A tool can join or leave a series when its current card is refreshed.
+Changing the guide paths takes a new release. Moving the website only
+takes a refresh of the card.
+
+For example, a tool with the website `https://example.org/tools/editor`
+and the following `.github/hugs.json` links readers to
+`https://example.org/tools/editor/docs/` and agents to
+`https://example.org/tools/editor/docs/agents/`.
+
+```json
+{"guides":{"human":"docs/","agent":"docs/agents/"}}
+```
+
+Upgrade the showcase's validator and Hugs before publishing either field.
+Older readers of contract 1 refuse the new fields. A card without them
+remains valid.
+
+[`check`](/check/#the-axes) reports unfamiliar kinds, themes, families and
+statuses. Series names are open. The channel carries `thumb` only. A record
+with `icon` is invalid.
 
 ## The fields of the channel
 

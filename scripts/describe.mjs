@@ -41,6 +41,7 @@
 // GITHUB_TOKEN (or `gh auth token`). The cards and the files of versions
 // are checked with the contract (cue) before anything is written.
 
+import { additions } from './project.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -236,6 +237,7 @@ async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, 
       { repo, release: releaseOf(tag, resolved.commit, rel && !rel.draft ? rel : null, resolved.annotated), readme, thumb: thumbBytes },
       { channel: 'skills' },
     )
+    Object.assign(core.project, additions(core.project, repo.topics, await source.guide(resolved.commit)))
     warnings.push(...diagnostics)
     const names = [...provenanceSkills(prov).keys()]
     const ordered = [tool, ...names.filter((n) => n !== tool)]

@@ -1,12 +1,14 @@
 # 📚 Skills action
 
-A GitHub Action that keeps a tool's agent skills and its card in a skills
-showcase, such as [octolab/skills](https://github.com/octolab/skills). Before
-the tag, `check` shows the card the showcase will hold; from the release,
-`publish` copies the skills into the showcase with a card built from the
-repository, in one signed commit with its own tag. The cards and the files of
-versions are facts by the contract of Hugs, which builds the pages and the
-install commands from them; a copy of its package is in `schema/hugs/`.
+Skills action checks a tool's agent skills before release and publishes
+them with a project card in a skills showcase such as
+[octolab/skills](https://github.com/octolab/skills).
+
+Before the tag, `check` previews the card. On release, `publish` copies the
+skills and the card to the showcase in one signed commit with its own tag.
+Hugs builds pages and install commands from the cards and version records.
+Its contract is in `schema/hugs/`.
+
 Documentation: <https://skills-action.octolab.org/>.
 <!-- 📚 Publish OctoLab agent skills to a skills hub. -->
 
@@ -83,10 +85,12 @@ proposes the next one. Every version is an immutable GitHub release: while the
 release exists its tag can't be moved or deleted, and the tag name can never
 be reused. The action runs on the runner's own Node.js, with no setup step.
 
-The card of the tool is never an input: its name for people, what it is, site,
-kind, theme, family, status, license, picture and slogan come from the
-repository, its release and the files at the tag. The inputs carry only what
-is specific to skills.
+The showcase builds the card from the repository, its release and the files
+at the tag. To group related tools, add a `series--<slug>` topic alongside
+`family--<family>`. To link a guide for people or agents, declare the paths
+in `.github/hugs.json` at the tag. See [the card fields](https://skills-action.octolab.org/record/).
+Upgrade both Hugs and the validator in the showcase before using either field.
+The `guide` input still sets the separate URL for the skills channel.
 
 ### Inputs of `publish` and `check`
 

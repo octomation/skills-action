@@ -13,7 +13,7 @@ import { isSkillName } from './lib.mjs'
 
 export const PLATFORMS = ['macos', 'linux', 'windows']
 export const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
-const AXES = /^(kind|theme|family|status)--/
+const AXES = /^(kind|theme|family|series|status)--/
 
 // White_Space of Unicode, for the edges and the inside of a line.
 const WS = /[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u
