@@ -131,6 +131,26 @@ a new copy of its package in `schema/hugs/`, and its tools publish again.
 the catalog's workflows are to read a record, so its outputs are part of the
 contract and a change of the record changes `inspect` with it.
 
+### The markers of the skill
+
+The hub skills keep their text in a project between markers: a block of
+`AGENTS.md`, `<!-- hub:<name> v1 -->` to `<!-- /hub:<name> -->`, and a
+region of a workflow, `# hub:<name> v1` to `# /hub:<name>`. The number in a
+marker is v1 and stays v1. This is a hard rule:
+
+- Never raise the number because the text, the form or a pin between the
+  markers changed. A skill tells an outdated block or region by what it
+  holds and rewrites it, and a project connected earlier follows by running
+  the skill again; the release note says so.
+- The number moves only when nothing else can keep an earlier release of a
+  skill from touching what a later one wrote. That is the maintainer's
+  decision: ask before the change and wait for the answer in words. It is
+  never the choice of whoever writes the code, and never a way to make a
+  migration easier.
+- The commit that raises a number says why nothing else would do. A review
+  refuses a marker above v1 that comes without that decision, and a release
+  does not go out with one.
+
 ## Releasing
 
 `cd.hub.yml` publishes a tag with the action of that tag (`uses: ./`), so
