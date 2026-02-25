@@ -62,8 +62,9 @@ npm test
 
 `ci` runs actionlint and the tests on every push and pull request, and
 monthly. It checks no catalog: a catalog checks itself, with the version of
-the action it pins. `cd` publishes the release of a version tag
-and announces it on the changelog site; see Releasing.
+the action it pins. `cd` publishes the release of a version tag;
+its job `hub` then publishes the skill and announces the release on the
+changelog site; see Releasing.
 
 `cd.docs` builds `docs/` on pull requests that touch it and deploys it to
 GitHub Pages from `main`, at the domain of `.github/settings.json` with HTTPS
@@ -241,7 +242,7 @@ hand.
    publishes the release, with the note's heading as the title and the rest
    as the body, as the action reads them; its job `hub` then publishes
    `skills/skills-action` to the hub through `cd.hub.yml`, which calls the
-   action by `./`, the code of the tag:
+   action by `./`, the code of the tag, and announces the release:
 
    ```sh
    git tag -s vX.Y.Z -F "$annotation"
@@ -252,24 +253,28 @@ hand.
    For a tag pushed before `cd` existed, or after it failed:
    `gh workflow run cd.yml -f tag=vX.Y.Z`. A tag that is already released
    is not checked again; one that is not gets the full check. A dispatched
-   `cd` runs the job `hub` with the given `tag` too; `dry-run` limits only
-   the announcement.
+   `cd` runs the job `hub` with the given `tag` too.
 6. `cd` is green: its release job checks that the release is immutable and
-   `gh release verify vX.Y.Z` passes, its job `hub` published the skill, and
-   its `changelog` job announces the release on
-   [kamil.samigullin.info](https://kamil.samigullin.info/) with
+   `gh release verify vX.Y.Z` passes, and its job `hub` published the skill
+   and announced the release: the job `changelog` of `cd.hub.yml`,
+   `hub / Changelog (<owner>/<repo>)` in the run, writes it on
+   [kamil.samigullin.info](https://kamil.samigullin.info/) and in
+   `octolab/changelog` with
    [changelog-action](https://changelog-action.octolab.org/): one record of
-   the release with the slogan, the description, `docs/public/thumb.png` and
-   a link to the note on the site. The changelog repository admits the
+   the release with the slogan, the description, `docs/public/thumb.png`,
+   a link to the note on the site and the links of the other channels of
+   the release. The changelog repository admits the
    repository of skills-action, by its id, in `PUB_CHANGELOG`; the job mints its token from the
    organization secrets `OCTOLAB_RELEASER_CLIENT_ID` and
-   `OCTOLAB_RELEASER_KEY`: without them a tag fails the job, a dispatch only
-   warns.
+   `OCTOLAB_RELEASER_KEY`: without them the job fails.
    If only the announcement failed, rerun that job alone
-   (`gh run rerun <run id> --failed`), or dispatch `cd` from `main`:
-   `gh workflow run cd.yml -f tag=vX.Y.Z`, with `-f dry-run=true` to check
-   the announcement of a released tag without writing it. A release is announced once: a
-   second run finds its record and changes nothing.
+   (`gh run rerun <run id> --failed`), or run the workflow `Hubs` from
+   `main` for the tag: `gh workflow run cd.hub.yml --ref main -f tag=vX.Y.Z`.
+   A release is announced once: a
+   second run finds its record and changes nothing. The link step runs the
+   action of the tag, and the tags before contract 1 of Hugs (v0.3.3 and
+   earlier) give a link in an older form, which the announcement refuses:
+   their announcements are written and are not run again.
 7. Nothing pins the release inside this repository: the skill's templates
    name the version only, and the skill pins the commit of its tag when it
    runs. Update the pins in the hub and the tools, or let Dependabot do it.
