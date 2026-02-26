@@ -7,7 +7,7 @@ description: "The card of a tool in a skills showcase, #SkillsRecord of the cont
 
 Every tool of a skills showcase has a record, its card,
 `catalog/<tool>/index.json`: `#SkillsRecord` of contract 1 of Hugs, the
-package copied into `schema/hugs/` of the action. Its core describes the
+package copied into `dist/schema/hugs/` of the action. Its core describes the
 project and is built from the repository, its release and the files at the
 tag, never from an input; the fields of the channel describe the skills;
 `digest` says what the card installs. The card holds facts only: no address

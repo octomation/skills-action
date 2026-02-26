@@ -29,6 +29,8 @@ const SEMVER =
 // spaces, non-ASCII and symlinked install paths, and the script then silently
 // does nothing.
 export function isMain(url) {
+  // In the CLI bundle all commands share one URL. Only the dispatcher runs them.
+  if (typeof HUGS_BUNDLED !== 'undefined' && HUGS_BUNDLED) return false
   if (!process.argv[1]) return false
   try {
     return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url))

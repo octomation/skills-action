@@ -51,7 +51,7 @@ function run(target) {
   return JSON.parse(stdout)
 }
 
-function main() {
+export function main() {
   const root = process.cwd()
   const emptyCatalog = readJSON(join(root, MARKETPLACE)).plugins.length === 0
   const targets = ['.', ...published(root).map((name) => `plugins/${name}`)]

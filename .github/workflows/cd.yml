@@ -105,6 +105,13 @@ jobs:
           command: check
           source-tag: ${{ inputs.tag || github.ref_name }}
           notes-url: https://skills-action.octolab.org/changelog/{tag}/
+      - name: Verify the tagged bundles
+        if: hashFiles('scripts/bundle.mjs') != ''
+        env:
+          GH_TOKEN: ''
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:dist
       - name: Run tests
         run: npm test
 

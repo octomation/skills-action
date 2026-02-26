@@ -6,7 +6,7 @@ description: "Check a skills showcase checkout with skills-action vet: every car
 # Vet a showcase checkout
 
 `vet` checks the files of a showcase checkout against the contract of Hugs,
-a copy of its package in `schema/hugs/`, against the inventory definitions
+a copy of its package in `dist/schema/hugs/`, against the inventory definitions
 of the action in `schema/inventory.cue`, and against each other. It reads
 files only: no token, no API. The showcase's CI runs it on every change, and
 [`describe`](/describe/) runs it on the checkout it has written.
@@ -194,13 +194,13 @@ node schema/vet.mjs ../skills
 ```
 
 The definitions also work with `cue vet` directly: `#SkillsRecord`,
-`#SkillsVersion` and `#SkillsRef` of the package in `schema/hugs/`, and
+`#SkillsVersion` and `#SkillsRef` of the package in `dist/schema/hugs/`, and
 `#Provenance`, `#Bundle`, `#BundlePlugin`, `#Plugin`, `#Marketplace` and `#Gate` (the form of
 `PUB_SKILLS`, `{"<repository id>": "owner/repo"}`) of
 `schema/inventory.cue`:
 
 ```bash
-cue vet -c -d '#SkillsRecord' schema/hugs/*.cue catalog/rocket/index.json
+cue vet -c -d '#SkillsRecord' dist/schema/hugs/*.cue catalog/rocket/index.json
 cue vet -c -d '#Plugin' schema/inventory.cue plugins/rocket/.claude-plugin/plugin.json
 ```
 

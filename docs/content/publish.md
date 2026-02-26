@@ -451,7 +451,7 @@ repository is read with `github-token`, the workflow's token by default.
    `platforms`, `guide`, `embedded`, `binary` or `mcp` is written as `null`
    (`surface` with its defaults) and reported as a warning, not refused.
 9. It checks the card with `cue vet` against `#SkillsRecord` of the package
-   in `schema/hugs/`, and the file of the version against `#SkillsVersion`;
+   in `dist/schema/hugs/`, and the file of the version against `#SkillsVersion`;
    a card or a file that does not pass is a refusal, and nothing is written.
    cue v0.18.0 is taken from `CUE_BIN` or `PATH`, or downloaded and checked
    by its sha256.

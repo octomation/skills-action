@@ -237,7 +237,7 @@ function originOf(path) {
   }
 }
 
-async function main() {
+export async function main() {
   let env = process.env
   try {
     env = envFromArgs(process.argv.slice(2), env)

@@ -493,7 +493,7 @@ function token() {
   }
 }
 
-async function main() {
+export async function main() {
   try {
     const opts = parseArgs(process.argv.slice(2))
     let sourceFor

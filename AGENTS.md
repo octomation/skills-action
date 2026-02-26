@@ -5,7 +5,7 @@ This repository is the tooling of a skills showcase, such as
 call to check, link and publish their skills, the check of a showcase
 checkout, and `describe`, the local command that fills a showcase once with
 derived cards. The cards and the files of versions are facts by the contract
-of Hugs (a copy of its package is in `schema/hugs/`); Hugs builds the pages,
+of Hugs (a copy of its package is in `dist/schema/hugs/`); Hugs builds the pages,
 the addresses and the install commands from them, so this action knows none.
 The showcase itself holds only data. Read this before changing anything.
 
@@ -18,7 +18,7 @@ scripts/attention.mjs    warnings and notices: annotations, and the block Needs 
 bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
 scripts/core.mjs         the core of a record from the repository, shared by the hubs
-scripts/project.mjs      optional series and guides, from the same Hugs revision as schema/hugs/
+scripts/project.mjs      optional series and guides, from the same Hugs revision as dist/schema/hugs/
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
@@ -32,7 +32,7 @@ scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
-schema/hugs/             the package of the contract of Hugs, a copy byte for byte: never edited here
+dist/schema/hugs/             the package of the contract of Hugs, a copy byte for byte: never edited here
 schema/contract.mjs      the number and type of the contract, cue vet of the package, the gate of hugs.json
 schema/inventory.cue     the inventory of the skills channel: provenance.json, bundle.json, plugin.json, marketplace.json
 schema/vet.mjs           checks a showcase checkout against the package and the inventory
@@ -48,9 +48,10 @@ docs/                    the site at skills-action.octolab.org; see docs/README.
 .github/scripts/pages.mjs  Pages domain check, smoke test and doctor
 ```
 
-No npm dependencies and no build: the runner runs the sources on its own
-Node.js 24, so there is no `dist/` to keep in step. Only the documentation
-site in `docs/` has npm dependencies, which the action never loads. Node 22 or later locally, with cue v0.18.0 on `PATH` (or `CUE_BIN` naming it); if it is missing, the tests download it like the action does. The skill contract, the digest and the
+The runner and CLI use committed Node.js 24 bundles in `dist/`. Run
+`npm ci` for development and `npm run build` after changing sources,
+the version or the Hugs pin. Commit the whole output, including the inventory
+and CUE schema. CI verifies it with `npm run check:dist`. Node 22 or later locally, with cue v0.18.0 on `PATH` (or `CUE_BIN` naming it); if it is missing, the tests download it like the action does. The skill contract, the digest and the
 catalog tags are defined in the catalog's `AGENTS.md`; `tests/lib.test.mjs`
 holds the digest's shared test vectors, one skill and a two-skill payload
 with a digest per folder, which tools that embed their skills compute too.
@@ -97,7 +98,7 @@ malformed file or on records of the name that disagree with it; `vet`
 refuses a record without a line or of another id; `check` says yours, free
 or held. Only removing a line frees a name: a maintainer's commit, never a
 revoke. The gate `PUB_SKILLS` never reads the file, and the contract of
-Hugs (`schema/hugs/`) does not know it.
+Hugs (`dist/schema/hugs/`) does not know it.
 
 ## Versions
 
@@ -128,7 +129,7 @@ note and tag message name each breaking part plainly, `breaking:` first.
 A change of the catalog layout or of `provenance.json` must keep reading
 what is already published: published releases are frozen. The card and the
 file of a version are those of the contract of Hugs: a new contract comes as
-a new copy of its package in `schema/hugs/`, and its tools publish again.
+a new copy of its package in `dist/schema/hugs/`, and its tools publish again.
 `inspect` is how
 the catalog's workflows are to read a record, so its outputs are part of the
 contract and a change of the record changes `inspect` with it.

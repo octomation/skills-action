@@ -152,7 +152,7 @@ export function discovery({ hub, listing }) {
   return { ok: problems.length === 0, problems, warnings, notices, summary }
 }
 
-function main() {
+export function main() {
   const [hub, path] = process.argv.slice(2)
   if (!hub || !path) {
     console.error('usage: discovery <hub checkout> <listing.json>')

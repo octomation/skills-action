@@ -10,7 +10,7 @@ import { inspect } from '../scripts/inspect.mjs'
 import { digestFiles, provenanceRecord, recordedSkills } from '../scripts/lib.mjs'
 import { REVIEW, skillFiles } from './fixtures.mjs'
 
-const action = fileURLToPath(new URL('../scripts/action.mjs', import.meta.url))
+const action = fileURLToPath(new URL('../dist/scripts/action.mjs', import.meta.url))
 const cli = fileURLToPath(new URL('../bin/octolab-skills.mjs', import.meta.url))
 const COMMIT = 'a'.repeat(40)
 

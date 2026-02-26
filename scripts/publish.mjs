@@ -602,7 +602,7 @@ export function writeOutputs(out) {
   appendFileSync(process.env.GITHUB_OUTPUT, lines.join(''))
 }
 
-async function main() {
+export async function main() {
   const env = process.env
   try {
     if (!env.CATALOG_REPOSITORY) fail('catalog-repository is required for publish; there is no default')

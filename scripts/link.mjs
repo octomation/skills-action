@@ -166,7 +166,7 @@ function hubOf(root) {
   }
 }
 
-async function main() {
+export async function main() {
   const env = process.env
   const args = process.argv.slice(2)
   try {

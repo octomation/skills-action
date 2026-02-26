@@ -33,7 +33,7 @@ neighbour, never a failed release.
 ## The link
 
 `link` prints one JSON object, `#SkillsRef` of the contract of Hugs
-(`schema/hugs/skills.cue`), writes it to `link-file` and to the output
+(`dist/schema/hugs/skills.cue`), writes it to `link-file` and to the output
 `link`. For rocket v1.2.0, with its extra skill `rocket-deploy`:
 
 ```json

@@ -50,6 +50,8 @@ jobs:
             if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
           "
 
+      - run: npm ci
+      - run: npm run check:dist
       - name: Run tests
         run: npm test
 

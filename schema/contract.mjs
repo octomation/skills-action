@@ -1,10 +1,10 @@
 // The contract of Hugs as this action holds it: the number of the package
-// copied into schema/hugs/, the type of the showcases it writes to, the cue
+// copied into dist/schema/hugs/, the type of the showcases it writes to, the cue
 // vet of a record with that package, and the gate of hugs.json, the
 // configuration of a showcase. It imports nothing outside node: vet.mjs
 // runs from this folder.
 //
-// schema/hugs/*.cue is the package of octolab/hugs, copied without a change:
+// dist/schema/hugs/*.cue is the package of octolab/hugs, copied without a change:
 // a record is checked with the definitions of its type there, #SkillsRecord,
 // #SkillsVersion, #SkillsRef and #Neighbor, never with a port of their
 // rules.
@@ -15,19 +15,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// The number of the contract the package of schema/hugs/ is.
+// The number of the contract the package of dist/schema/hugs/ is.
 export const CONTRACT = 1
 // The type of the showcases this action writes to.
 export const TYPE = 'skills'
 
-const HUGS = fileURLToPath(new URL('./hugs/', import.meta.url))
+const HUGS = fileURLToPath(new URL(
+  typeof HUGS_BUNDLED !== 'undefined' && HUGS_BUNDLED ? '../schema/hugs/' : '../dist/schema/hugs/',
+  import.meta.url,
+))
 // The files of the package, in name order.
 export const PACKAGE = readdirSync(HUGS)
   .filter((name) => name.endsWith('.cue'))
   .sort()
   .map((name) => join(HUGS, name))
 // The formats of the inventory, which the package does not hold.
-export const INVENTORY = fileURLToPath(new URL('./inventory.cue', import.meta.url))
+export const INVENTORY = fileURLToPath(new URL('../schema/inventory.cue', import.meta.url))
 
 // CueRunError: cue could not run; not a problem of the files.
 export class CueRunError extends Error {}

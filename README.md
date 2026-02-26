@@ -7,7 +7,7 @@ them with a project card in a skills showcase such as
 Before the tag, `check` previews the card. On release, `publish` copies the
 skills and the card to the showcase in one signed commit with its own tag.
 Hugs builds pages and install commands from the cards and version records.
-Its contract is in `schema/hugs/`.
+Its contract is in `dist/schema/hugs/`.
 
 Documentation: <https://skills-action.octolab.org/>.
 <!-- 📚 Publish OctoLab agent skills to a skills hub. -->
@@ -180,7 +180,7 @@ See [Describe](https://skills-action.octolab.org/describe/).
 ## 🩺 Vet a showcase checkout
 
 `vet` checks every card against `#SkillsRecord` and every file of a version
-against `#SkillsVersion` of the package in `schema/hugs/`, and the inventory
+against `#SkillsVersion` of the package in `dist/schema/hugs/`, and the inventory
 against the card: `provenance.json` and its digests, `plugin.json`,
 `marketplace.json`, the files of versions and the tags; and `ownership.yml`,
 the names the showcase holds: every plugin name with records has a line,

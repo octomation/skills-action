@@ -899,7 +899,7 @@ export function report({ problems, warnings, notices = [], summary }, write = (s
   return 0
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+export function main() {
   try {
     process.exit(report(vet(parseArgs(process.argv.slice(2)))))
   } catch (err) {
@@ -907,3 +907,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     process.exit(2)
   }
 }
+
+if (typeof HUGS_BUNDLED === 'undefined' && process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) main()

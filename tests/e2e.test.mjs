@@ -458,7 +458,7 @@ test('vet: one skill name in two plugins passes, with a notice of the skills CLI
   const files = { GITHUB_OUTPUT: join(tmp, 'output'), GITHUB_STEP_SUMMARY: join(tmp, 'summary') }
   for (const f of Object.values(files)) writeFileSync(f, '')
   const env = { PATH: [CUE_DIR, process.env.PATH].filter(Boolean).join(delimiter), ...files, RUNNER_TEMP: tmp, INPUT_COMMAND: 'vet', INPUT_PATH: root }
-  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/action.mjs', import.meta.url))], { env, encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../dist/scripts/action.mjs', import.meta.url))], { env, encoding: 'utf8' })
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /^::notice::skill review is in the plugins maintainer, reminders; the marketplace keeps them apart \(maintainer:review, reminders:review\), but/m)
   assert.doesNotMatch(r.stdout, /^::warning[^:]*::skill review/m)
