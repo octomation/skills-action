@@ -1,7 +1,7 @@
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.4.3
+        uses: octomation/skills-action@v0.4.4
         with:
           command: check
           catalog-repository: __HUB__

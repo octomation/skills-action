@@ -1,6 +1,6 @@
 ---
 title: "Ship the skill with the tool."
-description: "skills-action publishes the agent skills of a tool release to a skills showcase with a card of the tool by the contract of Hugs in one signed commit, checks the working copy before the tag and links it for the other channels. Documentation for skills-action v0.4.3."
+description: "skills-action publishes the agent skills of a tool release to a skills showcase with a card of the tool by the contract of Hugs in one signed commit, checks the working copy before the tag and links it for the other channels. Documentation for skills-action v0.4.4."
 ---
 
 import Link from 'next/link'
@@ -8,12 +8,12 @@ import { Run } from '../components/run'
 import { Journey } from '../components/journey'
 import { Reveal } from '../components/reveal'
 
-export const publishStep = 'uses: octomation/skills-action@v0.4.3\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: example/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
+export const publishStep = 'uses: octomation/skills-action@v0.4.4\nwith:\n  command: publish\n  tag: ${{ needs.tag.outputs.tag }}\n  links: ${{ needs.links.outputs.links }}\n  catalog-repository: example/skills\n  token: ${{ steps.hub-token.outputs.token }}\n  tool: maintainer\n  extra-skills: review'
 
 <div className="home sa-home">
   <section className="hero">
     <div className="hero-copy">
-      <Link className="release-pill" href="/changelog/v0.4.3/">Latest release · v0.4.3 <span aria-hidden="true">↗</span></Link>
+      <Link className="release-pill" href="/changelog/v0.4.4/">Latest release · v0.4.4 <span aria-hidden="true">↗</span></Link>
       <p className="eyebrow">A GITHUB ACTION FOR AGENT SKILLS</p>
       <h1>Ship the skill<br />with the <em>tool.</em></h1>
       <p className="hero-lead">The skill lives in the tool’s repository. Before the tag, one step checks it; on a stable release, another copies it into the skills hub with a card of the tool built from the repository, where Claude Code, Codex and the skills CLI install it.</p>
@@ -75,6 +75,6 @@ export const publishStep = 'uses: octomation/skills-action@v0.4.3\nwith:\n  comm
     </Reveal>
   </section>
 
-  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.4.3 — Connect keeps what it cannot read.</h2><p>The skill reads the inputs of a workflow written in flow style as unread, not as absent: connect leaves the job hub and the checkout of hub-check it finds as they are, and a rerun no longer brings them back to the forms of v0.4.0. Workflows that call the action change nothing.</p></div><Link className="button-primary" href="/changelog/v0.4.3/">Read the release <span aria-hidden="true">→</span></Link></section>
+  <section className="release-band"><div><p className="eyebrow">THE LATEST RELEASE</p><h2>v0.4.4 — Find related tools and their guides.</h2><p>A series groups tools within a family. Each tool can link to separate guides for people and agents. Check the links in the card preview before tagging a release.</p></div><Link className="button-primary" href="/changelog/v0.4.4/">Read the release <span aria-hidden="true">→</span></Link></section>
   <p className="scope-note">skills-action publishes the skills of a tool release to a skills showcase with a card of the tool, checks the working copy before the tag, links the tool for the other channels, vets the showcase and inspects its plugins. How to install a skill is shown by the showcase’s site, which Hugs builds from the card.</p>
 </div>

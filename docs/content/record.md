@@ -41,7 +41,7 @@ As rocket v1.2.0 of the synthetic family of the contract is published:
   "links": {
     "release": "https://github.com/acme/rocket/releases/tag/v1.2.0"
   },
-  "written_by": "octomation/skills-action@v0.4.3",
+  "written_by": "octomation/skills-action@v0.4.4",
   "project": {
     "name": "rocket",
     "title": "Rocket",
@@ -228,7 +228,7 @@ the package. As rocket v1.2.0 was published:
     "url": "https://rocket.acme.example/changelog/v1.2.0/",
     "slogan": "Launch from anywhere"
   },
-  "written_by": "octomation/skills-action@v0.4.3",
+  "written_by": "octomation/skills-action@v0.4.4",
   "ref": "rocket--v1.2.0",
   "skills": [
     "rocket"

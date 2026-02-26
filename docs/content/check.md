@@ -38,7 +38,7 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.4.3
+        uses: octomation/skills-action@v0.4.4
         with:
           command: check
           catalog-repository: example/skills
@@ -208,8 +208,8 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.4.3"
-[ -d "$d" ] || git clone --depth 1 --branch v0.4.3 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.4.4"
+[ -d "$d" ] || git clone --depth 1 --branch v0.4.4 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0
 ```
 

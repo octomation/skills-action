@@ -23,8 +23,8 @@ which its owner reviews and commits.
 From a clone of the action at its release tag, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.4.3"
-[ -d "$d" ] || git clone --depth 1 --branch v0.4.3 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.4.4"
+[ -d "$d" ] || git clone --depth 1 --branch v0.4.4 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" describe ../skills \
   --links brew.links.json --links install.links.json
 ```
@@ -56,7 +56,7 @@ chore(hub): describe 2 tool(s)
 - rocket: kept
 3 file(s) changed
 
-Described-by: octomation/skills-action@v0.4.3
+Described-by: octomation/skills-action@v0.4.4
 ```
 
 The message is a suggestion for the owner's commit. When `vet` fails, the
