@@ -374,6 +374,13 @@ test('the full migration: publish all three after describe, then vet', async () 
   const after = await describe({ root }, { sourceFor: targetSourceFor, git: noTags, log: quiet })
   assert.deepEqual(after.described.map((d) => d.action), ['kept', 'kept', 'kept'])
   assert.equal(after.changes.size, 0)
+  // Let CI run the proposed site reader and the deployed validator on
+  // exactly the publication that passed the byte comparisons above.
+  const output = process.env.SKILLS_REPLAY_DIR
+  if (output) {
+    mkdirSync(output)
+    cpSync(root, output, { recursive: true })
+  }
 })
 
 test('vet refuses the states of the showcase before describe and publish, naming the fix', async () => {

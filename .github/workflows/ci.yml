@@ -6,6 +6,12 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to verify before advancing main.
+        type: string
+        required: true
   schedule:
     - cron: 0 7 1 * * # at 07:00 on day-of-month 1, UTC
   workflow_dispatch:
@@ -27,6 +33,7 @@ jobs:
     steps:
       - name: Checkout the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
       - name: Run actionlint
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
@@ -39,6 +46,7 @@ jobs:
     steps:
       - name: Checkout the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
@@ -53,13 +61,17 @@ jobs:
       - run: npm ci
       - run: npm run check:dist
       - name: Run tests
+        env:
+          SKILLS_REPLAY_DIR: ${{ github.workspace }}/.skills-replay
         run: npm test
+      - name: Check the published skills with the proposed Hugs reader
+        uses: ./.github/actions/hugs
 
   notify:
     name: Notifying
     needs: [ lint, test ]
     runs-on: ubuntu-24.04
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.ref
       && (failure() || success())
 
     steps:
@@ -80,6 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # hub:check begin
       # hub:check:skills v1

@@ -7,6 +7,11 @@ is proven or moved into an issue.
 
 ## Watch
 
+### Dependabot updates of Hugs
+
+- [ ] On the first Hugs PR for [HUGS-99](https://github.com/octolab/hugs/issues/99), verify that CI checks the three local publications with the proposed reader. For a reader-only change expect just the bot commit on main and a closed PR.
+- [ ] On the first package change, verify the signed child, lock and bundles, vet with the pin from octolab/skills, CI on the child SHA and cleanup of the temporary branch. Inspect failures before retrying and rebase the PR if main moved.
+
 ### Dependencies of the site
 
 - [ ] **On the first Nextra release after 4.6.1** (shuding/nextra#4990): move

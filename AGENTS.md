@@ -63,8 +63,8 @@ npm test
 ```
 
 `ci` runs actionlint and the tests on every push and pull request, and
-monthly. It checks no catalog: a catalog checks itself, with the version of
-the action it pins. `cd` publishes the release of a version tag;
+monthly. CI checks a local publication with Hugs. On a shared package
+update, the validator pinned by octolab/skills checks that publication too. `cd` publishes the release of a version tag;
 its job `hub` then publishes the skill and announces the release on the
 changelog site; see Releasing.
 
