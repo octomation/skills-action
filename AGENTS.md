@@ -18,7 +18,6 @@ scripts/attention.mjs    warnings and notices: annotations, and the block Needs 
 bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
 scripts/core.mjs         the core of a record from the repository, shared by the hubs
-scripts/project.mjs      optional series and guides, from the same Hugs revision as dist/schema/hugs/
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
 scripts/check.mjs        check: the working copy before the tag, preview and refusals
 scripts/publish.mjs      publish: a released tag into the hub
@@ -28,7 +27,6 @@ scripts/link.mjs         link: #SkillsRef of a tool for the other channels; --hu
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
 scripts/hub.mjs          a hub: GitHub, or a directory with a local log of commits and tags
 scripts/github.mjs       REST and GraphQL over fetch
-scripts/cue.mjs          cue v0.18.0, downloaded and checked by sha256; the same file in every hub action
 scripts/inspect.mjs      the published record of one tool, offline
 scripts/claude-validate.mjs  claude plugin validate on a hub checkout
 skills/skills-action/    the skill: connects a repository (AGENTS.md, cd.hub.yml), revokes tools
@@ -289,3 +287,7 @@ hand.
 
 Until `cd` publishes the release, the tag is not locked: if `cd` fails, fix
 the cause and dispatch it again, or delete the tag before anyone pins it.
+
+## Updating Hugs
+
+The [shared update procedure](https://github.com/octolab/hugs/blob/main/hub/README.md#updating-a-publisher) uses the one Hugs pin in `.github/actions/hugs/action.yml`. Check uncommitted bundles with `npm run check:dist -- --working-tree`. CI also compares the committed tree.

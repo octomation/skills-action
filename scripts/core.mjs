@@ -1,12 +1,11 @@
 // Hugs owns the project fields. Skills adds release facts, media and inventory.
 import {
-  DICTIONARIES, axes, decodeReadme as decode, describe, formError, homepage, isLine,
-  length, licenseId as spdx, readme, trim, warning,
+  DICTIONARIES, decodeReadme as decode, formError, isLine,
+  length, licenseId as spdx, projectCard, trim, warning,
 } from '@octolab/hugs'
 export {
   AXIS_VALUE, DICTIONARIES, axes, clean, describe, homepage, isEmoji, isLine, isUrl as isURL, readme,
 } from '@octolab/hugs'
-import { cardFields } from './project.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -122,38 +121,18 @@ export function thumb(bytes) {
   return { thumb: 'thumb.png', diagnostics: [] }
 }
 
-// The media fields a channel carries.
-export const CHANNEL_MEDIA = {
-  vanity: ['thumb'],
-  skills: ['thumb'],
-  'homebrew-tap': ['thumb', 'icon'],
-  install: ['icon'],
-}
-
-// core.for_channel({core, diagnostics}, channel): drops the media fields the
-// channel does not carry from the core and from the diagnostics.
-export function forChannel({ core, diagnostics }, channel) {
-  const carried = CHANNEL_MEDIA[channel]
-  if (!carried) throw new Error(`unknown channel: ${channel}`)
-  const dropped = ['thumb', 'icon'].filter((field) => !carried.includes(field))
-  const out = { ...core }
-  for (const field of dropped) delete out[field]
-  return { core: out, diagnostics: diagnostics.filter((d) => !dropped.includes(d.field)) }
-}
-
 // The core of one snapshot: input is { repo, release, readme, thumb } as the
 // GitHub API and the files at the tag give it; readme and thumb are the
 // bytes of README.md and docs/public/thumb.png, or null without the file.
-export function buildCore(input, { channel = 'skills' } = {}) {
-  const carried = CHANNEL_MEDIA[channel]
-  if (!carried) throw new Error(`unknown channel: ${channel}`)
-  if (carried.includes('icon')) throw new Error(`channel ${channel} carries icon, which this package does not build`)
+export function buildCore(input) {
   const { repo, release } = input
   const rel = releaseFields(repo.full_name, release ?? null)
-  const desc = describe(repo.description ?? null)
-  const site = homepage(repo.homepage ?? null)
-  const axesOf = axes(repo.topics ?? [], repo.is_template === true)
-  const doc = readme(decodeReadme(input.readme ?? null))
+  const { project, diagnostics: notes } = projectCard({ ...repo, is_template: repo.is_template === true }, {
+    readme: input.readme == null ? null : decode(input.readme),
+    guideFile: input.guideFile,
+    previewGuide: input.previewGuide,
+  })
+  const { title, about, description, emoji, url, kind, theme, family, status, series, guides } = project
   const media = thumb(input.thumb ?? null)
   const core = {
     repository_id: repo.id,
@@ -164,39 +143,31 @@ export function buildCore(input, { channel = 'skills' } = {}) {
     slogan: rel.slogan,
     links: { release: rel.links.release },
     project: {
-      title: doc.title,
-      about: desc.about,
-      description: doc.description,
-      emoji: desc.emoji,
-      url: site.url,
-      kind: axesOf.kind,
-      theme: axesOf.theme,
-      family: axesOf.family,
-      status: axesOf.status,
+      title, about, description, emoji, url, kind, theme, family, status,
       ...flags(repo),
-      license: licenseId(repo.license).license,
+      license: typeof repo.license?.spdx_id === 'string' ? project.license : null,
+      ...(series !== undefined && { series }),
+      ...(guides !== undefined && { guides }),
     },
     thumb: media.thumb,
   }
+  const metadata = new Set(['project.emoji', 'project.about', 'project.url'])
   const diagnostics = [
     ...rel.diagnostics,
-    ...desc.diagnostics,
-    ...site.diagnostics,
-    ...axesOf.diagnostics,
-    ...doc.diagnostics,
+    ...notes.filter(({ field }) => metadata.has(field)),
+    ...notes.filter(({ field, code }) => !metadata.has(field) && code !== 'invalid-declaration'),
     ...media.diagnostics,
+    ...notes.filter((d) => d.code === 'invalid-declaration'),
   ]
-  Object.assign(core.project, cardFields(core.project, repo.topics, input.guideFile, input.previewGuide, diagnostics))
-  return forChannel({ core, diagnostics }, channel)
+  return { core, diagnostics }
 }
 
 // The core of a snapshot directory: repo.json, release.json, README.md and
 // thumb.png (the file docs/public/thumb.png at the snapshot's ref).
-export function coreFromSnapshot(dir, { channel = 'skills' } = {}) {
+export function coreFromSnapshot(dir) {
   const json = (name) => JSON.parse(readFileSync(join(dir, name), 'utf8'))
   const file = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name)) : null)
   return buildCore(
     { repo: json('repo.json'), release: json('release.json'), readme: file('README.md'), thumb: file('thumb.png') },
-    { channel },
   )
 }

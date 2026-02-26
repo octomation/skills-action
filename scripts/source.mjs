@@ -13,7 +13,7 @@
 //   file(path, ref)   the bytes of a file at the ref, or null
 //   dir(path, ref)    Map of the files under a directory at the ref: rel → bytes
 
-import { remoteGuide, workingGuide } from './project.mjs'
+import { remoteGuide, workingGuide } from '@octolab/hugs/project'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
 

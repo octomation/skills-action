@@ -7,7 +7,7 @@
 // The core comes from scripts/core.mjs; this module adds the fields of the
 // channel and the profile.
 
-import { CONTRACT, TYPE } from '../schema/contract.mjs'
+import { CONTRACT, TYPE } from './contract.mjs'
 import { parseFrontmatter } from '../schema/frontmatter.mjs'
 import { isSkillName } from './lib.mjs'
 

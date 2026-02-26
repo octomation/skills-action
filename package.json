@@ -1,7 +1,7 @@
 {
   "name": "octomation-skills-action",
   "private": true,
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Publishes the agent skills of a release, and checks a catalog",
   "license": "MIT",
   "type": "module",
@@ -14,7 +14,8 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs .github/scripts/*.test.mjs",
     "build": "node scripts/bundle.mjs",
-    "check:dist": "node scripts/bundle.mjs --check"
+    "check:dist": "node scripts/bundle.mjs --check",
+    "replay": "SKILLS_REPLAY_DIR=.skills-replay node --test --test-name-pattern='the full migration' tests/e2e.test.mjs"
   },
   "files": [
     "dist/",
@@ -22,7 +23,15 @@
     "schema/"
   ],
   "devDependencies": {
-    "@octolab/hugs": "git+https://github.com/octolab/hugs.git#3773b211dc76664b6414a56633b4854c9b93d4bc",
+    "@octolab/hugs": "git+https://github.com/octolab/hugs.git#94105dbfd6cc8d94e4054fbc55a8df307489ace1",
     "esbuild": "0.28.2"
+  },
+  "hugsBundle": {
+    "entries": {
+      "dist/schema/vet.mjs": "scripts/vet.mjs"
+    },
+    "assets": [
+      "schema/inventory.cue"
+    ]
   }
 }

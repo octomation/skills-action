@@ -44,15 +44,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
 
-      # The tests vet hub states, as in ci.
-      - name: Set up cue for the checks of a hub
-        run: |
-          node --input-type=module -e "
-            const { cueDir, ensureCue } = await import('./scripts/cue.mjs')
-            const dir = cueDir(await ensureCue())
-            if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
-          "
-
       # a release locks its tag for good: check everything before it exists
       - name: Check the tag
         id: tag
@@ -106,12 +97,20 @@ jobs:
           source-tag: ${{ inputs.tag || github.ref_name }}
           notes-url: https://skills-action.octolab.org/changelog/{tag}/
       - name: Verify the tagged bundles
-        if: hashFiles('scripts/bundle.mjs') != ''
         env:
           GH_TOKEN: ''
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check:dist
+      # The tests vet hub states, as in ci.
+      - name: Set up cue for the checks of a hub
+        run: |
+          node --input-type=module -e "
+            const { cueDir, ensureCue } = await import('@octolab/hugs/cue')
+            const dir = cueDir(await ensureCue())
+            if (dir) (await import('node:fs')).appendFileSync(process.env.GITHUB_PATH, dir + '\\n')
+          "
+
       - name: Run tests
         run: npm test
 

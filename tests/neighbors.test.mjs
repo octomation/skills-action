@@ -9,8 +9,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { vetValue } from '../schema/contract.mjs'
-import { ensureCue } from '../scripts/cue.mjs'
+import { vetValue } from '../scripts/contract.mjs'
+import { ensureCue } from '@octolab/hugs/cue'
 import { NeighborsError, neighborsOf, notesOf } from '../scripts/record.mjs'
 
 const cue = await ensureCue()

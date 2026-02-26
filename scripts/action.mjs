@@ -17,7 +17,7 @@ import { delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { annotation, ATTENTION, attentionBlock, kept, warning } from './attention.mjs'
-import { cueDir, ensureCue } from './cue.mjs'
+import { cueDir, ensureCue } from '@octolab/hugs/cue'
 
 // input reads an action input the way @actions/core does.
 const input = (name) => (process.env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] || '').trim()

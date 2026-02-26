@@ -27,7 +27,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { declaredBundles, sameSkill } from '../schema/vet.mjs'
+import { declaredBundles, sameSkill } from './vet.mjs'
 import { MARKETPLACE, PLUGINS, isMain, provenanceSkills } from './lib.mjs'
 
 const readJSON = (path) => JSON.parse(readFileSync(path, 'utf8'))

@@ -1040,7 +1040,7 @@ test('refuses a showcase without hugs.json, of another type or of no contract nu
 })
 
 test('refuses a showcase whose contract is older than the action\'s', async () => {
-  const { showcaseProblem } = await import('../schema/contract.mjs')
+  const { showcaseProblem } = await import('../scripts/contract.mjs')
   // Contract 1 is the first, so the gate is shown for an action of contract
   // 2 against a showcase that accepts 1.
   assert.match(showcaseProblem(Buffer.from(JSON.stringify(HUGS)), HUB, 2), /hugs\.json of example\/skills: the showcase accepts contract 1, and this action writes contract 2; the showcase moves to a version of Hugs that accepts it first/)

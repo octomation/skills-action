@@ -13,7 +13,6 @@ import {
   coreFromSnapshot,
   decodeReadme,
   describe,
-  forChannel,
   homepage,
   licenseId,
   readme,
@@ -27,7 +26,6 @@ const FIXTURES = process.env.CORE_FIXTURES
   : join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'core')
 const RULES = join(FIXTURES, 'rules')
 const SNAPSHOTS = join(FIXTURES, 'snapshots')
-const CHANNEL = 'skills'
 
 // Cases that disagree with the shared rules, as `<group>/<case>`: the
 // specification wins, the case is reported. Empty while every case agrees.
@@ -99,11 +97,6 @@ group('license', rules('license.json').cases, (c) =>
   check(licenseId(c.input.license), c.expected),
 )
 
-group('channels', rules('channels.json').cases, (c) => {
-  const actual = forChannel({ core: c.input.core, diagnostics: c.input.diagnostics }, c.input.channel)
-  check({ ...actual.core, diagnostics: actual.diagnostics }, { ...c.expected.core, diagnostics: c.expected.diagnostics })
-})
-
 group('readme', rules('readme/expected.json').cases, (c) => {
   const bytes = c.file === null ? null : readFileSync(join(RULES, 'readme', c.file))
   check(readme(decodeReadme(bytes)), c.expected)
@@ -141,8 +134,9 @@ group(
   snapshots(SNAPSHOTS).map((path) => ({ name: relative(SNAPSHOTS, path), path })),
   (c) => {
     const expected = JSON.parse(readFileSync(join(c.path, 'expected.json'), 'utf8'))
-    const want = forChannel(expected, CHANNEL)
-    const got = coreFromSnapshot(c.path, { channel: CHANNEL })
+    const { icon, ...core } = expected.core
+    const want = { core, diagnostics: expected.diagnostics.filter(({ field }) => field !== 'icon') }
+    const got = coreFromSnapshot(c.path)
     assert.deepStrictEqual(Object.keys(got.core), KEYS)
     assert.deepStrictEqual(Object.keys(got.core.project), PROJECT_KEYS)
     check({ ...got.core, diagnostics: got.diagnostics }, { ...want.core, diagnostics: want.diagnostics })

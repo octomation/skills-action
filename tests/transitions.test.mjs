@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { check } from '../scripts/check.mjs'
-import { CHANNEL_MEDIA, buildCore, coreFromSnapshot } from '../scripts/core.mjs'
+import { coreFromSnapshot } from '../scripts/core.mjs'
 import { decide } from '../scripts/describe.mjs'
 import { releaseOf } from '../scripts/publish.mjs'
 import { dirSource, snapshotSource } from '../scripts/source.mjs'
@@ -29,7 +29,7 @@ const OTHER_CHANNEL = {}
 // The core of a snapshot as this package builds it. The media are compared by
 // the channel of the case; icon is not built here (no channel of this package
 // carries it), so it is left out of the comparison.
-const coreOf = (snapshot) => coreFromSnapshot(join(SNAPS, snapshot), { channel: 'skills' }).core
+const coreOf = (snapshot) => coreFromSnapshot(join(SNAPS, snapshot)).core
 const withoutIcon = ({ icon, ...rest }) => rest
 
 const describeCases = json(join(RULES, 'describe.json')).cases
@@ -96,7 +96,7 @@ for (const c of previewCases) {
     assert.deepEqual(preview, want)
     assert.ok(!('links' in res.preview) && !('tag' in res.preview) && !('profile' in res.preview))
     // The media pairs only of the channel's media; icon is not built here.
-    const media = (f) => f !== 'icon' && (f !== 'thumb' || CHANNEL_MEDIA[channel].includes('thumb'))
+    const media = (f) => f !== 'icon' && (f !== 'thumb' || channel !== 'install')
     const pairs = (list) => list.filter((d) => media(d.field) && !d.field.startsWith('skills')).map((d) => `${d.field} ${d.class}`).sort()
     const got = [...res.warnings, ...res.refusals.filter((r) => / error of form /.test(r)).map((r) => ({ field: r.split(':')[0], class: 'form-error' }))]
     assert.deepEqual(pairs(got), pairs(c.expected.diagnostics))

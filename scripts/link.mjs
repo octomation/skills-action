@@ -30,7 +30,7 @@
 import { mkdirSync, readdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { CONTRACT, TYPE } from '../schema/contract.mjs'
+import { CONTRACT, TYPE } from './contract.mjs'
 import { client } from './github.mjs'
 import { compareVersions, isMain, isRepository, isSkillName, parseVersion } from './lib.mjs'
 import { PublishError, escape, latestTag, writeOutputs } from './publish.mjs'

@@ -9,8 +9,8 @@ import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { CONTRACT, PACKAGE, TYPE, showcaseProblem, vetFiles } from '../schema/contract.mjs'
-import { ensureCue } from '../scripts/cue.mjs'
+import { CONTRACT, PACKAGE, TYPE, showcaseProblem, vetFiles } from '../scripts/contract.mjs'
+import { ensureCue } from '@octolab/hugs/cue'
 import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
 
 const cue = await ensureCue()

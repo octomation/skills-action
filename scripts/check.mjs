@@ -31,7 +31,7 @@
 
 import { execFileSync } from 'node:child_process'
 
-import { showcaseProblem } from '../schema/contract.mjs'
+import { showcaseProblem } from './contract.mjs'
 import { warning } from './attention.mjs'
 import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
 import { client } from './github.mjs'
@@ -161,7 +161,7 @@ export async function check(inputs, { source, hub = null, ownership = null, log 
 
   const readme = await source.file('README.md', null)
   const thumbBytes = await source.file('docs/public/thumb.png', null)
-  const { core, diagnostics } = buildCore({ repo, previewGuide: source.previewGuide ?? (() => undefined), release: null, readme, thumb: thumbBytes }, { channel: 'skills' })
+  const { core, diagnostics } = buildCore({ repo, previewGuide: source.previewGuide ?? (() => undefined), release: null, readme, thumb: thumbBytes })
   const own = diagnostics.filter((d) => !RELEASE_FIELDS.has(d.field))
   const warnings = [...own.filter((d) => d.class !== 'form-error'), ...skillWarnings]
   const formErrors = own.filter((d) => d.class === 'form-error')

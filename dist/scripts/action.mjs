@@ -47,10 +47,10 @@ function kept(path) {
   return text2.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-// scripts/cue.mjs
+// node_modules/@octolab/hugs/record-core/cue.mjs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 var CUE_VERSION = "v0.18.0";

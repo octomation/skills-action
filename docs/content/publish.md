@@ -131,7 +131,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.4.5
+        uses: octomation/skills-action@v0.4.6
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -173,7 +173,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.4.5
+        uses: octomation/skills-action@v0.4.6
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -457,7 +457,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.4.5`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.4.6`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.

@@ -41,15 +41,14 @@
 // GITHUB_TOKEN (or `gh auth token`). The cards and the files of versions
 // are checked with the contract (cue) before anything is written.
 
-import { additions } from './project.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { CONTRACT, TYPE, vetValue } from '../schema/contract.mjs'
-import { report, vet } from '../schema/vet.mjs'
+import { CONTRACT, TYPE, vetValue } from './contract.mjs'
+import { report, vet } from './vet.mjs'
 import { buildCore } from './core.mjs'
-import { ensureCue } from './cue.mjs'
+import { ensureCue } from '@octolab/hugs/cue'
 import { client } from './github.mjs'
 import { localHub } from './hub.mjs'
 import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, provenanceSkills } from './lib.mjs'
@@ -184,7 +183,6 @@ async function historyOfVersion({ tool, version, record, source, git, publisher,
 function releaseOnly(repository, tag, rel) {
   const { core } = buildCore(
     { repo: { id: 1, full_name: repository, topics: [] }, release: releaseOf(tag, '0'.repeat(40), rel && !rel.draft && !rel.prerelease ? rel : null, true), readme: null, thumb: null },
-    { channel: 'skills' },
   )
   return { published_at: core.published_at, slogan: core.slogan, release: core.links.release }
 }
@@ -234,10 +232,8 @@ async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, 
     const readme = await source.file('README.md', resolved.commit)
     const thumbBytes = await source.file('docs/public/thumb.png', resolved.commit)
     const { core, diagnostics } = buildCore(
-      { repo, release: releaseOf(tag, resolved.commit, rel && !rel.draft ? rel : null, resolved.annotated), readme, thumb: thumbBytes },
-      { channel: 'skills' },
+      { repo, release: releaseOf(tag, resolved.commit, rel && !rel.draft ? rel : null, resolved.annotated), readme, thumb: thumbBytes, guideFile: await source.guide(resolved.commit) },
     )
-    Object.assign(core.project, additions(core.project, repo.topics, await source.guide(resolved.commit)))
     warnings.push(...diagnostics)
     const names = [...provenanceSkills(prov).keys()]
     const ordered = [tool, ...names.filter((n) => n !== tool)]

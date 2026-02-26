@@ -28,13 +28,12 @@
 // publish() takes a source and a hub (scripts/source.mjs, scripts/hub.mjs),
 // so the tests run it without network (tests/e2e.test.mjs).
 
-import { additions } from './project.mjs'
 import { appendFileSync } from 'node:fs'
 
-import { CueRunError, showcaseProblem, vetValue } from '../schema/contract.mjs'
+import { CueRunError, showcaseProblem, vetValue } from './contract.mjs'
 import { warning } from './attention.mjs'
 import { buildCore } from './core.mjs'
-import { ensureCue } from './cue.mjs'
+import { ensureCue } from '@octolab/hugs/cue'
 import { client } from './github.mjs'
 import { HubStale, githubHub } from './hub.mjs'
 import {
@@ -366,10 +365,8 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   const readme = await source.file('README.md', commit)
   const thumbBytes = await source.file('docs/public/thumb.png', commit)
   const { core, diagnostics } = buildCore(
-    { repo, release: releaseOf(tag, commit, rel, resolved.annotated), readme, thumb: thumbBytes },
-    { channel: 'skills' },
+    { repo, release: releaseOf(tag, commit, rel, resolved.annotated), readme, thumb: thumbBytes, guideFile: await source.guide(commit) },
   )
-  Object.assign(core.project, additions(core.project, repo.topics, await source.guide(commit)))
   const warnings = [...diagnostics, ...ch.warnings, ...skills.flatMap((s) => s.meta.warnings)]
   const record = assemble({
     profile: 'published',

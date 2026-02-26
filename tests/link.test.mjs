@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { vetValue } from '../schema/contract.mjs'
-import { ensureCue } from '../scripts/cue.mjs'
+import { vetValue } from '../scripts/contract.mjs'
+import { ensureCue } from '@octolab/hugs/cue'
 import { link, linksOfHub, mainOf } from '../scripts/link.mjs'
 
 const SHA = 'a'.repeat(40)
