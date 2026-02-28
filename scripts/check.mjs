@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // check: before the tag, on the publisher's working copy
-// (docs/content/check.md). It prints the preview of the card — repository_id,
+// (docs/content/docs/check.md). It prints the preview of the card — repository_id,
 // repository, project.*, thumb, the fields of the channel known before a
 // release and the digest of the main skill as it is now; no schema, type,
 // profile, written_by, neighbors, tag, sha, published_at, slogan,

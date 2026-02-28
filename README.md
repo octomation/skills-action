@@ -60,7 +60,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
 
 The step `Link skills` of the job `links` and the step `Check skills` of the
 CI job `hub-check` carry the same inputs of the channel; the whole layout is on
-the [Publish](https://skills-action.octolab.org/publish/) page. Run `Hubs`
+the [Publish](https://skills-action.octolab.org/docs/) page. Run `Hubs`
 (`cd.hub.yml`) by hand to publish again: an empty tag means the newest stable
 release, whose record is written anew; an older tag the hub published writes
 that version's file of the hub's history and leaves the card, and an older
@@ -88,7 +88,7 @@ be reused. The action runs on the runner's own Node.js, with no setup step.
 The showcase builds the card from the repository, its release and the files
 at the tag. To group related tools, add a `series--<slug>` topic alongside
 `family--<family>`. To link a guide for people or agents, declare the paths
-in `.github/hugs.json` at the tag. See [the card fields](https://skills-action.octolab.org/record/).
+in `.github/hugs.json` at the tag. See [the card fields](https://skills-action.octolab.org/docs/record/).
 Upgrade both Hugs and the validator in the showcase before using either field.
 The `guide` input still sets the separate URL for the skills channel.
 
@@ -162,7 +162,7 @@ gate and the showcase's `hugs.json` too.
 `#SkillsRef` of the contract, `{type, showcase, name, tag, skills}`, a JSON
 object in `link-file` and in the output `link`; no address and no command,
 Hugs builds them. It runs in the job `links` of `cd.hub.yml`, before any
-channel publishes. See [Link](https://skills-action.octolab.org/link/).
+channel publishes. See [Link](https://skills-action.octolab.org/docs/link/).
 
 ## 🔄 Describe a showcase, once
 
@@ -175,7 +175,7 @@ node bin/octolab-skills.mjs describe ../skills \
   --links brew.links.json --links install.links.json
 ```
 
-See [Describe](https://skills-action.octolab.org/describe/).
+See [Describe](https://skills-action.octolab.org/docs/describe/).
 
 ## 🩺 Vet a showcase checkout
 
@@ -216,7 +216,7 @@ decides and the label is for people. The first publication of a name
 claims it, in the same commit as its record; a maintainer reserves a name
 by adding its line by hand; only removing the line frees a name, and a
 revoke does not. `PUB_SKILLS` never reads it. See
-[ownership.yml](https://skills-action.octolab.org/publish/#ownershipyml).
+[ownership.yml](https://skills-action.octolab.org/docs/#ownershipyml).
 
 ## 🧭 Discovery in the hub
 
@@ -224,7 +224,7 @@ revoke does not. `PUB_SKILLS` never reads it. See
 hub publishes, offline, from a listing the CLI saved: `resolveSource` of the
 package `skills`, the discovery of `npx skills add <hub> --list`. The steps
 that save the listing are on the
-[Discovery](https://skills-action.octolab.org/discovery/) page.
+[Discovery](https://skills-action.octolab.org/docs/discovery/) page.
 
 ```yaml
 - name: Compare it with the published skills
@@ -287,7 +287,7 @@ the showcase's `ownership.yml`, which the first publication claims and only
 removing the line frees; the showcase must hold the file before v0.4.0
 publishes there. A skill name is unique inside its plugin only. `describe` takes no `--gate`,
 and `revoke.mjs` prints the command that withdraws a repository instead of
-editing the gate. See [Migrating](https://skills-action.octolab.org/migrate/).
+editing the gate. See [Migrating](https://skills-action.octolab.org/docs/migrate/).
 
 ## 🧭 Coming from v0.3.3
 
@@ -296,6 +296,6 @@ before it: the showcase needs `hugs.json`; the card has `type`, `written_by`
 and the array `neighbors`, no `publisher` and no `link`; the file of a version
 has `ref`, no `install`; `link` gives `#SkillsRef`; the job `links` gathers
 the links into an array; the command `rewrite` is gone. Every tool publishes again with this version. See
-[Migrating](https://skills-action.octolab.org/migrate/).
+[Migrating](https://skills-action.octolab.org/docs/migrate/).
 
 <p align="right">made with ❤️ for everyone by <a href="https://www.octolab.org/">OctoLab</a></p>

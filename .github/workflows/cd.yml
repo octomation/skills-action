@@ -135,9 +135,24 @@ jobs:
           done
           exit 1
 
+  docs:
+    name: Publishing the documentation
+    needs: [ release ]
+    if: ${{ !cancelled() && needs.release.result == 'success' && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Dispatch cd.docs on main
+        run: gh workflow run cd.docs.yml --repo "${GITHUB_REPOSITORY}" --ref main -f "reason=release ${TAG}"
+
   notify:
     name: Notifying
-    needs: [ release, hub ]
+    needs: [ release, docs, hub ]
     runs-on: ubuntu-24.04
     if: failure() || success()
 

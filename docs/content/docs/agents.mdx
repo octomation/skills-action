@@ -1,0 +1,37 @@
+---
+title: For coding agents
+description: How a coding agent authors SKILL.md files, checks tool-version-range compatibility and wires skills-action without mutating frozen releases.
+stop_if:
+  - condition: "The skills hub refuses publication because `PUB_SKILLS` has no key for the source repository ID."
+    action: "Stop and give the printed `gh api` organization variable command to an owner of the hub organization."
+  - condition: "The plugin name (`tool`) is already owned by another repository ID in `ownership.yml`."
+    action: "Stop and ask the user whether to choose another `tool` name or ask the hub maintainer to transfer ownership."
+  - condition: "An installed CLI tool version falls outside `metadata.tool-version-range` of `SKILL.md`."
+    action: "Stop before invoking incompatible flags; upgrade the CLI or use the skill version matching the installed binary."
+  - condition: "Any edit would raise `<!-- hub:skills v1 -->` or `# hub:skills v1` above `v1`."
+    action: "Stop immediately; hub markers remain `v1` permanently."
+---
+
+Read <RepoFile path="AGENTS.md" /> and <RepoFile path="skills/skills-action/SKILL.md" /> before editing `skills/` or `.github/workflows/`. Every page of this site publishes its Markdown twin (`index.md`) and JSON record (`index.json`) next to the HTML address, indexed by `/llms.txt`.
+
+## Check skills before tagging
+
+Validate `skills/<tool>/SKILL.md`, `metadata.version`, `metadata.summary`, `metadata.platforms` and the Hugs card locally before pushing a tag:
+
+<Pinned>
+
+```sh
+npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --hub octolab/skills --platforms "macos linux"
+```
+
+</Pinned>
+
+## Invariants to preserve
+
+- **`metadata.version` matches the release tag without `v`.** Bump `metadata.version` and `metadata.tool-version-range` in the release preparation commit before tagging.
+- **Inputs match across `Check skills`, `Link skills` and `skills`.** Keep `extra-skills`, `platforms`, `embedded` (`binary`, `mcp`, `guide`) and `catalog-repository` aligned across CI and `cd.hub.yml`.
+- **Published skills are frozen.** Modifying `SKILL.md` requires a new release version; rerunning `Hubs` refreshes only the repository card.
+
+## When to stop and ask
+
+<StopIf rules={metadata.stop_if} />

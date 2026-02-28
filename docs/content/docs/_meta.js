@@ -1,0 +1,17 @@
+export default {
+  '-- start': { type: 'separator', title: 'Onboarding' },
+  index: 'Publish from a tool',
+  connect: 'Connect a repository',
+  check: 'Check before the tag',
+  'extra-skills': 'Extra skills',
+  link: 'Link for the other hubs',
+  '-- reference': { type: 'separator', title: 'Hub & Contract' },
+  record: 'The record',
+  describe: 'Describe a hub, once',
+  vet: 'Vet a hub checkout',
+  discovery: 'Discovery in the hub',
+  inspect: 'Inspect a published plugin',
+  migrate: 'Migrating',
+  versions: 'Versions and pinning',
+  agents: 'For coding agents',
+}

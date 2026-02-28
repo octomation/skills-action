@@ -226,29 +226,34 @@ hand.
    announcement. The rest after the heading becomes the release body, and
    Dependabot quotes it in its pull requests. Add it to the site, move the
    version there and render `docs/public/thumb.png` with the new label, as
-   [docs/README.md](docs/README.md#release-notes) lists. Commit it. `main`
-   deploys the site at once, so it names the version before the tag exists:
-   push the tag right after this commit.
+   [docs/README.md](docs/README.md#release-notes) lists. Commit it locally
+   and run the Checks above, the docs build included. Keep the commit local
+   until step 5 unless step 4 needs it on `main` first (`cd.docs` keeps the
+   previous tag as `latest` and marks the new note `untagged` until the tag
+   exists).
 3. Write the tag annotation to a file outside the repository, following the
    previous tag (`git tag -l --format='%(contents)' vX.Y.W`): the heading,
    one or two sentences, lowercase imperative bullets, and
    `Release notes: docs/content/changelog/vX.Y.Z.md`.
-4. When the release changes what the hub reads or writes, pin the hub's
-   workflows on the SHA of the commit of step 2 (`@<sha> # vX.Y.Z`: the tag
-   goes on that commit) and deploy the hub first: the release publishes the
-   action's own skill there.
-5. Tag and push; `cd` checks the tag (signed and verified by GitHub, on
-   `main`, with a note and a picture that changelog-action accepts: its
-   `command: check` at the pin of the announcement), runs the tests and
-   publishes the release, with the note's heading as the title and the rest
-   as the body, as the action reads them; its job `hub` then publishes
+4. When the release changes what the hub reads or writes, push `main` first,
+   pin the hub's workflows on the SHA of the commit of step 2 (`@<sha> #
+   vX.Y.Z`: the tag goes on that commit) and deploy the hub before tagging:
+   the release publishes the action's own skill there.
+5. Tag and push (`main` and the tag together in the normal case, or the tag
+   alone when step 4 already pushed `main`); `cd` checks the tag (signed and
+   verified by GitHub, on `main`, with a note and a picture that
+   changelog-action accepts: its `command: check` at the pin of the
+   announcement), runs the tests and publishes the release, with the note's
+   heading as the title and the rest as the body, as the action reads them;
+   its job `docs` dispatches `cd.docs.yml` on `main` so the site promotes
+   the newly tagged release, and its job `hub` publishes
    `skills/skills-action` to the hub through `cd.hub.yml`, which calls the
    action by `./`, the code of the tag, and announces the release:
 
    ```sh
    git tag -s vX.Y.Z -F "$annotation"
    git tag -v vX.Y.Z
-   git push origin vX.Y.Z
+   git push --atomic origin main vX.Y.Z
    ```
 
    For a tag pushed before `cd` existed, or after it failed:

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // publish: one released tag of a tool into a skills showcase
-// (docs/content/publish.md). It writes the card and the file of the version
+// (docs/content/docs/index.md). It writes the card and the file of the version
 // by the contract of Hugs (schema/hugs/), checked with cue before anything
 // is written, and the plugin, the marketplace entry and the tag of the
 // showcase. It refuses on the showcase (hugs.json: its type and the contract

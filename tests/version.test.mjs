@@ -30,7 +30,7 @@ test('the action skill carries the version of package.json and its range', () =>
 })
 
 test('every pin of the action in docs, workflows and the skill names this version', () => {
-  const files = ['README.md', 'AGENTS.md', 'action.yml', 'skills', 'docs/content', 'docs/components', '.github/workflows']
+  const files = ['README.md', 'AGENTS.md', 'action.yml', 'skills', 'docs/site.config.mjs', 'docs/content', 'docs/landing', '.github/workflows']
     .flatMap((p) => (statSync(join(ROOT, p)).isDirectory() ? walk(join(ROOT, p)) : [join(ROOT, p)]))
     .filter((p) => !p.includes(`${join('docs', 'content', 'changelog')}`))
   const wrong = []
@@ -39,6 +39,9 @@ test('every pin of the action in docs, workflows and the skill names this versio
     const text = readFileSync(f, 'utf8').replace(/^\s*"publisher": ".*$/gm, '')
     for (const [pin] of text.matchAll(/octomation\/skills-action@v\d+\.\d+\.\d+/g)) {
       if (pin !== `octomation/skills-action@v${VERSION}`) wrong.push(`${relative(ROOT, f)}: ${pin}`)
+    }
+    for (const [pin] of text.matchAll(/github:octomation\/skills-action#v\d+\.\d+\.\d+/g)) {
+      if (pin !== `github:octomation/skills-action#v${VERSION}`) wrong.push(`${relative(ROOT, f)}: ${pin}`)
     }
     // A pin by commit names its version in the comment; no page names a commit.
     for (const [pin, ref, version] of text.matchAll(/octomation\/skills-action@(\S+) # (v\d+\.\d+\.\d+)/g)) {
