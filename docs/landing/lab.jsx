@@ -99,7 +99,7 @@ function buildProvenanceJson(skills) {
           skills: Object.fromEntries(skills.map(s => [s.id, { path: s.path, digest: s.digest }])),
         }
       : {}),
-    publisher: 'octomation/skills-action@v0.4.6',
+    publisher: 'octomation/skills-action@v0.5.0',
   }
   return `${JSON.stringify(record, null, 2)}\n`
 }

@@ -46,7 +46,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.4.6
+        uses: octomation/skills-action@v0.5.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -197,7 +197,7 @@ version.
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.4.6
+  uses: octomation/skills-action@v0.5.0
   with:
     command: vet
     mode: transition # or strict, once every tool has published with this version
@@ -228,7 +228,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.4.6
+  uses: octomation/skills-action@v0.5.0
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -242,7 +242,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.4.6
+  uses: octomation/skills-action@v0.5.0
   with:
     command: inspect
     tool: maintainer
@@ -275,7 +275,7 @@ publishes the skill itself; install it from the showcase, or copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.4.6.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.4.6/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.5.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.5.0/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.3.4
