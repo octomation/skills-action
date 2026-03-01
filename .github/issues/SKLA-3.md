@@ -1,5 +1,5 @@
 ---
-code: null
+code: SKLA-3
 id: I_kwDOVOU7GM8AAAABi0jshg
 databaseId: 6631779462
 number: 4
@@ -21,8 +21,8 @@ state: CLOSED
 stateReason: COMPLETED
 duplicateOf: null
 createdAt: 2026-11-26T17:17:08Z
-updatedAt: 2026-12-01T12:50:21Z
-lastEditedAt: null
+updatedAt: 2026-12-25T11:04:47Z
+lastEditedAt: 2026-12-25T11:04:47Z
 closedAt: 2026-12-01T12:50:21Z
 ---
 
@@ -53,13 +53,14 @@ it does not appear within a bounded time, naming that time.
 
 ## Acceptance criteria
 
-- [ ] The cause is confirmed: GitHub issues the attestation asynchronously
+- [x] The cause is confirmed: GitHub issues the attestation asynchronously
       after the release is published, or the step reads it in another way
       that races; the finding is recorded in this issue.
-- [ ] "Verify the release" retries `gh release verify` for a bounded time
+- [x] "Verify the release" retries `gh release verify` for a bounded time
       (for example every 10 s for up to 2 min) and still fails on a release
       that is not immutable or never gets an attestation.
 - [ ] The next release of the action passes `cd` on the first attempt.
+  **Deferred:** The next release v0.3.0 is immutable, but its CD run is no longer listed, so the first-attempt result cannot be verified.
 
 ## Out of scope
 

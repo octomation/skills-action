@@ -1,5 +1,5 @@
 ---
-code: null
+code: SKLA-6
 id: I_kwDOVOU7GM8AAAABmt_Jtg
 databaseId: 6893324726
 number: 11
@@ -21,8 +21,8 @@ state: OPEN
 stateReason: null
 duplicateOf: null
 createdAt: 2026-12-09T10:41:24Z
-updatedAt: 2026-12-09T12:26:26Z
-lastEditedAt: 2026-12-09T12:26:26Z
+updatedAt: 2026-12-25T11:04:44Z
+lastEditedAt: 2026-12-25T11:04:44Z
 closedAt: null
 ---
 
@@ -48,13 +48,13 @@ $ jq .schema catalog/maintainer/index.json
 - [ ] `publish` writes the card as `schema: 1` with the fields of today's `schema: 2`; `schema/record.cue` names one form of the card, and the documentation, the skill and the release note say so.
 - [ ] The check of a catalog accepts a card of `schema: 1` and refuses a card of `schema: 2` with a message that names the fix: publish again, or the one command that rewrites the card.
 - [ ] The seven cards of octolab/skills move to `schema: 1` in one commit, and the catalog site of that repository (`docs/hub/read.mjs` and its tests) reads them; its check in CI passes with the new release pinned.
-- [ ] The build of octolab/hugs expects `schema: 1` for the skills records, and its copy of the records is taken again after the move.
-- [ ] The plugins and skills the catalog serves stay the same byte for byte; only `index.json` and the files of `history/` change.
+- [x] The build of octolab/hugs expects `schema: 1` for the skills records, and its copy of the records is taken again after the move.
+- [x] The plugins and skills the catalog serves stay the same byte for byte; only `index.json` and the files of `history/` change.
 - [ ] The move lands together with the same move in vanity-action (https://github.com/octomation/vanity-action/issues/9), install-action (https://github.com/octomation/install-action/issues/11) and brew-action (https://github.com/octomation/brew-action/issues/9), so that no catalog site reads two meanings of one number.
 - [ ] The card carries its own link: `url` of the page and the commands of every way, `claude`, `codex`, `skills` and `binary` when the tool embeds the skills, each whole; `link` gives the neighbours the same commands.
-- [ ] The card carries the `digest` of what it installs, the one the provenance file holds today.
+- [x] The card carries the `digest` of what it installs, the one the provenance file holds today.
 - [ ] `history/<name>/<tag>.json` carries the command that installs that version, `claude plugin marketplace add octolab/skills#<tool>--v<X.Y.Z>` and its equivalents.
-- [ ] `check` refuses a record that is behind `plugins/` and its provenance, and names the fix.
+- [x] `check` refuses a record that is behind `plugins/` and its provenance, and names the fix.
 
 ## Out of scope
 
