@@ -32,6 +32,12 @@ const at = (level, block) => render(block, level).join('\n')
 
 const permutations = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])))
 
+test('the common block is the canonical text, verbatim', () => {
+  const canonical = new URL(import.meta.resolve('@octolab/hugs/presentation.md'))
+  const copy = new URL('../skills/skills-action/assets/presentation-block.md', import.meta.url)
+  assert.deepEqual(readFileSync(copy), readFileSync(canonical))
+})
+
 test('an empty file gets a release section with the common block and the channel block', () => {
   const { text, notes } = connect('', common, channel)
   assert.equal(text, `## Before a release\n\n${at(2, common)}\n\n${at(2, channel)}\n`)
