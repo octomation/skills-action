@@ -11,7 +11,7 @@ export const site = {
     usesNote: 'Pin <sha> to the release commit SHA and set tool to your folder under skills/<tool>/.',
     commandTemplate: true,
     param: { placeholder: '<tool>', label: 'Skill folder' },
-    command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --hub octolab/skills',
+    command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --repository-file repo.json',
     note: 'Enter your skill folder name above (or replace <tool>) before running preflight check. Admitting a new repository into PUB_SKILLS requires a showcase organization owner.',
   },
 }

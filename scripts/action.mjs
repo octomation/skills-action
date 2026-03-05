@@ -131,6 +131,27 @@ const withCue = async () => {
 }
 
 const command = input('command') || 'publish'
+const FOREIGN = {
+  check: ['catalog-repository', 'token', 'dry-run', 'links', 'link-file', 'mode', 'listing'],
+  publish: ['event-file', 'repository-file'],
+  link: ['event-file', 'repository-file'],
+  vet: ['event-file', 'repository-file'],
+  inspect: ['event-file', 'repository-file'],
+  discovery: ['event-file', 'repository-file'],
+}
+if (Object.hasOwn(FOREIGN, command)) {
+  const foreign = FOREIGN[command].filter((name) => {
+    const value = input(name)
+    if (!value) return false
+    if (name === 'dry-run' && value === 'false') return false
+    return true
+  })
+  if (foreign.length) {
+    console.error(`::error::${command} does not take the input(s): ${foreign.join(', ')}`)
+    process.exit(2)
+  }
+}
+
 const need = (...names) => {
   const missing = names.filter((name) => !input(name))
   if (!missing.length) return
@@ -138,7 +159,7 @@ const need = (...names) => {
   process.exit(2)
 }
 
-// The inputs of the channel, for check and publish.
+// The inputs of the channel, for publish and link.
 const channel = () => ({
   TOOL: input('tool'),
   EXTRA_SKILLS: input('extra-skills'),
@@ -178,13 +199,22 @@ switch (command) {
   case 'check':
     need('tool')
     run(['check'], {
-      ...channel(),
+      TOOL: input('tool'),
+      EXTRA_SKILLS: input('extra-skills'),
+      PLATFORMS: input('platforms'),
+      EMBEDDED: input('embedded'),
+      BINARY: input('binary'),
+      MCP: input('mcp'),
+      GUIDE: input('guide'),
+      CALLER_REPOSITORY: process.env.GITHUB_REPOSITORY || '',
+      CALLER_REPOSITORY_ID: process.env.GITHUB_REPOSITORY_ID || '',
       // The tag to come: the input, else the pushed tag on a tag push; off
       // a tag, none.
       SOURCE_TAG: input('tag') || (process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME || '' : ''),
       HUB_PATH: resolve(input('path') || '.'),
-      CATALOG_REPOSITORY: input('catalog-repository'),
-      CATALOG_TOKEN: input('token'),
+      EVENT_FILE: input('event-file'),
+      REPOSITORY_FILE: input('repository-file'),
+      SKILLS_ACTION_STDIN: '0',
     })
     break
   case 'discovery':

@@ -308,8 +308,9 @@ test('no release workflow: the minimal cd.yml; no CI on pull requests: ci.hub.ym
   assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.hub.yml'].map((f) => wfText(repo, f)), before)
   const ci = wfText(repo, 'ci.hub.yml')
   assert.ok(ci.startsWith(ASSETS('ci.hub.yml').split('      # hub:check end')[0]))
-  // check names the showcase of the job skills: ownership.yml says there whether the plugin name is free
-  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
+  // check uses event-file and omits catalog-repository (zero-network check)
+  assert.match(ci, /# hub:check:skills v1\n[\s\S]*          command: check\n          event-file: \$\{\{ github\.event_path \}\}\n          tool: mytool\n[\s\S]*# \/hub:check:skills\n      # hub:check end\n$/)
+  assert.doesNotMatch(ci, /catalog-repository/)
 })
 
 test('the areas of other channels stay; ours goes in the order of the channels; a newer one is left', () => {
@@ -507,20 +508,20 @@ test('the check command connect prints carries the options of the connection', (
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
   const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
   const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
-  assert.equal(line(all), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --hub octolab/skills`)
-  // false is the default and is left out; --repository given wins over origin; the showcase is named for ownership.yml.
+  assert.equal(line(all), `  gh api repos/acme/mytool | node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --repository-file -`)
+  // false is the default and is left out; --repository given wins over origin; no --hub flag.
   const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
-  assert.equal(line(plain), `  node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --hub acme/skills`)
+  assert.equal(line(plain), `  gh api repos/acme/other | node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --repository-file -`)
 })
 
-test('the area Check skills of v0.4.0 gains the showcase of the job skills, in place, once', () => {
-  const v040 = '      # hub:check:skills v1\n      - name: Check skills\n        if: ${{ !cancelled() }}\n        uses: octomation/skills-action@v0.4.0\n        with:\n          command: check\n          tool: mytool\n      # /hub:check:skills\n'
-  const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v040}      # hub:check end\n`
-  const next = ASSETS('check.region.yml').replace('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
-  assert.match(next, /          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n/)
+test('the area Check skills of v0.5.0 drops catalog-repository and gains event-file, in place, once', () => {
+  const v050 = '      # hub:check:skills v1\n      - name: Check skills\n        if: ${{ !cancelled() }}\n        uses: octomation/skills-action@v0.5.0\n        with:\n          command: check\n          catalog-repository: octolab/skills\n          tool: mytool\n      # /hub:check:skills\n'
+  const ci = `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n      # hub:check begin\n${v050}      # hub:check end\n`
+  const next = ASSETS('check.region.yml').replace('__INPUTS__', '          tool: mytool\n')
+  assert.match(next, /          command: check\n          event-file: \$\{\{ github\.event_path \}\}\n          tool: mytool\n/)
   const r = checkJob(ci, next, 'ci.yml')
   assert.ok(r.text.includes(next), r.text)
-  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*\+           catalog-repository: octolab\/skills/)
+  assert.match(r.notes.join('\n'), /the area of skills replaced:[\s\S]*-           catalog-repository: octolab\/skills[\s\S]*\+           event-file: \$\{\{ github\.event_path \}\}/)
   assert.equal(checkJob(r.text, next, 'ci.yml').changed, false)
 })
 
@@ -604,7 +605,7 @@ test('v0.4.0 with a dispatch of the tag: the job hub publishes on it, hub-check 
   const ci = wfText(repo, 'ci.yml')
   assert.ok(ci.startsWith(CALLED), 'the text before the job hub-check stays')
   assert.match(ci, /        with:\n          ref: \$\{\{ inputs\.ref \}\}\n          persist-credentials: false\n      # hub:check begin\n/)
-  assert.match(ci, /          command: check\n          catalog-repository: octolab\/skills\n          tool: mytool\n/)
+  assert.match(ci, /          command: check\n          event-file: \$\{\{ github\.event_path \}\}\n          tool: mytool\n/)
   assert.match(out, /ci\.yml: the checkout of the job hub-check reads the ref of the input ref:\n\+           ref: \$\{\{ inputs\.ref \}\}/)
   lint(t, repo)
   // Again: nothing changes.
@@ -621,7 +622,7 @@ test('v0.4.0 without a tag input: the jobs hub and hub-check stay as v0.4.0 wrot
   const out = connectOnce(repo)
   assert.equal(wfText(repo, 'cd.yml'), v040.cd)
   assert.equal(V040_HUB, ASSETS('hub.job.yml').replaceAll('__JOB__', 'release'), 'the job hub without a tag input is the text of v0.4.0')
-  assert.equal(wfText(repo, 'ci.yml'), v040.ci.replace('          command: check\n', '          command: check\n          catalog-repository: octolab/skills\n'))
+  assert.equal(wfText(repo, 'ci.yml'), v040.ci.replace('          command: check\n', '          command: check\n          event-file: ${{ github.event_path }}\n'))
   assert.doesNotMatch(out, /job hub|checkout of the job hub-check/)
   lint(t, repo)
   assert.match(connectOnce(repo), /nothing to change/)
@@ -644,7 +645,7 @@ test('a fresh connection with a dispatch of the tag writes the job hub for it, a
 })
 
 test('the checkout of hub-check: an input gone drops its ref, both inputs or a step by hand are left with a note', () => {
-  const area = ASSETS('check.region.yml').replace('__HUB__', 'octolab/skills').replace('__INPUTS__', '          tool: mytool\n')
+  const area = ASSETS('check.region.yml').replace('__INPUTS__', '          tool: mytool\n')
   const job = (checkout) => `on: pull_request\njobs:\n  hub-check:\n    runs-on: x\n    steps:\n${checkout}      # hub:check begin\n${area}      # hub:check end\n`
   const withRef = V040_CHECKOUT.replace('        with:\n', '        with:\n          ref: ${{ inputs.tag }}\n')
   // The workflow no longer declares the input: the ref of the event, no undeclared input.

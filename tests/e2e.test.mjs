@@ -21,7 +21,7 @@ import { describe, parseArgs, run } from '../scripts/describe.mjs'
 import { localHub } from '../scripts/hub.mjs'
 import { publish } from '../scripts/publish.mjs'
 import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
-import { dirSource, snapshotIndex, snapshotSource } from '../scripts/source.mjs'
+import { snapshotIndex, snapshotSource } from '../scripts/source.mjs'
 
 const F = fileURLToPath(new URL('./fixtures', import.meta.url))
 const SNAPS = process.env.CORE_FIXTURES ? join(process.env.CORE_FIXTURES, 'snapshots') : join(F, 'core', 'snapshots')
@@ -494,10 +494,8 @@ const RELEASE_ONLY = ['schema', 'type', 'profile', 'written_by', 'neighbors', 't
 for (const tool of TOOLS) {
   test(`check on the working copy of ${tool} prints the preview of its record`, async () => {
     const { p, wc } = workingCopy(tool)
-    // The working copy stands for the showcase: its hugs.json and its gate.
-    writeFileSync(join(wc, 'hugs.json'), readFileSync(join(E2E, 'hub', 'base', 'hugs.json')))
-    const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
-    const res = await check({ catalog: HUB, tool, ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), hub, log: quiet })
+    const repo = await p.source.repo()
+    const res = check({ path: wc, repo, tool, ...p.pj.inputs, tag: p.tag, callerRepository: repo.full_name, callerId: String(p.id) })
     assert.deepEqual(res.refusals, [])
     const expected = json(join(p.P, 'expected.json'))
     for (const k of RELEASE_ONLY) delete expected[k]
@@ -506,50 +504,32 @@ for (const tool of TOOLS) {
   })
 }
 
-test('check asks the showcase whether publish would be admitted: the gate by id, the plugin name by ownership.yml', async () => {
+test('check cross-checks repository identity and reads working-copy .github/hugs.json with zero network', async () => {
   const { p, wc } = workingCopy('indexit')
-  writeFileSync(join(wc, 'hugs.json'), readFileSync(join(E2E, 'hub', 'base', 'hugs.json')))
-  const source = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
-  const inputs = { catalog: HUB, tool: 'indexit', ...p.pj.inputs, tag: p.tag, callerId: String(p.id) }
-  const other = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ 325270885: 'octomation/maintainer' }) } })
-  assert.deepEqual((await check(inputs, { source, hub: other, log: quiet })).refusals, ['PUB_SKILLS: octopot/indexit (1230552290) is not admitted to publish'])
-  const old = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ indexit: 1230552290 }) } })
-  assert.deepEqual((await check(inputs, { source, hub: old, log: quiet })).refusals, ['PUB_SKILLS: a key is not a repository id; the gate is {"<repository id>": "owner/repo"}'])
-  // Admitted, by its id; a value of another name is a warning of the gate only.
-  const notes = []
-  const renamed = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify({ 1230552290: 'octopot/indexit-old' }) } })
-  assert.deepEqual((await check(inputs, { source, hub: renamed, log: (l) => notes.push(l) })).refusals, [])
-  assert.ok(notes.some((n) => /^::warning title=PUB_SKILLS::PUB_SKILLS: the value of the key of octopot\/indexit is not its owner\/repo/.test(n)), notes.join('\n'))
-  // Where the plugin name stands in ownership.yml: no file, or one that cannot
-  // be read, is a titled warning, never a silent pass.
-  const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
-  const said = async (h, ownership) => {
-    const lines = []
-    const res = await check(inputs, { source, hub: h, ownership, log: (l) => lines.push(l) })
-    return { refusals: res.refusals, lines: lines.filter((l) => /ownership\.yml|: yours$|: free, /.test(l)) }
-  }
-  assert.deepEqual(await said(hub), { refusals: [], lines: ['::warning title=ownership.yml::octolab/skills: ownership.yml is missing; every showcase holds its names in it'] })
-  const broken = { ...hub, read: async (path) => (path === 'ownership.yml' ? Promise.reject(new Error('GET: 500')) : hub.read(path)) }
-  assert.deepEqual(await said(broken), { refusals: [], lines: ['::warning title=ownership.yml::not checked: ownership.yml of octolab/skills is not readable'] })
-  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"1230552290": "octopot/indexit"}\n')
-  assert.deepEqual(await said(hub), { refusals: [], lines: ['ownership.yml: indexit: yours'] })
-  writeFileSync(join(wc, 'ownership.yml'), 'maintainer: {"325270885": "octomation/maintainer"}\n')
-  assert.deepEqual(await said(hub), { refusals: [], lines: ['ownership.yml: indexit: free, claimed by the first publication; a maintainer can reserve it now'] })
-  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"325270885": "octomation/maintainer"}\n')
-  assert.deepEqual(await said(hub), { refusals: ['indexit: held by octomation/maintainer (repository 325270885)'], lines: [] })
-  writeFileSync(join(wc, 'ownership.yml'), 'indexit: {"325270885": "octomation/maintainer"}')
-  assert.deepEqual((await said(hub)).refusals, ['ownership.yml:1: expected <name>: {"<repository id>": "owner/repo"}'])
-  // Without a token: the reader of the public file, given to check.
-  assert.deepEqual(await said(null, async () => ({ text: 'indexit: {"1230552290": "octopot/indexit"}\n' })), { refusals: [], lines: ['ownership.yml: indexit: yours'] })
-  assert.deepEqual(await said(null, async () => ({ unreadable: 'not checked: ownership.yml of octolab/skills is not readable' })), { refusals: [], lines: ['::warning title=ownership.yml::not checked: ownership.yml of octolab/skills is not readable'] })
-  assert.deepEqual(await said(null, async () => ({ missing: 'octolab/skills: ownership.yml is missing; every showcase holds its names in it' })), { refusals: [], lines: ['::warning title=ownership.yml::octolab/skills: ownership.yml is missing; every showcase holds its names in it'] })
+  const repo = await p.source.repo()
+  const base = { path: wc, repo, tool: 'indexit', ...p.pj.inputs, tag: p.tag }
+  const badRepo = check({ ...base, callerRepository: 'octopot/other' })
+  assert.deepEqual(badRepo.refusals, ['octopot/indexit does not match repository octopot/other'])
+  const badId = check({ ...base, callerId: '999' })
+  assert.deepEqual(badId.refusals, ['octopot/indexit has id 1230552290, but the workflow runs in repository 999'])
+  // Valid working-copy .github/hugs.json adds project.guides; invalid refuses.
+  mkdirSync(join(wc, '.github'), { recursive: true })
+  writeFileSync(join(wc, '.github', 'hugs.json'), JSON.stringify({ guides: { human: 'docs/', agent: 'docs/agents/' } }))
+  const guided = check(base)
+  assert.deepEqual(guided.refusals, [])
+  assert.deepEqual(guided.preview.project.guides, { human: 'docs/', agent: 'docs/agents/' })
+  writeFileSync(join(wc, '.github', 'hugs.json'), JSON.stringify({ guides: { human: '../escape' } }))
+  const invalidGuide = check(base)
+  assert.equal(invalidGuide.ok, false)
+  assert.ok(invalidGuide.refusals.some((r) => r.includes('invalid-declaration')))
 })
 
 test('check refuses an error of form and prints the occupancy of topics first', async () => {
   const { p, wc } = workingCopy('reminders')
-  const own = (await p.source.repo()).topics
+  const repo = await p.source.repo()
+  const own = repo.topics
   const topics = [...own, 'kind--cli', ...Array.from({ length: 19 - own.length }, (_, i) => `t${i}`)]
-  const res = await check({ catalog: HUB, tool: 'reminders', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: topics })), log: quiet })
+  const res = check({ path: wc, repo: { ...repo, topics }, tool: 'reminders', ...p.pj.inputs })
   assert.equal(res.ok, false)
   assert.ok(res.refusals.some((r) => r.startsWith('project.kind: error of form')))
   assert.equal(res.occupancy.used, 20)
@@ -562,12 +542,10 @@ test('check refuses an error of form and prints the occupancy of topics first', 
 
 test('check refuses what publish would write as null, and a version off the tag', async () => {
   const { p, wc } = workingCopy('indexit')
+  const repo = await p.source.repo()
   const skill = join(wc, 'skills', 'indexit', 'SKILL.md')
   writeFileSync(skill, readFileSync(skill, 'utf8').replace(/  summary: .*\n/, '  summary: "two  spaces"\n'))
-  const res = await check(
-    { tool: 'indexit', ...p.pj.inputs, platforms: 'beos', guide: 'http://x', tag: 'v0.5.0' },
-    { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), log: quiet },
-  )
+  const res = check({ path: wc, repo, tool: 'indexit', ...p.pj.inputs, platforms: 'beos', guide: 'http://x', tag: 'v0.5.0' })
   const text = res.refusals.join('\n')
   assert.match(text, /platforms: input platforms must name/)
   assert.match(text, /guide: input guide must be an https URL/)
@@ -752,26 +730,27 @@ test('vet refuses a root that does not exist instead of passing an empty hub', (
 
 test('check refuses a prerelease metadata.version with no tag given', async () => {
   const { p, wc } = workingCopy('indexit')
+  const repo = await p.source.repo()
   const skill = join(wc, 'skills', 'indexit', 'SKILL.md')
   writeFileSync(skill, readFileSync(skill, 'utf8').replace(/version: "0\.4\.2"/, 'version: "0.4.3-rc.1"').replace(/tool-version-range: ".*"/, 'tool-version-range: "=0.4.3-rc.1"'))
-  const res = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics })), log: quiet })
+  const res = check({ path: wc, repo, tool: 'indexit', ...p.pj.inputs })
   assert.match(res.refusals.join('\n'), /metadata\.version 0\.4\.3-rc\.1: prereleases are not published to the hub/)
 })
 
 test('check refuses skills of differing versions and warns on platforms off the tool', async () => {
   const { p, wc } = workingCopy('maintainer')
+  const repo = await p.source.repo()
   const review = join(wc, 'skills', 'review', 'SKILL.md')
   const main = join(wc, 'skills', 'maintainer', 'SKILL.md')
   writeFileSync(review, readFileSync(review, 'utf8').replace('version: "0.6.2"', 'version: "0.6.3"').replace('">=0.6.2 <0.7.0"', '">=0.6.3 <0.7.0"').replace('  version: "0.6.3"', '  platforms: "macos linux windows"\n  version: "0.6.3"'))
-  const src = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
-  const res = await check({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs, platforms: 'macos' }, { source: src, log: quiet })
+  const res = check({ path: wc, repo, tool: 'maintainer', ...p.pj.inputs, platforms: 'macos' })
   assert.match(res.refusals.join('\n'), /metadata\.version differs between the skills \(maintainer 0\.6\.2, review 0\.6\.3\)/)
   const w = res.warnings.map((x) => `${x.field} ${x.code}`)
   assert.ok(w.includes('skills[0].platforms platforms-main'), w.join('\n'))
   assert.ok(w.includes('skills[1].platforms platforms-extra'), w.join('\n'))
   // No range at all is named as missing.
   writeFileSync(main, readFileSync(main, 'utf8').replace(/  tool-version-range: .*\n/, ''))
-  const again = await check({ catalog: HUB, tool: 'maintainer', ...p.pj.inputs }, { source: src, log: quiet })
+  const again = check({ path: wc, repo, tool: 'maintainer', ...p.pj.inputs })
   assert.match(again.refusals.join('\n'), /metadata\.tool-version-range: required/)
 })
 
@@ -819,21 +798,18 @@ test('vet checks the history: the contract of a version file, its name and repos
   assert.deepEqual(vet({ hub: none }).problems, ['catalog/indexit/index.json: version v0.4.2 without its file history/indexit/v0.4.2.json; publish indexit again'])
 })
 
-test('check needs no showcase: it previews the facts of the card, no address and no command; with one it reads its hugs.json', async () => {
+test('check needs no showcase: it previews the facts of the card, no address and no command, with zero network', async () => {
   const { p, wc } = workingCopy('indexit')
-  const src = dirSource(wc, snapshotSource(p.snap, { overlay: p.pj.topics }))
-  const none = await check({ tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
+  const repo = await p.source.repo()
+  const none = check({ path: wc, repo, tool: 'indexit', ...p.pj.inputs })
   assert.deepEqual(none.refusals, [])
   assert.equal(Object.hasOwn(none.preview, 'link'), false)
-  const named = await check({ catalog: 'acme/skills', tool: 'indexit', ...p.pj.inputs }, { source: src, log: quiet })
-  assert.deepEqual(named.refusals, [])
-  assert.deepEqual(named.preview, none.preview)
-  // With a token for the showcase, its hugs.json and its gate, as publish reads them.
-  const hub = localHub(wc, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
-  const bare = await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, hub, log: quiet })
-  assert.deepEqual(bare.refusals.map((r) => r.replace(/^.* has no hugs\.json/, '<showcase> has no hugs.json')), ['<showcase> has no hugs.json at its root, so it takes no records of contract 1; its owner adds the file, or the publisher names another showcase'])
-  writeFileSync(join(wc, 'hugs.json'), JSON.stringify({ schema: 1, type: 'brew', site: 'https://brew.example.org' }))
-  assert.match((await check({ catalog: HUB, tool: 'indexit', ...p.pj.inputs }, { source: src, hub, log: quiet })).refusals.join('\n'), /a showcase of type "brew"/)
+  // check reads neither showcase hugs.json nor ownership.yml
+  const repPath = join(wc, 'repo.json')
+  writeFileSync(repPath, JSON.stringify(repo))
+  const fromFile = check({ path: wc, repositoryFile: 'repo.json', tool: 'indexit', ...p.pj.inputs })
+  assert.deepEqual(fromFile.refusals, [])
+  assert.deepEqual(fromFile.preview, none.preview)
 })
 
 test('describe leaves a published card of the contract before to its publisher, and needs no gate for it', async () => {

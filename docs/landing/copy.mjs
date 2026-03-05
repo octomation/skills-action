@@ -23,7 +23,7 @@ export const copy = {
 
   sequence: {
     title: 'Checked on PRs. Frozen on tag.',
-    lead: 'Runs the same SKILL.md frontmatter and ownership validator read-only on pull requests and during release publication.',
+    lead: 'Runs SKILL.md frontmatter validation offline on pull requests and enforces PUB_SKILLS and ownership.yml on release publication.',
     modes: [
       {
         name: 'Release publish',
@@ -40,11 +40,11 @@ export const copy = {
         name: 'PR preflight',
         template: true,
         templateLabel: 'Template · enter your skill folder or replace <tool>',
-        command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --hub octolab/skills',
+        command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --repository-file repo.json',
         steps: [
           { gate: 'frontmatter', note: 'validates name, version, tool-version-range, summary, and platforms' },
-          { gate: 'ownership', note: 'checks whether plugin name is yours, free, or held in ownership.yml' },
-          { gate: 'card preview', note: 'validates README, topics, thumb.png, and icon.svg before tagging' },
+          { gate: 'local inputs', note: 'validates event-file or repository-file JSON with zero network calls' },
+          { gate: 'card preview', note: 'validates README, topics, thumb.png, and .github/hugs.json before tagging' },
         ],
       },
       {

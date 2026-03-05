@@ -21,7 +21,8 @@ branding:
 inputs:
   command:
     description: >-
-      check: the working copy, in CI and before the release tag. publish: the
+      check: pure, zero-network preview of the working copy from explicit
+      local JSON inputs, in CI and before the release tag. publish: the
       released tag, into the showcase; again for a tag already published, it
       writes the card anew. link: the link of this channel for the other
       channels of the release, one JSON object #SkillsRef in link-file. vet:
@@ -33,6 +34,19 @@ inputs:
       a showcase checkout publishes, offline.
     required: false
     default: publish
+  event-file:
+    description: >-
+      check only: path to a GitHub Actions event payload JSON file, e.g.
+      github.event_path, whose top-level .repository object supplies
+      the repository metadata. Mutually exclusive with repository-file; check
+      requires one of the two and does not fall back to GITHUB_EVENT_PATH.
+    required: false
+  repository-file:
+    description: >-
+      check only: path to a bare GitHub repository JSON object file, e.g.
+      the output of gh api repos/<owner>/<repo>. Mutually exclusive with
+      event-file; check requires one of the two.
+    required: false
   tool:
     description: >-
       check, publish, link, inspect. The name of
@@ -79,17 +93,13 @@ inputs:
       publish and link, required there: the showcase, owner/name; there is no
       default. publish writes there only when its hugs.json names the type
       skills and a contract not older than this action's; link names it as
-      the showcase of the link. check: optional, to say where the plugin
-      name stands in the showcase's ownership.yml (yours, free or held),
-      and with token to check its gate PUB_SKILLS (does it admit this
-      repository?).
+      the showcase of the link. Not accepted by check.
     required: false
   token:
     description: >-
-      publish: a token with contents write access to the showcase and
+      publish only: a token with contents write access to the showcase and
       variables read for its gate PUB_SKILLS, which admits this repository
-      by its id. check: optional, with catalog-repository, to check the gate
-      too, and to read ownership.yml of a private showcase.
+      by its id. Not accepted by check.
     required: false
   tag:
     description: >-
@@ -124,7 +134,10 @@ inputs:
     required: false
     default: ''
   github-token:
-    description: check, publish, link. Token that reads the tool repository and its release; the workflow's own token by default.
+    description: >-
+      publish and link. Token that reads the tool repository and its release;
+      the workflow's own token by default. Ignored by check, which needs no
+      token and makes zero network calls.
     required: false
     default: ${{ github.token }}
   path:
@@ -135,13 +148,13 @@ inputs:
     default: .
   mode:
     description: >-
-      vet. transition (default) accepts, under a derived card, the inventory
-      an old pin of the publisher wrote (plugin.json and the entry of
-      marketplace.json off the rule) as warnings, and a tag not yet in the
+      vet only. transition (default) accepts, under a derived card, the
+      inventory an old pin of the publisher wrote (plugin.json and the entry
+      of marketplace.json off the rule) as warnings, and a tag not yet in the
       checkout; strict accepts the rule only, once every tool has published
       with this version. A record of the contract before is refused in both.
+      Not accepted by check.
     required: false
-    default: transition
   listing:
     description: >-
       discovery. Path of the saved listing of the skills CLI: resolveSource of

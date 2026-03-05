@@ -39,13 +39,11 @@ showcase, from the root of the tool's repository, and name the showcase,
    [The gate](/publish/#the-gate));
 5. runs [`check`](/check/) on the working copy and explains what the project
    lacks: `connect.mjs` prints the command with every option of the
-   connection, `--extra-skills`, `--platforms`, `--embedded`, `--binary`,
-   `--mcp`, `--guide` and `--repository` (given, or read from the origin),
-   and `--hub`: `check` then says whether the plugin name is yours, free or
-   held in the showcase's [`ownership.yml`](/publish/#ownershipyml), read
-   without a token when the showcase is public. A free name is claimed by
-   the first publication; a maintainer of the showcase can reserve it now
-   with its line.
+   connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`,
+   `--mcp`, `--guide`, `--repository`) piping `gh api repos/<owner>/<repo>`
+   into `--repository-file -`. `check` itself is pure and makes zero network
+   calls; `PUB_SKILLS` admission and [`ownership.yml`](/publish/#ownershipyml)
+   name ownership are enforced by `publish` and `vet`.
 
 It changes only `AGENTS.md`, the workflow files and the metadata of the
 skills, never reads or prints a secret or the value of `PUB_SKILLS`, and
@@ -62,7 +60,7 @@ order:
 | :-- | :-- | :-- |
 | `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/), with `catalog-repository`, `tool` and `extra-skills`; it writes `.hub-links/skills.json` |
 | `# hub:publish:skills v1` | between `# hub:publish begin` and `end` of `cd.hub.yml` | the job `skills`: the App token and [`publish`](/publish/) |
-| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), with `catalog-repository` for `ownership.yml` |
+| `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), with `event-file: ${{ github.event_path }}` (zero-network) |
 
 The skeleton of `cd.hub.yml`, outside the areas, gathers the files of
 `.hub-links/` of every channel into one array with `jq -c -s '.'` (no file,
@@ -72,11 +70,11 @@ an object by channel, is replaced in an existing file; a step of another
 form is refused, naming its line.
 
 The areas call the action pinned to the commit of the skill's own version,
-v0.5.0, with the version in a comment: the skill names its version only
+v0.6.0, with the version in a comment: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
 Without network, or before the tag exists, it pins the tag, marked on the
-same line, `@v0.5.0 # pin: sha after release`, with a note, and the next
+same line, `@v0.6.0 # pin: sha after release`, with a note, and the next
 run with network pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
@@ -197,9 +195,9 @@ tool's skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
 release. Without a showcase, copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.5.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.5.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.0/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its
-`metadata.tool-version-range` is `>=0.5.0 <0.6.0`: the skill writes workflows
+`metadata.tool-version-range` is `>=0.6.0 <0.7.0`: the skill writes workflows
 for that series.

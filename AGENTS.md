@@ -19,9 +19,10 @@ bin/octolab-skills.mjs   the commands, for the action and at a terminal
 scripts/lib.mjs          skill contract, versions, digest, provenance
 scripts/core.mjs         the core of a record from the repository, shared by the hubs
 scripts/record.mjs       the record of the skills channel, plugin.json and the marketplace entry
-scripts/check.mjs        check: the working copy before the tag, preview and refusals
+scripts/check.mjs        check: pure, zero-network working-copy preview and refusals from local JSON inputs
+scripts/event.mjs        pure repository metadata validation, event extraction and identity cross-check
 scripts/publish.mjs      publish: a released tag into the hub
-scripts/ownership.mjs    ownership.yml for publish and check: claim, refuse, the early check
+scripts/ownership.mjs    ownership.yml for publish: claim, refuse, auto-relabel
 scripts/describe.mjs     describe: the records and history of a hub checkout, locally, once
 scripts/link.mjs         link: #SkillsRef of a tool for the other channels; --hub for all
 scripts/source.mjs       a tool repository: GitHub, a working copy or a snapshot
@@ -60,15 +61,14 @@ with a digest per folder, which tools that embed their skills compute too.
 npm test
 ```
 
-`ci` runs actionlint and the tests on every push and pull request, and
-monthly. CI checks a local publication with Hugs. On a shared package
+`ci` runs actionlint and the tests on every push and pull request. CI checks a local publication with Hugs. On a shared package
 update, the validator pinned by octolab/skills checks that publication too. `cd` publishes the release of a version tag;
 its job `hub` then publishes the skill and announces the release on the
 changelog site; see Releasing.
 
 `cd.docs` builds `docs/` on pull requests that touch it and deploys it to
 GitHub Pages from `main`, at the domain of `.github/settings.json` with HTTPS
-enforced, then smoke-tests what Pages serves; it also runs monthly. `doctor`
+enforced, then smoke-tests what Pages serves. `doctor`
 compares Settings → Pages with `.github/settings.json` daily, since a change
 there triggers no build. The site:
 
@@ -93,8 +93,7 @@ actions. The id decides; the label is for people. `publish` claims a free
 name in the same commit as the record, refuses a name of another id, writes
 a stale label again with a notice, and fails closed on a missing or
 malformed file or on records of the name that disagree with it; `vet`
-refuses a record without a line or of another id; `check` says yours, free
-or held. Only removing a line frees a name: a maintainer's commit, never a
+refuses a record without a line or of another id. Only removing a line frees a name: a maintainer's commit, never a
 revoke. The gate `PUB_SKILLS` never reads the file, and the contract of
 Hugs (`dist/schema/hugs/`) does not know it.
 
@@ -197,9 +196,9 @@ This project's agent skills are published to the skills hub with `octomation/ski
 
 - Keep the skill in `skills/<tool>/SKILL.md`, extra skills in `skills/<name>/`; `metadata.version` equals the release tag without `v`, and `metadata.tool-version-range` names the tool versions the skill works with.
 - Give every skill `metadata.summary`: one line of at most 160 characters for people, next to the description for agents; and `metadata.platforms` (`macos linux windows`, separated by spaces): the tool's platforms for the main skill, the same or fewer for an extra skill.
-- The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills` and the `skills` job, and `extra-skills` in `Link skills` too; change them everywhere. `catalog-repository` names the hub in `Check skills`, `Link skills` and the `skills` job; `publish` writes only to a hub whose `hugs.json` is of the type `skills`.
+- The inputs of the channel (`extra-skills`, `platforms`, `embedded` with `binary`, `mcp`, `guide`) are the same in `Check skills` and the `skills` job, and `extra-skills` in `Link skills` too; change them everywhere. `catalog-repository` names the hub in `Link skills` and the `skills` job; `Check skills` takes `event-file: ${{ github.event_path }}` and makes zero network calls; `publish` writes only to a hub whose `hugs.json` is of the type `skills`.
 - A release that was published keeps its skills: to change them, release a new version. Running `Hubs` by hand with the tag of the version the hub holds writes its card again from the repository and the release and keeps the published skills; with an older tag the hub published, it writes that version's file in the history of the hub and leaves the card and the skills, and an older version the hub never published is refused. Either run may also write this repository's line for the plugin name in the hub's `ownership.yml`.
-- When `publish` is refused because the hub does not admit this repository, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`, one key per repository, whatever tools and skills it publishes). Once it has run, rerun the failed job. When it is refused because the plugin name, the tool, is held by another repository in the hub's `ownership.yml`, name the tool otherwise, or ask the hub's maintainer to move the line; the first publication claims a free name, and `Check skills` with the hub says whether it is yours, free or held. An extra skill may share its name with a skill of another plugin.
+- When `publish` is refused because the hub does not admit this repository, its message carries the command for an owner of the hub's organization (`PUB_SKILLS`, one key per repository, whatever tools and skills it publishes). Once it has run, rerun the failed job. When it is refused because the plugin name, the tool, is held by another repository in the hub's `ownership.yml`, name the tool otherwise, or ask the hub's maintainer to move the line; the first publication claims a free name. An extra skill may share its name with a skill of another plugin.
 <!-- /hub:skills -->
 
 Immutable releases are on for the repository: while a published release

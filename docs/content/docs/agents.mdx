@@ -21,7 +21,7 @@ Validate `skills/<tool>/SKILL.md`, `metadata.version`, `metadata.summary`, `meta
 <Pinned>
 
 ```sh
-npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --hub octolab/skills --platforms "macos linux"
+gh api repos/<owner>/<repo> | npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --platforms "macos linux" --repository-file -
 ```
 
 </Pinned>
@@ -29,7 +29,7 @@ npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --
 ## Invariants to preserve
 
 - **`metadata.version` matches the release tag without `v`.** Bump `metadata.version` and `metadata.tool-version-range` in the release preparation commit before tagging.
-- **Inputs match across `Check skills`, `Link skills` and `skills`.** Keep `extra-skills`, `platforms`, `embedded` (`binary`, `mcp`, `guide`) and `catalog-repository` aligned across CI and `cd.hub.yml`.
+- **Inputs match across `Check skills`, `Link skills` and `skills`.** Keep `extra-skills`, `platforms`, `embedded` (`binary`, `mcp`, `guide`) aligned across CI and `cd.hub.yml`; pass `event-file: ${{ github.event_path }}` (no `catalog-repository`) in `Check skills` and `catalog-repository` in `Link skills` and `skills`.
 - **Published skills are frozen.** Modifying `SKILL.md` requires a new release version; rerunning `Hubs` refreshes only the repository card.
 
 ## When to stop and ask

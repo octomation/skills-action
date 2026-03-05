@@ -641,17 +641,61 @@ test('an older tag writes its history file only: the record, the artifact and th
   await assert.rejects(run(gh), /has no indexit--v0\.2\.0: the hub holds no artifact of that version/)
 })
 
-test('a renamed repository publishes its current version again: same id, same commit', async () => {
+test('a renamed repository publishes its current version again: same id, same commit, and auto-relabels ownership.yml', async () => {
   const gh = fakeGitHub()
   await run(gh)
   const before = gh.commits.length
   const renamed = fakeGitHub({ repo: { ...REPO, full_name: 'octopot/indexit-cli' } })
   renamed.commits.splice(0, renamed.commits.length, ...gh.commits)
   Object.assign(renamed.tags, gh.tags)
-  const out = await run(renamed)
+  const said = []
+  const out = await publish({ ...INPUTS }, { ...renamed.deps(), log: (l) => said.push(l) })
   assert.equal(out.changed, true)
+  assert.equal(out.decision, 'publish')
   assert.equal(renamed.json('catalog/indexit/index.json').repository, 'octopot/indexit-cli')
+  assert.equal(renamed.text('ownership.yml'), 'indexit: {"101": "octopot/indexit-cli"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(said.includes('::notice::ownership.yml: the line of indexit names octopot/indexit; this publication writes octopot/indexit-cli, the owner/repo of repository 101 now'), said.join('\n'))
   assert.ok(renamed.commits.length > before)
+  // A subsequent unchanged replay writes no commit.
+  const again = await publish({ ...INPUTS }, { ...renamed.deps(), log: () => {} })
+  assert.deepEqual([again.decision, again.changed, again['catalog-commit']], ['unchanged', false, ''])
+  assert.equal(renamed.commits.length, before + 1)
+})
+
+test('replay auto-relabels stale ownership.yml even when record is unchanged, and on history replay too', async () => {
+  const gh = fakeGitHub()
+  await run(gh)
+  // Only ownership.yml has a stale owner/repo label for the same repository id.
+  const head = gh.head()
+  gh.commits.push({ ...head, oid: 'stale-label', files: { ...head.files, 'ownership.yml': buf('indexit: {"101": "octopot/stale-name"}\nzeta: {"202": "example/zeta"}\n') } })
+  const said = []
+  const out = await publish({ ...INPUTS }, { ...gh.deps(), log: (l) => said.push(l) })
+  assert.equal(out.decision, 'publish')
+  assert.equal(out.changed, true)
+  assert.equal(gh.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(said.includes('::notice::ownership.yml: the line of indexit names octopot/stale-name; this publication writes octopot/indexit, the owner/repo of repository 101 now'))
+  // Unchanged replay writes no commit.
+  const count = gh.commits.length
+  const noop = await run(gh)
+  assert.deepEqual([noop.decision, noop.changed, noop['catalog-commit']], ['unchanged', false, ''])
+  assert.equal(gh.commits.length, count)
+  // History replay (older tag) also auto-relabels stale ownership.yml in the same commit.
+  const cur = gh.head()
+  gh.commits.push({
+    ...cur,
+    oid: 'newer-stale',
+    files: {
+      ...cur.files,
+      'plugins/indexit/provenance.json': buf(JSON.stringify({ version: '0.3.0' })),
+      'ownership.yml': buf('indexit: {"101": "octopot/stale-history"}\nzeta: {"202": "example/zeta"}\n'),
+    },
+  })
+  const hSaid = []
+  const hOut = await publish({ ...INPUTS }, { ...gh.deps(), log: (l) => hSaid.push(l) })
+  assert.equal(hOut.decision, 'history')
+  assert.equal(hOut.changed, true)
+  assert.equal(gh.text('ownership.yml'), 'indexit: {"101": "octopot/indexit"}\nzeta: {"202": "example/zeta"}\n')
+  assert.ok(hSaid.includes('::notice::ownership.yml: the line of indexit names octopot/stale-history; this publication writes octopot/indexit, the owner/repo of repository 101 now'))
 })
 
 test('refuses a malformed version on main', async () => {
@@ -762,15 +806,15 @@ test('refuses a PUB_SKILLS that is not a JSON object of ids, with fixed messages
   }
 })
 
-test('refuses a repository the gate does not admit, with the command of the admission', async () => {
-  const gh = fakeGitHub({ gate: JSON.stringify({ [OTHER_ID]: SRC }) })
+test('refuses a repository the gate does not admit, with the command of the admission and no leaked gate entries', async () => {
+  const gh = fakeGitHub({ gate: JSON.stringify({ [OTHER_ID]: 'secret-org/secret-repo', 987654321: 'private-org/hidden' }) })
   await assert.rejects(run(gh), (err) => {
     assert.match(err.message, /^PUB_SKILLS: octopot\/indexit \(101\) is not admitted to publish; an owner of the organization of example\/skills runs: id=\$\(gh api repos\/octopot\/indexit -q \.id\) && if cur=\$\(gh variable get PUB_SKILLS --org example 2>\/dev\/null\); then /)
     // The pair of the id and owner/repo, written with PATCH (the sharing stays), or created for the hub alone.
     assert.match(err.message, /jq -ce --arg id "\$id" --arg r octopot\/indexit 'if type == "object" and all\(to_entries\[\]; .*\) then \. \+ \{\(\$id\): \$r\} else error\("PUB_SKILLS is not in the form .*"\) end'\) && gh api -X PATCH orgs\/example\/actions\/variables\/PUB_SKILLS -f value="\$v" >\/dev\/null; /)
     assert.match(err.message, /else gh api orgs\/example\/actions\/variables\/PUB_SKILLS 2>&1 >\/dev\/null \| grep -q 'HTTP 404' && v=\$\(jq -nc --arg id "\$id" --arg r octopot\/indexit '\{\(\$id\): \$r\}'\) && gh variable set PUB_SKILLS --org example --visibility selected --repos skills --body "\$v"; fi && /)
     assert.match(err.message, /gh variable get PUB_SKILLS --org example \| jq -e --arg id "\$id" '\.\[\$id\] != null' >\/dev\/null; then rerun the failed job$/)
-    assert.doesNotMatch(err.message, /taken|another repository|indexit"\]/)
+    assert.doesNotMatch(err.message, /taken|another repository|indexit"\]|secret-org|secret-repo|private-org|hidden|987654321|202/)
     return true
   })
   assert.equal(gh.calls.graphql, 0)

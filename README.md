@@ -46,7 +46,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.5.0
+        uses: octomation/skills-action@v0.6.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -97,6 +97,8 @@ The `guide` input still sets the separate URL for the skills channel.
 | Input | Default | |
 |:------|:--------|:--|
 | `command` | `publish` | `publish`, `check` or `link`; `vet`, `discovery`, `inspect` in the hub |
+| `event-file` | | `check`: path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required |
+| `repository-file` | | `check`: path to a bare GitHub repository JSON object file (or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required |
 | `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and of its plugin in the hub, which belongs to one repository, its line in the hub's `ownership.yml`; required |
 | `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
@@ -104,12 +106,12 @@ The `guide` input still sets the separate URL for the skills channel.
 | `binary` | the tool | the binary that installs them, when `embedded` is `true` |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
-| `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1. `check` with it says where the plugin name stands in its `ownership.yml`, and with `token` checks the gate too |
-| `token` | | `publish`: contents write on the hub and read of its variables; required. `check`: optional, for the gate, and `ownership.yml` of a private hub |
+| `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default; rejected by `check`. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1 |
+| `token` | | `publish`: contents write on the hub and read of its variables; required. Rejected by `check` |
 | `tag` | | `publish`, `link`: the release tag, `vX.Y.Z`; empty: the latest stable release (a `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release), resolved through the API; `check`: the tag to come, empty: the pushed tag on a tag push |
 | `links` | | `publish`: the links of the other channels of the release, a JSON array of their `#…Ref`, as the job `links` gathers them (`jq -s '.' .hub-links/*.json`); they become the card's `neighbors`, the link to this showcase dropped |
 | `dry-run` | `false` | `publish`: `true` reads and checks everything, prints what it would commit and tag, and writes nothing |
-| `github-token` | `github.token` | reads the tool repository and its release |
+| `github-token` | `github.token` | `publish`, `link`: reads the tool repository and its release; ignored by `check` |
 | `path` | `.` | `check`: the working copy |
 
 ### Outputs
@@ -142,19 +144,19 @@ the same version with other files is refused.
 
 ## 🔍 Check before the tag
 
-`check` reads the working copy and the repository's settings, prints the
-preview of the record and its warnings, and refuses exactly where `publish`
-would refuse or write `null`. At a terminal, from a clone of the action:
+`check` is a pure, zero-network command: it reads the working copy and an
+explicit local JSON input (`--event-file` or `--repository-file`, with `-`
+for stdin), prints the preview of the record and its warnings, and refuses
+where `publish` would refuse or write `null`. At a terminal, from a clone of
+the action:
 
 ```bash
-node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3
+gh api repos/octopot/indexit | node bin/octolab-skills.mjs check --tool indexit --path ../indexit --tag v0.4.3 --repository-file -
 ```
 
-The repository comes from the `origin` of the working copy or
-`--repository owner/name`, the token from `GITHUB_TOKEN` when it is set;
-`--hub owner/name` says where the plugin name stands in the showcase's
-`ownership.yml` (yours, free or held); with `CATALOG_TOKEN` it checks the
-gate and the showcase's `hugs.json` too.
+In CI, pass `event-file: ${{ github.event_path }}` without
+`catalog-repository` or `token`. `PUB_SKILLS` admission and `ownership.yml`
+name ownership stay enforced by `publish` (and `vet` in the showcase).
 
 ## 🔗 Link for the other channels
 
@@ -197,7 +199,7 @@ version.
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.5.0
+  uses: octomation/skills-action@v0.6.0
   with:
     command: vet
     mode: transition # or strict, once every tool has published with this version
@@ -228,7 +230,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.5.0
+  uses: octomation/skills-action@v0.6.0
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -242,7 +244,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.5.0
+  uses: octomation/skills-action@v0.6.0
   with:
     command: inspect
     tool: maintainer
@@ -275,7 +277,7 @@ publishes the skill itself; install it from the showcase, or copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.5.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.5.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.0/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.3.4

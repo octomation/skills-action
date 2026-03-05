@@ -10,18 +10,18 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.5.0 -R octomation/skills-action
+gh release verify v0.6.0 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@v0.5.0
+uses: octomation/skills-action@v0.6.0
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.5.0
---jq .sha`. The other pages name the action by its version, `@v0.5.0`,
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.6.0
+--jq .sha`. The other pages name the action by its version, `@v0.6.0`,
 for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.

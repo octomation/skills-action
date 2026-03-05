@@ -23,7 +23,7 @@ test('commands run from paths with spaces, non-ASCII and symlinks', () => {
 
   for (const root of [install, join(base, 'linked')]) {
     const res = spawnSync(process.execPath, [join(root, 'dist', 'bin', 'octolab-skills.mjs'), 'check', '--no-such-option'], { cwd: base, encoding: 'utf8' })
-    assert.equal(res.status, 1, `${root}: ${res.stderr}`)
+    assert.equal(res.status, 2, `${root}: ${res.stderr}`)
     assert.match(res.stderr, /unknown option --no-such-option/)
     for (const args of [['schema/vet.mjs'], ['dist/bin/octolab-skills.mjs', 'vet']]) {
       const [path, ...command] = args

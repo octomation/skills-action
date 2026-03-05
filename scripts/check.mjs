@@ -1,50 +1,57 @@
 #!/usr/bin/env node
-// check: before the tag, on the publisher's working copy
-// (docs/content/docs/check.md). It prints the preview of the card — repository_id,
+// check: before the tag, on the publisher's working copy, with zero network
+// calls (docs/content/docs/check.md). It reads repository metadata from an
+// explicit local JSON input (event-file or repository-file), reads
+// skills/<name>, README.md, docs/public/thumb.png and .github/hugs.json from
+// the working copy, and prints the preview of the card — repository_id,
 // repository, project.*, thumb, the fields of the channel known before a
 // release and the digest of the main skill as it is now; no schema, type,
 // profile, written_by, neighbors, tag, sha, published_at, slogan,
 // links.release — and the warnings of its fields. It refuses where publish
 // would write null or refuse: an error of form, a bad input, the skill
-// contract, the identity of the repository and, when the showcase can be
-// read, the gate (does it admit this repository?); and where the plugin
-// name stands in ownership.yml of the showcase: yours, free (the first
-// publication claims it) or held by another repository, a refusal. The
-// contract does not apply to the preview.
+// contract, and a repository identity mismatch against GITHUB_REPOSITORY or
+// GITHUB_REPOSITORY_ID. The contract does not apply to the preview.
 //
 // Environment of the action:
 //   HUB_PATH                the working copy (input path, default .)
+//   EVENT_FILE              path to a GitHub Actions event payload JSON file
+//   REPOSITORY_FILE         path to a bare GitHub repository JSON object file
 //   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE
 //   SOURCE_TAG              optional: the tag to come; metadata.version must match it
-//   CALLER_REPOSITORY_ID    github.repository_id
-//   CALLER_REPOSITORY       github.repository
-//   SOURCE_TOKEN            reads the repository (github.token)
-//   CATALOG_REPOSITORY      optional: the showcase, owner/name; its
-//                           ownership.yml is read without a token when it
-//                           is public
-//   CATALOG_TOKEN           optional, with CATALOG_REPOSITORY: check the gate
-//                           too, and read ownership.yml of a private showcase
+//   CALLER_REPOSITORY       optional: github.repository (cross-checked against repo.full_name)
+//   CALLER_REPOSITORY_ID    optional: github.repository_id (cross-checked against repo.id)
 //   GITHUB_OUTPUT           step outputs: decision (pass or refuse), changed
 //                           (false), record (the preview); the warnings go
 //                           to the log as ::warning title=skills-action::
 //                           lines
 
-import { execFileSync } from 'node:child_process'
+import { workingGuide } from '@octolab/hugs/project'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { showcaseProblem } from './contract.mjs'
 import { warning } from './attention.mjs'
 import { DICTIONARIES, buildCore, outsideDictionary } from './core.mjs'
-import { client } from './github.mjs'
-import { githubHub } from './hub.mjs'
+import { EventInputError, REPOSITORY, checkRepositoryIdentity, loadRepository, validateRepository } from './event.mjs'
 import { checkSkill, digestFiles, isMain, parseVersion } from './lib.mjs'
-import { FILE as OWNERSHIP, MISSING, earlyCheck, readShowcaseFile } from './ownership.mjs'
-import { GATE, PublishError, admits, gateRefusal, parseGate, renamedWarning, writeOutputs } from './publish.mjs'
+import { writeOutputs } from './publish.mjs'
 import { parseInputs, skillMeta } from './record.mjs'
-import { dirSource, githubSource } from './source.mjs'
+import { SourceError, readTree } from './source.mjs'
 
 export const TOPICS_MAX = 20
 const AXES = ['kind', 'theme', 'family', 'status']
 const RELEASE_FIELDS = new Set(['tag', 'sha', 'published_at', 'slogan', 'links.release'])
+
+export class UsageError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'UsageError'
+  }
+}
+
+const readLocal = (root, rel) => {
+  const p = join(root, ...rel.split('/'))
+  return existsSync(p) && statSync(p).isFile() ? readFileSync(p) : null
+}
 
 // occupancy of topics: how many of the 20 places are taken and how many are
 // missing to declare the axes kind, theme and family that have no topic yet.
@@ -54,15 +61,43 @@ export function occupancy(topics) {
   return { used, max: TOPICS_MAX, missing: Math.max(0, used + need - TOPICS_MAX), need }
 }
 
-// check returns { ok, preview, warnings, refusals, occupancy }. inputs as for
-// publish (tag optional); source reads the working copy and the API; hub,
-// when given, answers the gate and holds the records of the showcase;
-// ownership, when given, reads ownership.yml of the showcase: { text } or
-// { unreadable } (readShowcaseFile); without it the hub's file is read.
-export async function check(inputs, { source, hub = null, ownership = null, log = console.log }) {
+// check runs one pure, zero-network check and returns
+// { ok, preview, warnings, refusals, notes, occupancy, axes, outside }.
+// inputs: { path, eventFile, repositoryFile, repo, tool, extraSkills,
+// platforms, embedded, binary, mcp, guide, tag, callerRepository, callerId }.
+// opts: { cwd, allowStdin, stdin, readFile, readDir, previewGuide }.
+export function check(inputs = {}, opts = {}) {
   const { tool } = inputs
+  if (!tool) throw new UsageError('tool is required')
+  const path = inputs.path || opts.cwd || process.cwd()
+  if (inputs.callerRepository && !REPOSITORY.test(inputs.callerRepository)) {
+    throw new UsageError(`the repository ${inputs.callerRepository} is not owner/name`)
+  }
+
+  let repo
+  try {
+    if (inputs.repo !== undefined) {
+      if (inputs.eventFile || inputs.repositoryFile) {
+        throw new UsageError('repo cannot be combined with event-file or repository-file')
+      }
+      repo = validateRepository(inputs.repo, 'repository')
+    } else {
+      repo = loadRepository({
+        eventFile: inputs.eventFile,
+        repositoryFile: inputs.repositoryFile,
+        cwd: path,
+        allowStdin: opts.allowStdin === true,
+        stdin: opts.stdin,
+      })
+    }
+  } catch (err) {
+    if (err instanceof EventInputError) throw new UsageError(err.message)
+    throw err
+  }
+
   const refusals = []
-  if (!tool) throw new PublishError('tool is required')
+  refusals.push(...checkRepositoryIdentity(repo, { repository: inputs.callerRepository, repositoryId: inputs.callerId }))
+
   const ch = parseInputs(tool, inputs)
   refusals.push(...ch.errors)
   refusals.push(...ch.warnings.map((w) => `${w.field}: ${w.detail}`))
@@ -77,64 +112,38 @@ export async function check(inputs, { source, hub = null, ownership = null, log 
     else version = v
   }
 
-  const repo = await source.repo()
-  if (inputs.callerId && String(repo.id) !== String(inputs.callerId)) {
-    refusals.push(`the workflow runs in repository ${inputs.callerId}, but the source is ${repo.full_name} (${repo.id})`)
-  }
-  if (hub) {
-    try {
-      // The showcase takes the card only with its hugs.json, as publish reads it.
-      const showcase = showcaseProblem(await hub.read('hugs.json'), hub.repository || 'the showcase')
-      if (showcase) refusals.push(showcase)
-      const raw = await hub.variable(GATE)
-      const { admitted, renamed } = raw === null || raw === undefined || raw === '' ? { admitted: false } : admits(parseGate(raw), repo)
-      if (!admitted) refusals.push(gateRefusal(hub.repository, repo, raw))
-      else if (renamed) log(renamedWarning(hub.repository, repo))
-    } catch (err) {
-      refusals.push(err.message)
-    }
-  } else {
-    log(`note: the gate ${GATE} is not checked: no showcase token (inputs catalog-repository and token)`)
-  }
-  // Where the plugin name stands in ownership.yml of the showcase.
-  const showcase = inputs.catalog || hub?.repository
-  let read = null
-  if (ownership) read = await ownership()
-  else if (hub) {
-    // the hub read hugs.json already: no file of the name is a missing one
-    const bytes = await hub.read(OWNERSHIP).then(
-      (b) => b ?? false,
-      () => null,
-    )
-    read = bytes ? { text: bytes.toString('utf8') } : bytes === false ? { missing: `${showcase || 'the showcase'}: ${MISSING}` } : { unreadable: `not checked: ${OWNERSHIP} of ${showcase || 'the showcase'} is not readable` }
-  }
-  if (read) {
-    const early = earlyCheck(read, tool, repo.id)
-    if (early.refusal) refusals.push(early.refusal)
-    // no file, or one that cannot be read: a warning of its own, in Needs attention
-    else if (early.warning) log(warning(early.warning, { title: OWNERSHIP }))
-    else log(`${OWNERSHIP}: ${early.note}`)
-  } else log(`${OWNERSHIP} is not checked: no catalog-repository`)
+  const readFile = opts.readFile || ((rel) => readLocal(path, rel))
+  const readDir = opts.readDir || ((rel) => readTree(join(path, ...rel.split('/'))))
+  const previewGuide = opts.previewGuide || (() => workingGuide(path))
 
   const skills = []
   const skillWarnings = []
   let range = null
   for (const [i, name] of names.entries()) {
-    const path = `skills/${name}`
-    const files = await source.dir(path, null)
+    const dir = `skills/${name}`
+    let files
+    try {
+      files = readDir(dir)
+    } catch (err) {
+      if (err instanceof SourceError) {
+        refusals.push(err.message)
+        continue
+      }
+      throw err
+    }
     if (!files.size) {
-      refusals.push(`${path}: no files`)
+      refusals.push(`${dir}: no files`)
       continue
     }
     const { errors, frontmatter } = checkSkill(tool, files, name)
-    refusals.push(...errors.map((e) => `${path}/${e}`))
+    refusals.push(...errors.map((e) => `${dir}/${e}`))
     if (errors.length) continue
     // The tag to come carries metadata.version: a prerelease is never published.
     if (parseVersion(frontmatter.metadata.version)?.pre.length) {
-      refusals.push(`${path}/SKILL.md metadata.version ${frontmatter.metadata.version}: prereleases are not published to the hub`)
+      refusals.push(`${dir}/SKILL.md metadata.version ${frontmatter.metadata.version}: prereleases are not published to the hub`)
     }
     if (version && frontmatter.metadata.version !== version) {
-      refusals.push(`${path}/SKILL.md metadata.version ${frontmatter.metadata.version} does not match ${inputs.tag}`)
+      refusals.push(`${dir}/SKILL.md metadata.version ${frontmatter.metadata.version} does not match ${inputs.tag}`)
     }
     const meta = skillMeta(files, i)
     for (const w of meta.warnings) (w.class === 'form-error' ? refusals.push(`${w.field}: ${w.detail}`) : skillWarnings.push(w))
@@ -159,15 +168,20 @@ export async function check(inputs, { source, hub = null, ownership = null, log 
     delete s.digest
   }
 
-  const readme = await source.file('README.md', null)
-  const thumbBytes = await source.file('docs/public/thumb.png', null)
-  const { core, diagnostics } = buildCore({ repo, previewGuide: source.previewGuide ?? (() => undefined), release: null, readme, thumb: thumbBytes })
+  const readme = readFile('README.md')
+  const thumbBytes = readFile('docs/public/thumb.png')
+  const { core, diagnostics } = buildCore({ repo, previewGuide, release: null, readme, thumb: thumbBytes })
   const own = diagnostics.filter((d) => !RELEASE_FIELDS.has(d.field))
   const warnings = [...own.filter((d) => d.class !== 'form-error'), ...skillWarnings]
   const formErrors = own.filter((d) => d.class === 'form-error')
   refusals.push(...formErrors.map((d) => `${d.field}: error of form (${d.code}${d.detail ? `: ${d.detail}` : ''})`))
   const topics = repo.topics || []
   const occ = formErrors.some((d) => d.field === 'project.series' || AXES.some((a) => d.field === `project.${a}`)) ? occupancy(topics) : null
+
+  const notes = []
+  if (repo.fork && !core.project.upstream) {
+    notes.push('project.upstream is null: repository is a fork, but parent.full_name is not in the input; publish reads it from the GitHub API')
+  }
 
   const preview = {
     repository_id: core.repository_id,
@@ -184,7 +198,7 @@ export async function check(inputs, { source, hub = null, ownership = null, log 
   // The axes as read: a value outside today's dictionary is shown,
   // neither a warning nor a refusal, so a typo like kind--clii is visible.
   const axesRead = Object.fromEntries(AXES.map((a) => [a, core.project[a]]))
-  return { ok: refusals.length === 0, preview, warnings, refusals, occupancy: occ, axes: axesRead, outside: outsideDictionary(axesRead) }
+  return { ok: refusals.length === 0, preview, warnings, refusals, notes, occupancy: occ, axes: axesRead, outside: outsideDictionary(axesRead) }
 }
 
 // print writes the result the way the action logs it.
@@ -192,6 +206,7 @@ export function print(res, write = (s) => process.stdout.write(s)) {
   write(`preview:\n${JSON.stringify(res.preview, null, 2)}\n`)
   if (res.axes) write(`axes: ${AXES.map((a) => `${a}=${res.axes[a] ?? '-'}`).join(' ')}\n`)
   for (const o of res.outside || []) write(`info: project.${o.axis}: ${o.axis}--${o.value} is not in the values in use today (${DICTIONARIES[o.axis].join(', ')}); the hubs show it as is\n`)
+  for (const n of res.notes || []) write(`note: ${n}\n`)
   for (const w of res.warnings) write(`${warning(`${w.field}: ${w.class} (${w.code})${w.detail ? `: ${w.detail}` : ''}`)}\n`)
   if (res.occupancy) {
     const o = res.occupancy
@@ -214,44 +229,35 @@ const FLAGS = {
   '--guide': 'GUIDE',
   '--tag': 'SOURCE_TAG',
   '--repository': 'CALLER_REPOSITORY',
-  '--hub': 'CATALOG_REPOSITORY',
+  '--event-file': 'EVENT_FILE',
+  '--repository-file': 'REPOSITORY_FILE',
 }
+
+const REJECTED_FLAGS = new Set(['--hub', '--catalog', '--catalog-repository', '--token'])
 
 export function envFromArgs(args, env) {
   const out = { ...env }
   for (let i = 0; i < args.length; i++) {
     const [flag, inline] = args[i].split(/=(.*)/s)
-    if (!FLAGS[flag]) throw new PublishError(`check: unknown option ${flag}; options: ${Object.keys(FLAGS).join(' ')}`)
-    out[FLAGS[flag]] = inline ?? args[++i] ?? ''
+    if (REJECTED_FLAGS.has(flag)) {
+      throw new UsageError(`check does not take ${flag}: check is pure and makes zero network calls`)
+    }
+    if (!FLAGS[flag]) throw new UsageError(`check: unknown option ${flag}; options: ${Object.keys(FLAGS).join(' ')}`)
+    if (inline === undefined && i + 1 >= args.length) throw new UsageError(`check: ${flag} requires a value`)
+    out[FLAGS[flag]] = inline ?? args[++i]
   }
   return out
 }
 
-// originOf reads owner/name from the remote origin of a working copy.
-function originOf(path) {
-  try {
-    const url = execFileSync('git', ['-C', path, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-    return /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(url)?.[1] || null
-  } catch {
-    return null
-  }
-}
-
-export async function main() {
+export function main() {
   let env = process.env
   try {
     env = envFromArgs(process.argv.slice(2), env)
-    if (!env.CALLER_REPOSITORY_ID && !env.CALLER_REPOSITORY) env.CALLER_REPOSITORY = originOf(env.HUB_PATH || '.')
-    if (!env.CALLER_REPOSITORY_ID && !env.CALLER_REPOSITORY) throw new PublishError('check: name the repository with --repository owner/name')
-    if (!env.SOURCE_TOKEN && env.GITHUB_TOKEN) env.SOURCE_TOKEN = env.GITHUB_TOKEN
-    const api = client(env.SOURCE_TOKEN)
-    const source = dirSource(env.HUB_PATH || '.', githubSource(api.rest, env.CALLER_REPOSITORY_ID || env.CALLER_REPOSITORY, api.raw))
-    const hub = env.CATALOG_REPOSITORY && env.CATALOG_TOKEN ? githubHub(client(env.CATALOG_TOKEN), env.CATALOG_REPOSITORY) : null
-    // ownership.yml: the public file without a token, else the API with the
-    // showcase token, else with the token that reads the repository.
-    const ownership = env.CATALOG_REPOSITORY ? () => readShowcaseFile(env.CATALOG_REPOSITORY, { rest: env.CATALOG_TOKEN ? client(env.CATALOG_TOKEN).rest : api.rest }) : null
-    const res = await check(
+    const res = check(
       {
+        path: env.HUB_PATH || '.',
+        eventFile: env.EVENT_FILE || '',
+        repositoryFile: env.REPOSITORY_FILE || '',
         tool: env.TOOL,
         extraSkills: env.EXTRA_SKILLS,
         platforms: env.PLATFORMS,
@@ -260,16 +266,17 @@ export async function main() {
         mcp: env.MCP,
         guide: env.GUIDE,
         tag: env.SOURCE_TAG,
-        callerId: env.CALLER_REPOSITORY_ID,
-        catalog: env.CATALOG_REPOSITORY,
+        callerRepository: env.CALLER_REPOSITORY || env.GITHUB_REPOSITORY || '',
+        callerId: env.CALLER_REPOSITORY_ID || env.GITHUB_REPOSITORY_ID || '',
       },
-      { source, hub, ownership },
+      { allowStdin: env.SKILLS_ACTION_STDIN !== '0' },
     )
     print(res)
     writeOutputs({ decision: res.ok ? 'pass' : 'refuse', changed: false, record: JSON.stringify(res.preview) })
     if (!res.ok) process.exit(1)
   } catch (err) {
     console.error(`::error::${err.message}`)
+    if (err instanceof UsageError || err instanceof EventInputError) process.exit(2)
     writeOutputs({ decision: 'refuse', changed: false })
     process.exit(1)
   }

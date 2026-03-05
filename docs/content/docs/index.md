@@ -131,7 +131,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.5.0
+        uses: octomation/skills-action@v0.6.0
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -173,7 +173,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.5.0
+        uses: octomation/skills-action@v0.6.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -375,15 +375,8 @@ rocket: {"700000001": "acme/rocket"}
   versions, its plugin) and no line, and a card or file of a version whose
   `repository_id` is not the id of its line. A line without records is a
   reservation. The gate `PUB_SKILLS` never reads or writes the file.
-- **Before the release.** [`check`](/check/) with `catalog-repository`
-  reads the showcase's file, the public one without a token, else with the
-  `token` through the API, and says where the plugin name stands:
-  `<tool>: yours`; `<tool>: free, claimed by the first publication; a
-  maintainer can reserve it now`; or it refuses `<tool>: held by <label>
-  (repository <id>)`. No file, `<showcase>: ownership.yml is missing;
-  every showcase holds its names in it`, and a file it cannot read, `not
-  checked: ownership.yml of <showcase> is not readable`, are each a `::warning title=ownership.yml::` annotation and a bullet of `Needs attention`, never
-  passed silently.
+  [`check`](/check/) is pure and makes zero network calls, so it does not
+  read the showcase's `ownership.yml`; `publish` and `vet` enforce it.
 
 Skill names are unique inside their plugin only: an extra skill may share
 its name with a skill of another plugin; see [Extra
@@ -406,10 +399,6 @@ skills](/extra-skills/). An extra skill named after the tool is refused by
 | `<tool> has records but no line in ownership.yml` (`vet`) | a maintainer adds the line of the repository the records name |
 | `ownership.yml: <tool> is claimed for <owner/repo> (repository <id>) by this publication` (notice) | nothing: the first publication of the name added its line, in the same commit as the record |
 | `ownership.yml: the line of <tool> names <old>; this publication writes <owner/repo>, …` (notice) | nothing: the repository was renamed or moved, and the label follows it in the same commit |
-| `<showcase>: ownership.yml is missing; every showcase holds its names in it` (`check`, a warning) | the showcase is readable and has no `ownership.yml`: ask its maintainer to add it, seeded from the records, before the release |
-| `not checked: ownership.yml of <showcase> is not readable` (`check`, a warning) | the showcase is private, or the token cannot read it, or the network is down; give `check` the `token` |
-| `<tool>: held by <label> (repository <id>)` (`check`) | as for `publish`: choose another name, or a maintainer moves the line |
-| `ownership.yml is not checked: no catalog-repository` (`check`) | give `check` the showcase: the input `catalog-repository` of the action, `--hub` of the command `connect` prints |
 
 ## The token
 
@@ -457,7 +446,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.5.0`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.6.0`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.

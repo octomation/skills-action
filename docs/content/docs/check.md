@@ -38,10 +38,10 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.5.0
+        uses: octomation/skills-action@v0.6.0
         with:
           command: check
-          catalog-repository: example/skills
+          event-file: ${{ github.event_path }}
           tool: rocket
           extra-skills: rocket-review
           platforms: macos linux
@@ -51,9 +51,9 @@ jobs:
 ```
 
 The [skills-action skill](/connect/) writes the job and the step. Give
-`check` the same channel inputs as `publish`, and the showcase of the job
-`skills` as `catalog-repository`: it reads the public `ownership.yml` there
-without a token and says whether the plugin name is yours, free or held.
+`check` `event-file: ${{ github.event_path }}` and the same channel inputs as
+`publish`. `check` is pure and makes zero network calls — it rejects
+`catalog-repository` and `token`, and ignores `github-token`.
 `if: ${{ !cancelled() }}` runs it even when the check of another channel
 failed first.
 
@@ -62,13 +62,16 @@ failed first.
 | Input | Default | |
 | :-- | :-- | :-- |
 | `command` | `publish` | `check` |
+| `event-file` | | path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required |
+| `repository-file` | | path to a bare GitHub repository JSON object file (e.g. `gh api repos/<owner>/<repo>`, or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required |
 | `tool` | | the tool, as for `publish`; required |
 | `extra-skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
-| `github-token` | `github.token` | reads the repository's settings |
-| `catalog-repository` | | the showcase, `owner/name`; optional. `check` reads its `ownership.yml` and says where the plugin name stands; with `token`, it also checks the gate and the showcase's `hugs.json` |
-| `token` | | a token that reads the showcase's Actions variables, and the `ownership.yml` of a private showcase; optional |
+
+`check` never falls back to `GITHUB_EVENT_PATH`. Passing `catalog-repository`,
+`token`, `dry-run: true`, `links`, `link-file`, `mode`, or `listing` is a
+usage error (exit 2). `github-token` is ignored.
 
 ## Outputs
 
@@ -92,13 +95,11 @@ of the main skill as the working copy holds it. It has no `schema`, `type`,
 `profile`, `written_by`, `neighbors`, `tag`, `sha`, `published_at`, `slogan`
 or `links`: a release and its other channels give those, and the contract
 does not apply to the preview. It has no address and no command: Hugs makes
-them from the card. Skills, `README.md` and `docs/public/thumb.png` come from the
-working copy; the description, website, topics, license and flags come from
-the repository's settings through the API.
+them from the card. Skills, `README.md`, `docs/public/thumb.png`, and `.github/hugs.json` come
+from the working copy; the description, website, topics, license and flags
+come strictly from `event-file` or `repository-file` with zero network calls.
 
 ```text
-note: the gate PUB_SKILLS is not checked: no showcase token (inputs catalog-repository and token)
-ownership.yml is not checked: no catalog-repository
 preview:
 {
   "repository_id": 1230552290,
@@ -140,30 +141,16 @@ check: OK
   `embedded` or `mcp` not `true` or `false`, `binary` not a command name,
   `extra-skills` with a repeated name, a name that is not a skill name, or the
   name of the tool;
-- the gate `PUB_SKILLS`: the repository's id is not a key, with the command
-  that admits it, or the gate is not of its form. Only with
-  `catalog-repository` and a `token` that reads the showcase's variables;
-  without them `check` notes that the gate is not checked, since the
-  variable is visible to the showcase only. A value of the gate that is not
-  the repository's current `owner/repo` is a note, not a refusal;
-- the plugin `<tool>` held by another repository in the showcase's
-  `ownership.yml`: `<tool>: held by <label> (repository <id>)`, or a file
-  that does not parse. With `catalog-repository`, `check` reads the public
-  file without a token, else the file through the API with `token`, and
-  notes `<tool>: yours` or `<tool>: free, claimed by the first publication;
-  a maintainer can reserve it now`; no file, `<showcase>: ownership.yml is
-  missing; every showcase holds its names in it`, and a file it cannot
-  read, `not checked: ownership.yml of <showcase> is not readable`, are
-  each a `::warning title=ownership.yml::` annotation and a bullet of `Needs attention`, not passed silently. See
-  [ownership.yml](/publish/#ownershipyml);
-- with them, the showcase's `hugs.json` as `publish` reads it: missing, of a
-  type other than `skills`, or of a contract older than 1;
-- a repository other than the workflow's (`GITHUB_REPOSITORY_ID`);
+- a repository identity mismatch against `GITHUB_REPOSITORY` (`--repository`)
+  or `GITHUB_REPOSITORY_ID`;
 - a `tag` that is not `v` + `metadata.version`, a pre-release tag, or a
   pre-release `metadata.version`: `publish` skips a pre-release, so the
   showcase would never get it;
 - skills of one tool with different `metadata.version`: one release carries
   them all.
+
+`PUB_SKILLS` admission and `ownership.yml` name ownership are enforced by
+[`publish`](/publish/) before any write and by [`vet`](/vet/) in the showcase.
 
 What leaves a field `null` without breaking the form is a warning, a line of
 `warnings`, not a refusal: no topic for `kind` or `theme` (`no-declaration`),
@@ -208,20 +195,21 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.5.0"
-[ -d "$d" ] || git clone --depth 1 --branch v0.5.0 https://github.com/octomation/skills-action "$d"
-node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0
+d="${TMPDIR:-/tmp}/skills-action-0.6.0"
+[ -d "$d" ] || git clone --depth 1 --branch v0.6.0 https://github.com/octomation/skills-action "$d"
+gh api repos/acme/rocket | node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0 --repository-file -
 ```
 
 | Option | |
 | :-- | :-- |
 | `--tool <name>` | the tool; required |
+| `--event-file <path\|->` | GitHub Actions event JSON file containing `.repository` (`-` reads stdin); mutually exclusive with `--repository-file` |
+| `--repository-file <path\|->` | bare GitHub repository JSON object file (`-` reads stdin); mutually exclusive with `--event-file` |
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
-| `--repository owner/name` | the repository; the `origin` of the working copy by default |
-| `--hub owner/name` | the showcase; optional: where the plugin name stands in its `ownership.yml`; with `CATALOG_TOKEN` in the environment, the gate too, and the file of a private showcase |
+| `--repository owner/name` | optional repository identity cross-check against `.full_name` |
 | `--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
 
-The token comes from `GITHUB_TOKEN` when it is set; without it the requests to
-a public repository go unauthenticated. Outside a workflow there is no
-`GITHUB_REPOSITORY_ID`, so the repository's identity is not compared.
+`check` makes zero network calls and never reads `GITHUB_TOKEN`,
+`GITHUB_EVENT_PATH`, or `git remote`. Passing `--hub`, `--catalog`,
+`--catalog-repository`, or `--token` exits with code 2.

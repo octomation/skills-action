@@ -13,8 +13,6 @@ import { fileURLToPath } from 'node:url'
 import { check } from '../scripts/check.mjs'
 import { coreFromSnapshot } from '../scripts/core.mjs'
 import { decide } from '../scripts/describe.mjs'
-import { releaseOf } from '../scripts/publish.mjs'
-import { dirSource, snapshotSource } from '../scripts/source.mjs'
 
 const FIXTURES = process.env.CORE_FIXTURES || fileURLToPath(new URL('./fixtures/core', import.meta.url))
 const RULES = join(FIXTURES, 'rules')
@@ -70,25 +68,19 @@ const previewCases = json(join(RULES, 'check-preview.json')).cases
 
 for (const c of previewCases) {
   const { channel, name, snapshot } = c.input
-  test(`check preview: ${c.name}`, async () => {
+  test(`check preview: ${c.name}`, () => {
     const dir = join(SNAPS, snapshot)
-    // The working copy is the snapshot's files; the API answers about the repository.
     const files = { 'README.md': 'README.md', 'docs/public/thumb.png': 'thumb.png', 'docs/public/icon.svg': 'icon.svg' }
-    const wc = {
-      async file(path) {
-        try {
-          return readFileSync(join(dir, files[path]))
-        } catch {
-          return null
-        }
-      },
-      async dir() {
-        return new Map()
-      },
+    const readFile = (path) => {
+      try {
+        return readFileSync(join(dir, files[path]))
+      } catch {
+        return null
+      }
     }
-    const api = snapshotSource(join(SNAPS, snapshot.split('/')[0]))
+    const readDir = () => new Map()
     const repo = json(join(dir, 'repo.json'))
-    const res = await check({ tool: name }, { source: { ...dirSource('/nowhere', api), repo: async () => repo, file: wc.file, dir: wc.dir }, log: () => {} })
+    const res = check({ tool: name, repo }, { readFile, readDir, previewGuide: () => undefined })
     const preview = { repository_id: res.preview.repository_id, repository: res.preview.repository, project: res.preview.project, thumb: res.preview.thumb }
     const want = { ...c.expected.preview }
     delete want.icon

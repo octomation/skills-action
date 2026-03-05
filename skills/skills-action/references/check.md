@@ -1,11 +1,25 @@
 # What check says
 
-`check` runs on the working copy before the tag. It prints the preview of the
-card the hub will hold, without the fields a release gives (`tag`, `sha`,
-`published_at`, `slogan`, `links.release`) and without `schema`, `type`,
-`profile`, `written_by` and `neighbors`.
+`check` runs on the working copy before the tag with zero network calls,
+reading repository metadata from an explicit local JSON input (`event-file`
+or `repository-file`). It prints the preview of the card the hub will hold,
+without the fields a release gives (`tag`, `sha`, `published_at`, `slogan`,
+`links.release`) and without `schema`, `type`, `profile`, `written_by` and
+`neighbors`.
 
-**Refusals** — fix before the tag:
+**Usage errors (exit 2):**
+
+- neither `event-file` nor `repository-file` was supplied, or both were
+  supplied (`check` never falls back to `GITHUB_EVENT_PATH`);
+- the JSON input is missing, invalid JSON, lacks `.repository` (for
+  `event-file`, such as a `schedule` event), or misses/malforms required
+  repository fields (`id`, `full_name`, `topics`, `is_template`, `archived`,
+  `fork`);
+- a foreign input was passed (`catalog-repository`, `token`, `dry-run: true`,
+  `links`, `link-file`, `mode`, `listing`) or a rejected CLI flag (`--hub`,
+  `--catalog`, `--catalog-repository`, `--token`).
+
+**Refusals (exit 1)** — fix before the tag:
 
 - `project.kind`, `project.theme`, `project.family`, `project.status`: error of
   form — two topics of one axis (`<axis>--<value>`), an empty or invalid
@@ -20,18 +34,12 @@ card the hub will hold, without the fields a release gives (`tag`, `sha`,
 - `skills[i].summary`, `skills[i].platforms`: `metadata.summary` is not one line of
   at most 160 characters, `metadata.platforms` names something else.
 - `platforms`, `guide`, `surface.*`, `extra-skills`: an input of the workflow.
-- `PUB_SKILLS`: the repository's id is not a key of the gate, or the gate is not of
-  its form `{"<repository id>": "owner/repo"}` (only with `catalog-repository` and
-  `token`).
-- `ownership.yml`: `<tool>: held by <label> (repository <id>)`, the plugin name is
-  another repository's line in the hub's file: name the tool otherwise, or the hub's
-  maintainer moves the line; or the file does not parse (only with
-  `catalog-repository`; the public file needs no token). `<tool>: yours` and
-  `<tool>: free, claimed by the first publication; a maintainer can reserve it now`
-  are notes; `<hub>: ownership.yml is missing; …` and `not checked: ownership.yml
-  of <hub> is not readable` are warnings, not passes: say so to the user.
-- `hugs.json`: the hub has none, or it is of another type or an older contract
-  (only with `catalog-repository` and `token`); its owner adds it.
+- identity mismatch: the JSON input's `full_name` or `id` does not match
+  `GITHUB_REPOSITORY` (`--repository`) or `GITHUB_REPOSITORY_ID`.
+
+`PUB_SKILLS` admission and `ownership.yml` name ownership are not checked by
+`check`; `publish` enforces both fail-closed before writing, and `vet` checks
+`ownership.yml` in the showcase.
 
 **Warnings** — the hub shows less until they are fixed: no axis topic
 (`no-declaration`), no README heading or paragraph, a paragraph over 400

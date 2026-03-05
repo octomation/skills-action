@@ -12,9 +12,9 @@ license: MIT
 compatibility: Needs Node.js 22 or later and git; gh for the steps left to people.
 metadata:
   author: octomation
-  version: "0.5.0"
+  version: "0.6.0"
   tool: skills-action
-  tool-version-range: ">=0.5.0 <0.6.0"
+  tool-version-range: ">=0.6.0 <0.7.0"
   platforms: "macos linux windows"
   summary: "Connects a repository to the OctoLab skills hub: AGENTS.md blocks, the hub workflows, and a check of what the project lacks."
 ---
@@ -57,7 +57,8 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
      the input `tag` of `workflow_dispatch`, the job `hub` publishes on that
      dispatch too, with `inputs.tag || github.ref_name`;
    - CI (run by pull requests): the job `hub-check` at the end of `jobs:` and the
-     step `Check skills` in its area, with the hub's `catalog-repository`;
+     step `Check skills` in its area, with `event-file: ${{ github.event_path }}`
+     (pure, zero-network check; no `catalog-repository` or `token`);
      `ci.hub.yml` when there is no such workflow. When CI declares the input
      `ref` or `tag` (`workflow_call` or `workflow_dispatch`), the checkout of
      `hub-check` reads it, so a release workflow that calls CI with the tag
@@ -98,22 +99,24 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 4. Run `check` on the working copy and show the user what the project lacks:
 
    ```sh
-   d="${TMPDIR:-/tmp}/skills-action-0.5.0"
-   [ -d "$d" ] || git clone --depth 1 --branch v0.5.0 https://github.com/octomation/skills-action "$d"
-   node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"]
+   d="${TMPDIR:-/tmp}/skills-action-0.6.0"
+   [ -d "$d" ] || git clone --depth 1 --branch v0.6.0 https://github.com/octomation/skills-action "$d"
+   gh api repos/<owner>/<repo> | node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"] --repository-file -
    ```
 
    `connect.mjs` prints this command at its end with every option of the
    connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
-   `--guide`, `--repository`) and `--hub`: run that
-   line, with `<skills-action>` replaced by `$d`. With the hub, `check` says
-   whether the plugin name is yours, free or held in the hub's `ownership.yml`;
-   a held name is a refusal: the user names the tool otherwise, or asks the hub's
-   maintainer to move the line.
+   `--guide`, `--repository`): run that line, with `<skills-action>` replaced by
+   `$d`. `check` itself is pure and makes zero network calls: it reads repository
+   metadata only from the explicit `--event-file` or `--repository-file` input
+   (`-` reads stdin) and checks local working-tree files (`skills/<name>`,
+   `README.md`, `docs/public/thumb.png`, `.github/hugs.json`). `PUB_SKILLS`
+   admission and `ownership.yml` name ownership are enforced by `publish` (and
+   `vet` in the showcase).
 
-   It reads the repository (description, topics, release) from the GitHub API.
-   Without network, do not build a stand-in for it: tell the user that `check`
-   was not run and that CI runs it on the next pull request.
+   Without a local repository JSON file or network access to run `gh api`, do
+   not fabricate repository metadata: tell the user that `check` was not run and
+   that CI runs it from `${{ github.event_path }}` on the next pull request.
 
    It prints the preview of the hub's card, the axes read from the topics
    (`kind--…`, `theme--…`, `family--…`, `status--…`) and its warnings. It refuses

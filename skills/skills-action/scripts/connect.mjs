@@ -327,9 +327,10 @@ export function leftover({ hub, repository }) {
 // connection, the same inputs the areas carry. The values are checked
 // before: names, platforms and owner/name need no quoting beyond the
 // double quotes of a list; a guide URL goes in single quotes, which it
-// cannot hold. With the hub, check says where the plugin name stands in its
-// ownership.yml: yours, free or held (the public file needs no token).
-export function checkCommand({ repo, inputs, repository = null, hub = null }) {
+// cannot hold. check is pure and makes zero network calls: when the
+// repository is known, pipe `gh api repos/<owner>/<repo>` into
+// `--repository-file -`.
+export function checkCommand({ repo, inputs, repository = null }) {
   const opt = {
     'extra-skills': (v) => `"${v}"`,
     platforms: (v) => `"${v}"`,
@@ -341,8 +342,8 @@ export function checkCommand({ repo, inputs, repository = null, hub = null }) {
   let cmd = `node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool ${inputs.tool}`
   for (const [k, q] of Object.entries(opt)) if (inputs[k] !== undefined && inputs[k] !== '') cmd += ` --${k} ${q(inputs[k])}`
   if (repository) cmd += ` --repository ${repository}`
-  if (hub) cmd += ` --hub ${hub}`
-  return cmd
+  cmd += ' --repository-file -'
+  return repository ? `gh api repos/${repository} | ${cmd}` : cmd
 }
 
 const FLAGS = {
@@ -433,7 +434,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
 
   write('\nLeft to people:\n')
   for (const l of leftover({ hub: opts.hub, repository })) write(`${l}\n`)
-  write(`\nNow run check and fix what it refuses; it also says whether the plugin name ${inputs.tool} is yours, free (the first publication claims it; a maintainer of ${opts.hub} can reserve it now with its line in ownership.yml) or held in ${opts.hub}:\n  ${checkCommand({ repo, inputs, repository, hub: opts.hub })}\n`)
+  write(`\nNow run check and fix what it refuses (check is pure and offline; PUB_SKILLS admission and ${inputs.tool} ownership in ${opts.hub}'s ownership.yml are enforced by publish):\n  ${checkCommand({ repo, inputs, repository })}\n`)
   return { tool, text, notes: [...notes, ...wf.notes], files }
 }
 
