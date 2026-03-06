@@ -131,6 +131,10 @@ const withCue = async () => {
 }
 
 const command = input('command') || 'publish'
+if (['INPUT_EXTRA-SKILLS', 'INPUT_EXTRASKILLS', 'INPUT_EXTRA_SKILLS'].some((key) => Object.hasOwn(process.env, key))) {
+  console.error('::error::extra-skills was removed; pass the complete ordered list in skills')
+  process.exit(2)
+}
 const FOREIGN = {
   check: ['catalog-repository', 'token', 'dry-run', 'links', 'link-file', 'mode', 'listing'],
   publish: ['event-file', 'repository-file'],
@@ -162,7 +166,7 @@ const need = (...names) => {
 // The inputs of the channel, for publish and link.
 const channel = () => ({
   TOOL: input('tool'),
-  EXTRA_SKILLS: input('extra-skills'),
+  SKILLS: input('skills'),
   PLATFORMS: input('platforms'),
   EMBEDDED: input('embedded'),
   BINARY: input('binary'),
@@ -200,7 +204,7 @@ switch (command) {
     need('tool')
     run(['check'], {
       TOOL: input('tool'),
-      EXTRA_SKILLS: input('extra-skills'),
+      SKILLS: input('skills'),
       PLATFORMS: input('platforms'),
       EMBEDDED: input('embedded'),
       BINARY: input('binary'),

@@ -19,7 +19,7 @@
 // skills at the tag.
 //
 // Environment of the action:
-//   TOOL, EXTRA_SKILLS                     inputs of the channel
+//   TOOL, SKILLS                     inputs of the channel
 //   SOURCE_TAG                             the tag (input tag); empty: the newest stable release
 //   CATALOG_REPOSITORY                     the showcase, owner/name
 //   CALLER_REPOSITORY_ID, CALLER_REPOSITORY, SOURCE_TOKEN
@@ -32,9 +32,9 @@ import { dirname, join, resolve } from 'node:path'
 
 import { CONTRACT, TYPE } from './contract.mjs'
 import { client } from './github.mjs'
-import { compareVersions, isMain, isRepository, isSkillName, parseVersion } from './lib.mjs'
+import { compareVersions, isMain, isRepository, isSkillName, parseFrontmatter, parseVersion } from './lib.mjs'
 import { PublishError, escape, latestTag, writeOutputs } from './publish.mjs'
-import { parseInputs } from './record.mjs'
+import { channelEnv, parseInputs } from './record.mjs'
 import { githubSource } from './source.mjs'
 
 // refOf is #SkillsRef: the link of a tool in a showcase, the names of its
@@ -91,11 +91,15 @@ export async function link(inputs, { source, hub, log = console.log }) {
     log(`no link: ${tag} has ${!rel ? 'no GitHub release' : rel.draft ? 'a draft release' : 'a release marked a pre-release'}; the skills showcase publishes releases only`)
     return null
   }
-  const names = [tool, ...ch.extra]
+  const names = ch.names
   for (const name of names) {
-    const there = (await source.file(`skills/${name}/SKILL.md`, resolved.commit)) || (await source.dir(`skills/${name}`, resolved.commit)).has('SKILL.md')
+    const there = (await source.file(`skills/${name}/SKILL.md`, resolved.commit)) || (await source.dir(`skills/${name}`, resolved.commit)).get('SKILL.md')
     if (!there) {
       throw new PublishError(`link: ${repo.full_name}@${tag} has no skills/${name}/SKILL.md`)
+    }
+    const { data } = parseFrontmatter(there.toString('utf8'))
+    if (data.name !== name || data.metadata?.tool !== tool) {
+      throw new PublishError(`link: skills/${name}/SKILL.md must have name ${name} and metadata.tool ${tool}`)
     }
   }
   return refOf({ showcase: hub, tool, tag, skills: names })
@@ -137,7 +141,7 @@ export function linksOfHub(root, hub) {
     }
     const record = JSON.parse(readFileSync(path, 'utf8'))
     const skills = Array.isArray(record.skills) ? record.skills.map((s) => s?.name) : []
-    if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName)) {
+    if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName) || new Set(skills).size !== skills.length) {
       skipped.push({ tool, reason: `not a card of contract ${CONTRACT} of ${tool}` })
       continue
     }
@@ -167,11 +171,12 @@ function hubOf(root) {
 }
 
 export async function main() {
-  const env = process.env
   const args = process.argv.slice(2)
   try {
     const at = args.indexOf('--hub')
     if (at >= 0) {
+      const env = process.env
+      if (args.some((arg) => /^--(?:extra-skills|extraSkills|skills)(?:=|$)/.test(arg))) throw new Error('link --hub reads skill names from the catalog')
       const root = resolve(args[at + 1] || env.HUB_PATH || '.')
       const named = args.indexOf('--repository')
       const hub = named >= 0 ? args[named + 1] : env.CATALOG_REPOSITORY || hubOf(root)
@@ -181,10 +186,11 @@ export async function main() {
       process.stdout.write(JSON.stringify(links, null, 2) + '\n')
       return
     }
+    const env = channelEnv(process.env, args)
     const api = client(env.SOURCE_TOKEN || env.GITHUB_TOKEN)
     const source = githubSource(api.rest, env.CALLER_REPOSITORY_ID || env.CALLER_REPOSITORY, api.raw)
     const result = await link(
-      { tool: env.TOOL, extraSkills: env.EXTRA_SKILLS, tag: env.SOURCE_TAG },
+      { tool: env.TOOL, skills: env.SKILLS, tag: env.SOURCE_TAG },
       { source, hub: env.CATALOG_REPOSITORY, log: (s) => console.error(s) },
     )
     if (!result) {

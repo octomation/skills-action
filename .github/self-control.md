@@ -7,6 +7,11 @@ is proven or moved into an issue.
 
 ## Watch
 
+### Ordered skills release
+
+- [ ] **After committing [SKLA-7](issues/SKLA-7.md)**, run `npm ci` and `npm run check:dist` on the clean checkout. If the committed bundles differ, rebuild with the pinned Hugs package and review the differences before release.
+- [ ] **Before tagging v0.6.1**, verify the skills showcase uses the released Hugs reader and the reviewed skills-action commit for validation. Check existing records and bundles before enabling new publications. If either fails, fix the reader or publisher first. After release, move all three consumer steps together and verify the ordered lists and the prerelease guards for [SKLA-7](issues/SKLA-7.md).
+
 ### Dependabot updates of Hugs
 
 - [ ] **On the first reader-only Hugs PR** for [HUGS-99](https://github.com/octolab/hugs/issues/99), verify that CI checks the three local publications with the proposed reader. Expect an open PR with just the bot commit, with `main` unchanged. Investigate any ref write before accepting the PR.

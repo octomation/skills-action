@@ -39,7 +39,7 @@ showcase, from the root of the tool's repository, and name the showcase,
    [The gate](/publish/#the-gate));
 5. runs [`check`](/check/) on the working copy and explains what the project
    lacks: `connect.mjs` prints the command with every option of the
-   connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`,
+   connection (`--skills`, `--platforms`, `--embedded`, `--binary`,
    `--mcp`, `--guide`, `--repository`) piping `gh api repos/<owner>/<repo>`
    into `--repository-file -`. `check` itself is pure and makes zero network
    calls; `PUB_SKILLS` admission and [`ownership.yml`](/publish/#ownershipyml)
@@ -58,7 +58,7 @@ order:
 
 | Area | Where | What |
 | :-- | :-- | :-- |
-| `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/), with `catalog-repository`, `tool` and `extra-skills`; it writes `.hub-links/skills.json` |
+| `# hub:link:skills v1` | job `links` of `cd.hub.yml` | the step `Link skills`, [`link`](/link/), with `catalog-repository`, `tool` and `skills`; it writes `.hub-links/skills.json` |
 | `# hub:publish:skills v1` | between `# hub:publish begin` and `end` of `cd.hub.yml` | the job `skills`: the App token and [`publish`](/publish/) |
 | `# hub:check:skills v1` | job `hub-check` of CI | the step `Check skills`, [`check`](/check/), with `event-file: ${{ github.event_path }}` (zero-network) |
 
@@ -70,11 +70,11 @@ an object by channel, is replaced in an existing file; a step of another
 form is refused, naming its line.
 
 The areas call the action pinned to the commit of the skill's own version,
-v0.6.0, with the version in a comment: the skill names its version only
+v0.6.1, with the version in a comment: the skill names its version only
 and asks `git ls-remote` for the commit of the tag when it runs. A pin of the
 same version already in the workflows is kept, a SHA set by hand included.
 Without network, or before the tag exists, it pins the tag, marked on the
-same line, `@v0.6.0 # pin: sha after release`, with a note, and the next
+same line, `@v0.6.1 # pin: sha after release`, with a note, and the next
 run with network pins the commit. In the action's own repository the
 areas call it by `./`, the code of the commit being released.
 
@@ -104,20 +104,22 @@ The skill drives one script; it works without an agent too:
 
 ```bash
 node ~/.claude/skills/skills-action/scripts/connect.mjs --hub example/skills --tool rocket \
-  --extra-skills "rocket-review" --platforms "macos linux" --embedded true [--dry-run]
+  --skills "rocket rocket-review" --platforms "macos linux" --embedded true [--dry-run]
 ```
 
 | Option | |
 | :-- | :-- |
-| `--tool <name>` | the tool: the folder `skills/<name>` of the main skill; by default the only folder of `skills/`, else the name of the repository's folder |
-| `--extra-skills "<a b>"` | the other skills of the tool |
+| `--tool <name>` | the plugin name; by default the only folder of `skills/`, else the name of the repository's folder |
+| `--skills "<a b>"` | all skill names in order, primary first (default `tool`) |
 | `--platforms "<a b>"`, `--embedded true`, `--binary <cmd>`, `--mcp true`, `--guide <URL>` | the channel inputs, written into the areas; see [Publish from a tool](/publish/#inputs) |
 | `--repo <dir>` | the tool's repository, the current directory by default |
 | `--repository owner/name` | the repository, for the commands it prints; the `origin` by default |
 | `--hub owner/name` | the showcase; required |
 | `--dry-run` | print what it would do |
 
-The tool and its extra skills go to the three areas, the other channel
+If CI already has the standard `Select stable skill checks` step, reconnecting preserves its condition and points the version check to the first skill. A customized guard needs manual review before the script writes files.
+
+The plugin name and ordered skills go to the three areas, the other channel
 inputs to `check` and `publish`, so all three see the same tool.
 
 ## Publishing again
@@ -195,9 +197,9 @@ tool's skill: the action's own `cd.hub.yml` calls it by `./`, the code of the
 release. Without a showcase, copy it from the release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.1/skills/skills-action
 ```
 
 `metadata.version` of the skill is the version of the action, and its
-`metadata.tool-version-range` is `>=0.6.0 <0.7.0`: the skill writes workflows
+`metadata.tool-version-range` is `>=0.6.1 <0.7.0`: the skill writes workflows
 for that series.

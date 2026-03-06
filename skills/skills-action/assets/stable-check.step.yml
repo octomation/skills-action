@@ -1,0 +1,18 @@
+      - name: Select stable skill checks
+        id: skills-check
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          enabled=true
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+            enabled=false
+          elif [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            version="$(awk '
+              NR > 1 && /^---[[:space:]]*$/ { exit }
+              /^  version:/ { gsub(/["\047]/, "", $2); print $2; exit }
+            ' skills/__PRIMARY__/SKILL.md)"
+            if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+              enabled=false
+            fi
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"

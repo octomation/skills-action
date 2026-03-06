@@ -30,7 +30,7 @@ import "strings"
 		algorithm!: "octolab-skill-sha256-v1"
 		value!:     #Digest
 	}
-	// Absent in a record of v0.1 or of a single-skill tool.
+	// Absent in a record of v0.1 or of a single same-name skill.
 	skills?: [#SkillName]: {
 		path!:   string
 		digest!: #Digest
@@ -109,7 +109,7 @@ import "strings"
 #Gate: [=~"^[1-9][0-9]*$"]: =~"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
 
 // The name of a tool or a skill, as the Agent Skills format allows it.
-#SkillName: =~"^[a-z0-9]+(-[a-z0-9]+)*$" & strings.MaxRunes(64)
+#SkillName: =~"^[a-z0-9]+(-[a-z0-9]+)*$" & !~"^[0-9]+$" & strings.MaxRunes(64)
 
 // A repository, "owner/name".
 #Repository: =~"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"

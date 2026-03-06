@@ -9,8 +9,8 @@ its release and the files at the tag, never from an input.
 | `command` | — | `check`, `publish`, `link`, `vet`, `inspect`, `discovery`; `publish` by default |
 | `event-file` | check | path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required for `check` |
 | `repository-file` | check | path to a bare GitHub repository JSON object file (e.g. `gh api repos/<owner>/<repo>`, or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required for `check` |
-| `tool` | check, publish, link, inspect | the folder `skills/<tool>` and the name of the main skill |
-| `extra-skills` | check, publish, link | other skills of the tool, `skills/<name>` each, separated by spaces, in the order to show them |
+| `tool` | check, publish, link, inspect | the plugin name used by every skill in `metadata.tool` |
+| `skills` | check, publish, link | all skill folder names separated by spaces or new lines, primary first. Omit for a single skill named after `tool` |
 | `platforms` | check, publish | `macos`, `linux`, `windows`, separated by spaces |
 | `embedded`, `binary` | check, publish | `true` when the tool's binary installs the skills itself; `binary` is that binary, the tool name by default |
 | `mcp` | check, publish | `true` when the tool serves MCP tools |

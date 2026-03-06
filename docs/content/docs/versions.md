@@ -10,23 +10,25 @@ exists, its tag can't be moved or deleted, the tag name can never be reused,
 and GitHub attests the release:
 
 ```bash
-gh release verify v0.6.0 -R octomation/skills-action
+gh release verify v0.6.1 -R octomation/skills-action
 ```
 
 Pin the action to the commit of a release, with its tag in a comment, and let
 Dependabot propose the next one; it moves the commit and the comment together:
 
 ```yaml
-uses: octomation/skills-action@v0.6.0
+uses: octomation/skills-action@v0.6.1
 ```
 
-The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.6.0
---jq .sha`. The other pages name the action by its version, `@v0.6.0`,
+The commit of a tag is `gh api repos/octomation/skills-action/commits/v0.6.1
+--jq .sha`. The other pages name the action by its version, `@v0.6.1`,
 for short; a workflow pins the commit.
 
 There is no floating major tag such as `v0`: nothing would pin it.
 
 ## What a version bump means
+
+One explicit exception is v0.6.1, a breaking patch. [Migrate the skill list](/migrate/) before updating the pin.
 
 The version describes the contract for the workflows that call the action:
 its inputs, its outputs and what it accepts. The series started at `v0.1.0`:

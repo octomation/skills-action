@@ -7,7 +7,7 @@
     "family--octolab"
   ],
   "inputs": {
-    "extraSkills": "review",
+    "skills": "maintainer review",
     "platforms": "macos linux",
     "embedded": "true",
     "binary": "maintainer",

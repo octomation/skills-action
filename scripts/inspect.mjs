@@ -65,12 +65,6 @@ export function inspect(root, tool) {
   if (source.tag !== `v${version}`) errors.push(`${where}: source.tag must be v${version}`)
   if (typeof source.commit !== 'string' || !/^[0-9a-f]{40}$/.test(source.commit)) errors.push(`${where}: source.commit must be a full SHA`)
   if (prov.digest?.algorithm !== DIGEST_ALGORITHM) errors.push(`${where}: digest.algorithm must be ${DIGEST_ALGORITHM}`)
-  if (list[0][0] !== tool) errors.push(`${where}: the main skill ${tool} must come first`)
-  const main = list.find(([n]) => n === tool)[1]
-  if (main.path !== source.path || main.digest !== prov.digest?.value) {
-    errors.push(`${where}: skills.${tool} must match source.path and digest`)
-  }
-
   // The plugin holds exactly the skills of its record.
   const dir = join(base, 'skills')
   const entries = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []

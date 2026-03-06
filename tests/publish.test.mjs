@@ -879,7 +879,7 @@ test('annotations escape their data and the title; the block keeps a command who
 test('an extra skill needs no entry in the gate: the repository is admitted once', async () => {
   const gh = fakeGitHub({ gate: JSON.stringify({ [ID]: SRC }) })
   gh.source.files['skills/review/SKILL.md'] = REVIEW
-  const out = await run(gh, { extraSkills: 'review' })
+  const out = await run(gh, { skills: 'indexit review' })
   assert.equal(out.changed, true)
   assert.deepEqual(Object.keys(JSON.parse(out['skills-digests'])), ['indexit', 'review'])
 })
@@ -1130,7 +1130,7 @@ const withReview = (gh, text = REVIEW_SKILL) => {
 
 test('publishes extra skills in order, not stray folders', async () => {
   const gh = withReview(fakeGitHub())
-  const out = await run(gh, { extraSkills: 'review' })
+  const out = await run(gh, { skills: 'indexit review' })
   assert.equal(out.changed, true)
   assert.equal(gh.text('plugins/indexit/skills/review/SKILL.md'), REVIEW_SKILL)
   assert.equal(gh.text('plugins/indexit/skills/stray/SKILL.md'), undefined)
@@ -1152,7 +1152,7 @@ test('publishes extra skills in order, not stray folders', async () => {
   assert.match(gh.message(), new RegExp(`Digest: ${digests.indexit} \\(indexit\\)\nDigest: ${digests.review} \\(review\\)\nPublished-by: `))
 
   // A replay writes nothing and reports the same digests.
-  const again = await run(gh, { extraSkills: 'review' })
+  const again = await run(gh, { skills: 'indexit review' })
   assert.equal(again.changed, false)
   assert.equal(again['skills-digests'], out['skills-digests'])
   assert.equal(gh.calls.graphql, 1)
@@ -1160,7 +1160,7 @@ test('publishes extra skills in order, not stray folders', async () => {
 
 test('the warnings of an extra skill name its index', async () => {
   const gh = withReview(fakeGitHub(), REVIEW.replace('  tool: indexit\n', '  tool: indexit\n  platforms: amiga\n'))
-  const out = await run(gh, { extraSkills: 'review' })
+  const out = await run(gh, { skills: 'indexit review' })
   const fields = JSON.parse(out.warnings).map((w) => w.field)
   assert.ok(fields.includes('skills[1].platforms'))
   assert.ok(fields.includes('skills[1].summary'))
@@ -1169,27 +1169,32 @@ test('the warnings of an extra skill name its index', async () => {
 
 test('a replay refuses a published extra skill whose source changed', async () => {
   const gh = withReview(fakeGitHub())
-  await run(gh, { extraSkills: 'review' })
+  await run(gh, { skills: 'indexit review' })
   gh.source.files['skills/review/SKILL.md'] = REVIEW_SKILL + '\nchanged\n'
-  await assert.rejects(run(gh, { extraSkills: 'review' }), /frozen/)
+  await assert.rejects(run(gh, { skills: 'indexit review' }), /frozen/)
 })
 
 test('a replay refuses a different set of skills for a published version', async () => {
   const gh = withReview(fakeGitHub())
   await run(gh)
-  await assert.rejects(run(gh, { extraSkills: 'review' }), /frozen/)
+  await assert.rejects(run(gh, { skills: 'indexit review' }), /frozen/)
 })
 
 test('a new publication requires every extra skill at the source tag', async () => {
   const gh = fakeGitHub()
-  await assert.rejects(run(gh, { extraSkills: 'review' }), /no files under skills\/review/)
+  await assert.rejects(run(gh, { skills: 'indexit review' }), /no files under skills\/review/)
   assert.equal(gh.calls.graphql, 0)
 })
 
-test('refuses bad extra-skills inputs', async () => {
-  await assert.rejects(run(fakeGitHub(), { extraSkills: 'Review' }), /not a skill name/)
-  await assert.rejects(run(fakeGitHub(), { extraSkills: 'indexit' }), /name of the tool/)
-  await assert.rejects(run(fakeGitHub(), { extraSkills: 'review review' }), /review twice/)
+test('refuses bad skills inputs', async () => {
+  for (const key of ['extraSkills', 'extra-skills']) {
+    const gh = fakeGitHub()
+    await assert.rejects(run(gh, { [key]: 'review' }), /extra-skills was removed/)
+    assert.equal(gh.calls.graphql, 0)
+  }
+  await assert.rejects(run(fakeGitHub(), { skills: 'Review' }), /not a skill name/)
+  await assert.rejects(run(fakeGitHub(), { skills: 'indexit indexit' }), /indexit twice/)
+  await assert.rejects(run(fakeGitHub(), { skills: 'review review' }), /review twice/)
 })
 
 test('an extra skill passes the checks of the main one', async () => {
@@ -1200,13 +1205,13 @@ test('an extra skill passes the checks of the main one', async () => {
   ]
   for (const [text, error] of cases) {
     const gh = withReview(fakeGitHub(), text)
-    await assert.rejects(run(gh, { extraSkills: 'review' }), error)
+    await assert.rejects(run(gh, { skills: 'indexit review' }), error)
   }
 })
 
 test('a new version drops a skill folder no longer published', async () => {
   const gh = withReview(fakeGitHub())
-  await run(gh, { extraSkills: 'review' })
+  await run(gh, { skills: 'indexit review' })
   gh.addRelease('v0.2.1', SHA2, {
     'skills/indexit/SKILL.md': skill({ version: '0.2.1', range: '>=0.2.1 <0.3.0', summary: 'Next' }),
     'skills/indexit/references/cli.md': '# CLI\n',
@@ -1223,7 +1228,7 @@ test('a new version drops a skill folder no longer published', async () => {
   assert.equal(gh.tags['indexit--v0.2.0'], 'c1')
   assert.equal(gh.tags['indexit--v0.2.1'], gh.head().oid)
   // The older release is still frozen and recognised.
-  const old = await run(gh, { extraSkills: 'review' })
+  const old = await run(gh, { skills: 'indexit review' })
   assert.equal(old.changed, false)
   assert.equal(old.decision, 'history')
   assert.equal(old['catalog-commit'], '')
@@ -1252,7 +1257,7 @@ test('reads PUB_SKILLS as a variable of the hub itself too', async () => {
 
 test('refuses names that are not skill names, in the tool and the extra skills', async () => {
   await assert.rejects(run(fakeGitHub(), { tool: 'Bad_Name' }), /tool: Bad_Name is not a skill name/)
-  await assert.rejects(run(fakeGitHub(), { extraSkills: '42' }), /extra-skills: 42 is not a skill name/)
+  await assert.rejects(run(fakeGitHub(), { skills: '42' }), /skills: 42 is not a skill name/)
   await assert.rejects(run(fakeGitHub(), { tool: 'a'.repeat(65) }), /is not a skill name/)
 })
 

@@ -41,7 +41,7 @@ As rocket v1.2.0 of the synthetic family of the contract is published:
   "links": {
     "release": "https://github.com/acme/rocket/releases/tag/v1.2.0"
   },
-  "written_by": "octomation/skills-action@v0.6.0",
+  "written_by": "octomation/skills-action@v0.6.1",
   "project": {
     "name": "rocket",
     "title": "Rocket",
@@ -150,7 +150,7 @@ with `icon` is invalid.
 | `written_by` | `octomation/skills-action@vX.Y.Z`, the version of the action that wrote the card | the same |
 | `project.name` | the input `tool`, the plugin name, which belongs to the repository of its line in `ownership.yml` | the folder `plugins/<tool>/` |
 | `neighbors` | the input `links`: the links of the other channels of the release; `[]` without them. See [The neighbours](#the-neighbours) | the links files of `describe --links`; `[]` without them |
-| `skills[].name` | `tool`, then `extra-skills` in order; the folders `skills/<name>` at the tag | the skills of `provenance.json` in order, the main one first |
+| `skills[].name` | `skills` in order (default `tool`); the folders `skills/<name>` at the tag | the skills of `provenance.json` in order, the main one first |
 | `skills[].summary` | `metadata.summary` of the skill's `SKILL.md`, one line of at most 160 characters, or `null` | the same, from the copy in the showcase |
 | `skills[].platforms` | `metadata.platforms` of the skill's `SKILL.md`, or `null` | the same, from the copy in the showcase |
 | `tool_version_range` | `metadata.tool-version-range` of the main `SKILL.md` | the same, from the copy in the showcase |
@@ -228,7 +228,7 @@ the package. As rocket v1.2.0 was published:
     "url": "https://rocket.acme.example/changelog/v1.2.0/",
     "slogan": "Launch from anywhere"
   },
-  "written_by": "octomation/skills-action@v0.6.0",
+  "written_by": "octomation/skills-action@v0.6.1",
   "ref": "rocket--v1.2.0",
   "skills": [
     "rocket"

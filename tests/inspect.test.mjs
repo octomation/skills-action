@@ -77,11 +77,14 @@ test('inspect refuses a record that does not match its plugin', () => {
       published(['indexit', 'review'], (p) => (p.skills = { indexit: p.skills.indexit, Review: p.skills.review })),
       /"Review" is not a skill name/,
     ],
-    ['no main skill', published(['indexit', 'review'], (p) => delete p.skills.indexit), /does not list the main skill indexit/],
+    ['empty skills', published(['review'], (p) => (p.skills = {})), /skills must not be empty/],
+    ['missing map', published(['review'], (p) => delete p.skills), /must have path skills\/indexit/],
+    ['wrong primary digest', published(['review'], (p) => (p.digest.value = digest('indexit'))), /skills.review must match/],
+    ['no main skill', published(['indexit', 'review'], (p) => delete p.skills.indexit), /skills.review must match/],
     [
       'the main skill not first',
       published(['indexit', 'review'], (p) => (p.skills = { review: p.skills.review, indexit: p.skills.indexit })),
-      /main skill indexit must come first/,
+      /skills.review must match/,
     ],
     ['a foreign digest', published(['indexit', 'review'], (p) => (p.skills.review.digest = digest('indexit'))), /skills\/review: files hash to sha256:\w+, provenance\.json records/],
     ['skills not a map', published(['indexit'], (p) => (p.skills = [])), /skills must be a map/],
@@ -136,7 +139,7 @@ test('inspect does not follow symbolic links out of the plugin', () => {
 test('recordedSkills keeps the recorded order and the rule publish replays by', () => {
   const prov = JSON.parse(readFileSync(join(published(['indexit', 'review']), 'plugins/indexit/provenance.json'), 'utf8'))
   assert.deepEqual(recordedSkills(prov, 'indexit').map(([n]) => n), ['indexit', 'review'])
-  assert.throws(() => recordedSkills(prov, 'zeta'), /plugins\/zeta\/provenance\.json does not list the main skill zeta/)
+  assert.throws(() => recordedSkills(prov, 'zeta'), /plugins\/zeta\/provenance\.json: tool must be zeta/)
 })
 
 // runAction runs the action's entry point as the runner does.

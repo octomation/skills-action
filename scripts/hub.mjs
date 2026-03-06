@@ -17,7 +17,7 @@
 //   verified(oid)            whether the commit is a verified one
 //   dir(path, ref)           Map of the files under a directory at the ref
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -190,8 +190,16 @@ export function localHub(root, { log = null, variables = {} } = {}) {
       for (const [path, bytes] of [...changes].sort(([a], [b]) => (a < b ? -1 : 1))) {
         const p = join(root, ...path.split('/'))
         h.update(path).update(bytes === null ? '\0' : bytes)
-        if (bytes === null) rmSync(p, { force: true })
-        else {
+        if (bytes === null) {
+          rmSync(p, { force: true })
+          // Git tracks files only. Prune empty parents up to the checkout.
+          let dir = dirname(p)
+          for (let depth = path.split('/').length - 1; depth > 0; depth--) {
+            if (!existsSync(dir) || readdirSync(dir).length) break
+            rmdirSync(dir)
+            dir = dirname(dir)
+          }
+        } else {
           mkdirSync(dirname(p), { recursive: true })
           writeFileSync(p, bytes)
         }

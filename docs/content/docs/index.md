@@ -15,8 +15,8 @@ refuses exactly where `publish` would refuse or write `null`.
 
 ## Before the first release
 
-1. The main skill is the folder `skills/<tool>/` of the repository. Its
-   `SKILL.md` names the tool in `name` and `metadata.tool`, and has
+1. Each `skills/<name>/SKILL.md` names its folder in `name` and the plugin in
+   `metadata.tool`. It has
    `metadata.version`, the release tag without `v`, and
    `metadata.tool-version-range`, a range that holds that version, such as
    `>=0.4.2 <0.5.0`. `metadata.summary`, one line of at most 160 characters
@@ -26,7 +26,7 @@ refuses exactly where `publish` would refuse or write `null`.
    `schema` of 1 or higher: see [The showcase](#the-showcase).
 3. An owner of the showcase's organization admits the tool's repository, by
    its id, in the showcase's gate `PUB_SKILLS`: once, whatever tools and
-   [extra skills](/extra-skills/) it publishes. See [The gate](#the-gate).
+   [skills](/extra-skills/) it publishes. See [The gate](#the-gate).
 4. The GitHub App of the secrets `OCTOLAB_RELEASER_CLIENT_ID` and
    `OCTOLAB_RELEASER_KEY` is installed on the showcase: see
    [The token](#the-token).
@@ -131,14 +131,14 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
           link-file: .hub-links/skills.json
           catalog-repository: example/skills
           tool: rocket
-          extra-skills: rocket-deploy
+          skills: rocket rocket-deploy
       # /hub:link:skills
       # hub:links end
       - name: Merge the links
@@ -173,7 +173,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -181,7 +181,7 @@ jobs:
           catalog-repository: example/skills
           token: ${{ steps.hub-token.outputs.token }}
           tool: rocket
-          extra-skills: rocket-deploy
+          skills: rocket rocket-deploy
           platforms: macos linux
           embedded: 'true'
   # /hub:publish:skills
@@ -202,7 +202,7 @@ jobs:
   repository through the API at the commit of the tag, with `github-token`.
   The checkout is not what it publishes.
 - Pass the same channel inputs to `check` and `publish`, and `tool` and
-  `extra-skills` to `link`. Every
+  `skills` to `link`. Every
   action, this one included, is pinned to the commit of its release with the
   tag in a comment, `@<sha> # vX.Y.Z`, and Dependabot moves both; the skill
   writes the commit of its own version itself. See
@@ -217,14 +217,14 @@ needed: the job `hub` runs in the release workflow, after the release.
 | Input | Default | |
 | :-- | :-- | :-- |
 | `command` | `publish` | `publish` |
-| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and of its plugin in the showcase, which belongs to one repository; required |
+| `tool` | | the required plugin name in the catalog, showcase tag and `ownership.yml` |
 | `catalog-repository` | | the showcase, `owner/name`; required, there is no default |
 | `token` | | writes to the showcase and reads its Actions variables, for the gate: [The token](#the-token); required |
 | `tag` | | the released tag of the tool, `vX.Y.Z`; empty: the latest stable release of the repository, the highest `vX.Y.Z` with a GitHub release that is neither a draft nor a pre-release, resolved through the API |
 | `links` | | the links of the other channels of the release, a JSON array of `#…Ref` of the contract, the output `links` of the job `links`; empty: no neighbours, a notice. See [The neighbours](#the-neighbours) |
 | `dry-run` | `false` | `true`: read and check everything, print the commit (message and files) and the tag it would make, and write nothing |
 | `github-token` | `github.token` | reads the tool repository and its release |
-| `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
+| `skills` | | all skill folder names separated by spaces or new lines, primary first. Omit for a single skill named after `tool` |
 | `platforms` | | platforms of the tool, from `macos`, `linux` and `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself (`<binary> skill install`); declared, not verified |
 | `binary` | the tool | the command that installs them, when `embedded` is `true` |
@@ -379,9 +379,7 @@ rocket: {"700000001": "acme/rocket"}
   read the showcase's `ownership.yml`; `publish` and `vet` enforce it.
 
 Skill names are unique inside their plugin only: an extra skill may share
-its name with a skill of another plugin; see [Extra
-skills](/extra-skills/). An extra skill named after the tool is refused by
-`publish` itself.
+its name with a skill of another plugin; see [Ordered skills](/extra-skills/). A skill can have the plugin name at any position.
 
 ### Troubleshooting
 
@@ -422,8 +420,7 @@ repository is read with `github-token`, the workflow's token by default.
 2. The tag looks like `vX.Y.Z`; an empty tag is the latest stable release
    (a GitHub release, neither a draft nor a pre-release). A
    pre-release tag is skipped. The inputs of the channel are valid enough to
-   name the skills: no extra skill named after the tool, twice, or not a
-   skill name.
+   name the skills: each name is valid and occurs once.
 3. `links` is an array of links of the contract: see
    [The neighbours](#the-neighbours).
 4. The repository is the one running the workflow, by id.
@@ -446,7 +443,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.6.0`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.6.1`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.

@@ -23,7 +23,7 @@
 // file. Text outside the markers stays, but for the og.png step and
 // the job added at the end of jobs:.
 //
-//   node connect.mjs [--repo <dir>] [--tool <name>] [--extra-skills "<a b>"]
+//   node connect.mjs [--repo <dir>] [--tool <name>] [--skills "<a b>"]
 //     [--platforms "<macos linux>"] [--embedded true] [--binary <name>]
 //     [--mcp true] [--guide <https URL>] --hub owner/name [--dry-run]
 
@@ -33,7 +33,7 @@ import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { connect, parseBlock } from './agents.mjs'
-import { Refusal, asset, cdHub, checkJob, hasJob, hubJob, makesRelease } from './hubfiles.mjs'
+import { Refusal, areasOf, asset, cdHub, checkJob, hasJob, hubJob, makesRelease } from './hubfiles.mjs'
 import { parseWorkflow } from './workflows.mjs'
 
 // The names the hub accepts (the skill contract): kebab-case, at most 64
@@ -83,8 +83,8 @@ export const blocks = () => ({
 
 // The inputs of the channel each area carries, in this order; link takes
 // the ones that change the link: the names of the skills.
-const INPUTS = ['tool', 'extra-skills', 'platforms', 'embedded', 'binary', 'mcp', 'guide']
-const LINK_INPUTS = ['tool', 'extra-skills']
+const INPUTS = ['tool', 'skills', 'platforms', 'embedded', 'binary', 'mcp', 'guide']
+const LINK_INPUTS = ['tool', 'skills']
 
 // yamlValue writes a value of an input: true and false quoted (inputs are
 // strings), the rest plain; the values are checked before.
@@ -173,7 +173,9 @@ export function areas(inputs, hub, { self = false, pin = `@v${VERSION} ${PIN_MAR
 export function checkInputs(inputs) {
   const bad = []
   if (!isSkillName(inputs.tool)) bad.push(`${inputs.tool}: not a skill name (kebab-case, at most 64 characters, not all digits); name the tool with --tool`)
-  for (const n of (inputs['extra-skills'] || '').split(' ').filter(Boolean)) if (!isSkillName(n)) bad.push(`${n}: not a skill name (kebab-case, at most 64 characters, not all digits)`)
+  const names = (inputs.skills || '').split(' ').filter(Boolean)
+  if (new Set(names).size !== names.length) bad.push('skills: duplicate name')
+  for (const n of names) if (!isSkillName(n)) bad.push(`${n}: not a skill name (kebab-case, at most 64 characters, not all digits)`)
   if (inputs.platforms && !/^(macos|linux|windows)( (macos|linux|windows))*$/.test(inputs.platforms)) bad.push(`--platforms: macos, linux or windows, separated by spaces`)
   for (const k of ['embedded', 'mcp']) if (inputs[k] && !['true', 'false'].includes(inputs[k])) bad.push(`--${k}: true or false`)
   if (inputs.binary && !isSkillName(inputs.binary)) bad.push(`--binary: a command name`)
@@ -220,6 +222,25 @@ const refInput = (w, notes) => {
   const found = ['ref', 'tag'].filter((n) => declared.has(n))
   if (found.length > 1) notes.push(`.github/workflows/${w.f} declares both inputs ref and tag; the checkout of the job hub-check reads the ref of the event: give it the input that carries the tag by hand`)
   return found.length === 1 ? found[0] : null
+}
+
+// Some publishers skip prereleases before calling check. Preserve that
+// opt-in only where it already exists, and read the new primary's version.
+function checkArea(text, file, area, primary) {
+  const lines = text.split('\n')
+  const held = areasOf(lines, 'check', file)?.areas.find((a) => a.channel === 'skills')
+  if (!held || held.version !== 1) return area
+  const old = lines.slice(held.start + 1, held.stop).join('\n')
+  if (!/Select stable skill checks|skills-check/.test(old)) return area
+
+  const guard = asset('stable-check.step.yml')
+  const step = '      - name: Check skills\n'
+  const condition = "        if: ${{ !cancelled() && steps.skills-check.outputs.enabled == 'true' }}"
+  const normalized = old.replace(/skills\/[a-z0-9-]+\/SKILL\.md/, 'skills/__PRIMARY__/SKILL.md')
+  if (!normalized.startsWith(guard + step + condition + '\n')) {
+    throw new Refusal(`${file}: review the custom prerelease check by hand before reconnecting`)
+  }
+  return area.replace(step + '        if: ${{ !cancelled() }}', () => guard.replace('__PRIMARY__', primary) + step + condition)
 }
 
 // plan computes every file to write, or throws: nothing is written before
@@ -289,7 +310,9 @@ export function plan(repo, inputs, hub, { self = false, list = lsRemote } = {}) 
     return pr.find((w) => /^\s+# hub:check begin\s*$/m.test(w.text)) || (pr.length === 1 ? pr[0] : pr.find((w) => w.f === 'ci.yml') || null)
   })()
   if (ci) {
-    const r = checkJob(textOf(ci), a.check, `.github/workflows/${ci.f}`, refInput(ci, notes))
+    const file = `.github/workflows/${ci.f}`
+    const check = checkArea(textOf(ci), file, a.check, inputs.skills?.split(' ')[0] || inputs.tool)
+    const r = checkJob(textOf(ci), check, file, refInput(ci, notes))
     notes.push(...r.notes)
     add(ci.path, r.text, ci.text)
   } else {
@@ -332,7 +355,7 @@ export function leftover({ hub, repository }) {
 // `--repository-file -`.
 export function checkCommand({ repo, inputs, repository = null }) {
   const opt = {
-    'extra-skills': (v) => `"${v}"`,
+    skills: (v) => `"${v}"`,
     platforms: (v) => `"${v}"`,
     embedded: (v) => v,
     binary: (v) => v,
@@ -349,7 +372,7 @@ export function checkCommand({ repo, inputs, repository = null }) {
 const FLAGS = {
   '--repo': 'repo',
   '--tool': 'tool',
-  '--extra-skills': 'extra',
+  '--skills': 'skills',
   '--platforms': 'platforms',
   '--embedded': 'embedded',
   '--binary': 'binary',
@@ -360,7 +383,7 @@ const FLAGS = {
 }
 
 export function parseArgs(argv) {
-  const opts = { repo: '.', tool: null, extra: '', hub: null, repository: null, dryRun: false }
+  const opts = { repo: '.', tool: null, skills: '', hub: null, repository: null, dryRun: false }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dry-run') {
       opts.dryRun = true
@@ -368,7 +391,10 @@ export function parseArgs(argv) {
     }
     const [flag, inline] = argv[i].split(/=(.*)/s)
     if (!FLAGS[flag]) throw new Error(`unknown option ${flag}`)
-    opts[FLAGS[flag]] = inline ?? argv[++i]
+    const value = inline ?? argv[++i]
+    if (value === undefined || value.startsWith('--')) throw new Error(`${flag} requires a value`)
+    if (flag === '--skills' && (!value.trim() || opts.skills)) throw new Error('pass --skills once with the complete ordered list')
+    opts[FLAGS[flag]] = value
   }
   return opts
 }
@@ -398,12 +424,12 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
   const repo = resolve(opts.repo)
   const skillsDir = join(repo, 'skills')
   const tool = opts.tool || (existsSync(skillsDir) && readdirSync(skillsDir).length === 1 ? readdirSync(skillsDir)[0] : null) || basename(repo)
-  const extra = (opts.extra || '').split(/[\s,]+/).filter(Boolean)
+  const skills = (opts.skills || '').split(/\s+/).filter(Boolean)
   const repository = opts.repository || originOf(repo)
   if (!opts.hub) throw new Error('--hub: name the hub, owner/name of the showcase repository the skills are published to')
   if (!isRepository(opts.hub)) throw new Error(`--hub: ${opts.hub} is not owner/name`)
   if (repository && !isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
-  const inputs = { tool, 'extra-skills': extra.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, mcp: opts.mcp, guide: opts.guide }
+  const inputs = { tool, skills: skills.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, mcp: opts.mcp, guide: opts.guide }
   for (const k of Object.keys(inputs)) if (typeof inputs[k] === 'string') inputs[k] = inputs[k].trim().replace(/\s+/g, ' ')
   if (inputs.embedded === 'false') delete inputs.embedded
   if (inputs.mcp === 'false') delete inputs.mcp

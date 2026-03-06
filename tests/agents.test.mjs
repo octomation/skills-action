@@ -96,10 +96,10 @@ test('a block of any other version is replaced whole, a higher number too', () =
 
 test('a block of the same version changed by hand is replaced, and the note shows the change', () => {
   const good = SKILLS.skills('## Release\n')
-  const edited = good.replace('Keep the skill in', 'Keep THE skill in')
+  const edited = good.replace('Keep each skill in', 'Keep EACH skill in')
   const { text, notes } = connect(edited, common, channel)
   assert.equal(text, good)
-  assert.match(notes.join('\n'), /changed by hand[\s\S]*- - Keep THE skill in[\s\S]*\+ - Keep the skill in/)
+  assert.match(notes.join('\n'), /changed by hand[\s\S]*- - Keep EACH skill in[\s\S]*\+ - Keep each skill in/)
 })
 
 test('a block left where a person moved it stays there', () => {
@@ -148,7 +148,7 @@ test('refusals that write nothing, with the line', () => {
   // connect.mjs writes neither AGENTS.md nor the workflow.
   const repo = mkdtempSync(join(tmpdir(), 'connect-'))
   writeFileSync(join(repo, 'AGENTS.md'), '# G\r\n')
-  assert.throws(() => run({ repo, tool: 'x', extra: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: false }, () => {}), /carriage return.*nothing written/)
+  assert.throws(() => run({ repo, tool: 'x', skills: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: false }, () => {}), /carriage return.*nothing written/)
   assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), '# G\r\n')
   assert.ok(!existsSync(join(repo, '.github')))
 })
@@ -186,7 +186,7 @@ test('the skill skills-action passes the contract of the hub at the version of t
 
 test('the admission command keeps the value of PUB_SKILLS in a variable and writes no file', () => {
   const out = []
-  run({ repo: mkdtempSync(join(tmpdir(), 'connect-')), tool: 'x', extra: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }, (s) => out.push(s))
+  run({ repo: mkdtempSync(join(tmpdir(), 'connect-')), tool: 'x', skills: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }, (s) => out.push(s))
   const text = out.join('')
   assert.doesNotMatch(text, /gate\.json|>\s*\S+\.json/)
   // The gate admits the repository by its id, with its owner/repo for people: no names.
@@ -207,9 +207,10 @@ test('the skill and publish print the same admission command', async () => {
 
 test('connect refuses names and repositories that could break the printed commands', () => {
   const repo = mkdtempSync(join(tmpdir(), 'connect-'))
-  const base = { repo, extra: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }
+  const base = { repo, skills: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }
   assert.throws(() => run({ ...base, tool: "x' ); printf INJECTED; #" }, () => {}), /not a skill name/)
-  assert.throws(() => run({ ...base, tool: 'x', extra: 'ok $(id)' }, () => {}), /\$\(id\): not a skill name/)
+  assert.throws(() => run({ ...base, tool: 'x', skills: 'cli cli' }, () => {}), /duplicate name/)
+  assert.throws(() => run({ ...base, tool: 'x', skills: 'ok $(id)' }, () => {}), /\$\(id\): not a skill name/)
   assert.throws(() => run({ ...base, tool: 'x', hub: "octolab/skills'; id; '" }, () => {}), /--hub: .* is not owner\/name/)
   // The skill names no showcase of its own: --hub is required.
   for (const hub of [undefined, null, '']) assert.throws(() => run({ ...base, tool: 'x', hub }, () => {}), /--hub: name the hub, owner\/name of the showcase repository/)
@@ -247,12 +248,34 @@ const repoWith = (files) => {
 const wfText = (repo, f) => readFileSync(join(repo, '.github', 'workflows', f), 'utf8')
 const connectOnce = (repo, extra = {}) => {
   let out = ''
-  run({ repo, tool: 'mytool', extra: 'helper', hub: 'octolab/skills', repository: null, dryRun: false, ...extra }, (s) => { out += s })
+  run({ repo, tool: 'mytool', skills: 'mytool helper', hub: 'octolab/skills', repository: null, dryRun: false, ...extra }, (s) => { out += s })
   return out
 }
 
 const RELEASE = 'name: CD\non:\n  push:\n    tags: [ \'v*\' ]\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: goreleaser/goreleaser-action@v7\n  notify:\n    needs: release\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo done\n'
 const CI = 'name: CI\non:\n  pull_request:\n  push:\n    branches: [ main ]\njobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: make test\n\n'
+
+test('reconnecting preserves the stable release guard and follows the first skill', (t) => {
+  const repo = repoWith({ '.github/workflows/ci.yml': CI })
+  connectOnce(repo)
+  const file = join(repo, '.github/workflows/ci.yml')
+  const plain = wfText(repo, 'ci.yml')
+  const guard = (name) => ASSETS('stable-check.step.yml').replace('__PRIMARY__', name)
+  const condition = "        if: ${{ !cancelled() && steps.skills-check.outputs.enabled == 'true' }}"
+  const step = '      - name: Check skills\n'
+  writeFileSync(file, plain.replace(step + '        if: ${{ !cancelled() }}', () => guard('mytool') + step + condition))
+  for (const skills of ['cli review release contribute', 'reminders sync', '']) {
+    connectOnce(repo, { skills })
+    const ci = wfText(repo, 'ci.yml')
+    assert.ok(ci.includes(guard(skills.split(' ')[0] || 'mytool') + step + condition))
+    assert.match(connectOnce(repo, { skills }), /nothing to change/)
+  }
+  lint(t, repo)
+  const before = wfText(repo, 'cd.hub.yml')
+  writeFileSync(file, wfText(repo, 'ci.yml').replace('enabled=true', 'enabled=false'))
+  assert.throws(() => connectOnce(repo), /review the custom prerelease check by hand.*nothing written/)
+  assert.equal(wfText(repo, 'cd.hub.yml'), before)
+})
 
 test('connect writes cd.hub.yml from the skeleton, the job hub after the release job and hub-check at the end of CI', () => {
   const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
@@ -260,7 +283,7 @@ test('connect writes cd.hub.yml from the skeleton, the job hub after the release
   const out = connectOnce(repo, { embedded: 'true', platforms: 'macos linux' })
   const hub = wfText(repo, 'cd.hub.yml')
   assert.ok(hub.startsWith(ASSETS('cd.hub.yml').split('# hub:links begin')[0]))
-  assert.match(hub, /      # hub:links begin\n      # hub:link:skills v1\n      - name: Link skills\n[\s\S]*          link-file: \.hub-links\/skills\.json\n          catalog-repository: octolab\/skills\n          tool: mytool\n          extra-skills: helper\n      # \/hub:link:skills\n      # hub:links end\n/)
+  assert.match(hub, /      # hub:links begin\n      # hub:link:skills v1\n      - name: Link skills\n[\s\S]*          link-file: \.hub-links\/skills\.json\n          catalog-repository: octolab\/skills\n          tool: mytool\n          skills: mytool helper\n      # \/hub:link:skills\n      # hub:links end\n/)
   assert.match(hub, /  # hub:publish begin\n  # hub:publish:skills v1\n  skills:\n[\s\S]*          links: \$\{\{ needs\.links\.outputs\.links \}\}\n[\s\S]*          platforms: macos linux\n          embedded: 'true'\n  # \/hub:publish:skills\n  # hub:publish end\n/)
   assert.doesNotMatch(hub, /permission-[a-z]+:|__[A-Z_]+__/)
   // The job hub is the last of jobs:, with the tag condition; the text before it is unchanged.
@@ -396,7 +419,7 @@ test('the repository of the action itself calls it by ./ in its areas, by its wo
   writeFileSync(join(common, 'worktrees', 'w', 'commondir'), '../..\n')
   rmSync(join(repo, '.git'), { recursive: true })
   writeFileSync(join(repo, '.git'), `gitdir: ${join(common, 'worktrees', 'w')}\n`)
-  const out = connectOnce(repo, { tool: 'skills-action', extra: '' })
+  const out = connectOnce(repo, { tool: 'skills-action', skills: '' })
   assert.match(out, /the repository of octomation\/skills-action itself: its areas call the action by \.\//)
   const texts = [wfText(repo, 'cd.hub.yml'), wfText(repo, 'ci.yml')]
   for (const t of texts) {
@@ -404,7 +427,7 @@ test('the repository of the action itself calls it by ./ in its areas, by its wo
     assert.match(t, /        uses: \.\/\n        with:\n          command: (link|check)\n/)
   }
   assert.equal(texts[0].match(/uses: \.\/\n/g).length, 2)
-  assert.match(connectOnce(repo, { tool: 'skills-action', extra: '' }), /nothing to change/)
+  assert.match(connectOnce(repo, { tool: 'skills-action', skills: '' }), /nothing to change/)
   // Without action.yml, or under another name, the pin stays.
   const other = repoWith({ 'AGENTS.md': '# G\n', 'action.yml': 'name: x\n' })
   connectOnce(other, { repository: 'acme/skills-action' })
@@ -491,7 +514,7 @@ test('no SHA is written in the skill: its templates name the version only', () =
 
 test('the inputs of the channel go into the files only as plain values', () => {
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
-  const base = { repo, tool: 'x', extra: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }
+  const base = { repo, tool: 'x', skills: '', hub: 'octolab/skills', repository: 'acme/x', dryRun: true }
   assert.throws(() => run({ ...base, guide: 'http://x.org' }, () => {}), /--guide: an https URL/)
   assert.throws(() => run({ ...base, platforms: 'macos; id' }, () => {}), /--platforms/)
   assert.throws(() => run({ ...base, embedded: 'yes' }, () => {}), /--embedded: true or false/)
@@ -508,9 +531,9 @@ test('the check command connect prints carries the options of the connection', (
   const repo = repoWith({ 'AGENTS.md': '# G\n' })
   const line = (out) => out.split('\n').find((l) => l.includes('octolab-skills.mjs check'))
   const all = connectOnce(repo, { dryRun: true, platforms: 'macos  linux', embedded: 'true', binary: 'mytool', mcp: 'true', guide: 'https://mytool.example.org/docs/?a=1&b=$x' })
-  assert.equal(line(all), `  gh api repos/acme/mytool | node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --extra-skills "helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --repository-file -`)
+  assert.equal(line(all), `  gh api repos/acme/mytool | node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --skills "mytool helper" --platforms "macos linux" --embedded true --binary mytool --mcp true --guide 'https://mytool.example.org/docs/?a=1&b=$x' --repository acme/mytool --repository-file -`)
   // false is the default and is left out; --repository given wins over origin; no --hub flag.
-  const plain = connectOnce(repo, { dryRun: true, extra: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
+  const plain = connectOnce(repo, { dryRun: true, skills: '', embedded: 'false', mcp: 'false', repository: 'acme/other', hub: 'acme/skills' })
   assert.equal(line(plain), `  gh api repos/acme/other | node <skills-action>/bin/octolab-skills.mjs check --path ${JSON.stringify(repo)} --tool mytool --repository acme/other --repository-file -`)
 })
 
@@ -614,7 +637,7 @@ test('v0.4.0 with a dispatch of the tag: the job hub publishes on it, hub-check 
   assert.deepEqual(['cd.hub.yml', 'cd.yml', 'ci.yml'].map((f) => wfText(repo, f)), before)
 })
 
-test('v0.4.0 without a tag input: the jobs hub and hub-check stay as v0.4.0 wrote them, only Check skills gains the showcase', (t) => {
+test('v0.4.0 without a tag input: the jobs hub and hub-check stay as v0.4.0 wrote them, Check skills gains the event and the complete list', (t) => {
   const release = RELEASE.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      reason:\n        type: string\n        default: manual\n")
   const ci = CI.replace('    branches: [ main ]\n', '    branches: [ main ]\n  workflow_dispatch:\n    inputs:\n      reason:\n        type: string\n        default: manual\n')
   const v040 = { cd: release + '\n' + V040_HUB, ci: ci.trimEnd() + '\n\n' + v040Check(`${SHA} # v${VERSION}`) }
@@ -622,7 +645,7 @@ test('v0.4.0 without a tag input: the jobs hub and hub-check stay as v0.4.0 wrot
   const out = connectOnce(repo)
   assert.equal(wfText(repo, 'cd.yml'), v040.cd)
   assert.equal(V040_HUB, ASSETS('hub.job.yml').replaceAll('__JOB__', 'release'), 'the job hub without a tag input is the text of v0.4.0')
-  assert.equal(wfText(repo, 'ci.yml'), v040.ci.replace('          command: check\n', '          command: check\n          event-file: ${{ github.event_path }}\n'))
+  assert.equal(wfText(repo, 'ci.yml'), v040.ci.replace('extra-skills: helper', 'skills: mytool helper').replace('          command: check\n', '          command: check\n          event-file: ${{ github.event_path }}\n'))
   assert.doesNotMatch(out, /job hub|checkout of the job hub-check/)
   lint(t, repo)
   assert.match(connectOnce(repo), /nothing to change/)

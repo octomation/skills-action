@@ -16,14 +16,14 @@ input, `links`.
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
           link-file: .hub-links/skills.json
           catalog-repository: example/skills
           tool: rocket
-          extra-skills: rocket-deploy
+          skills: rocket rocket-deploy
       # /hub:link:skills
 ```
 
@@ -72,7 +72,7 @@ note, for:
 
 A `catalog-repository` that is not `owner/name`, a tag that does not exist,
 or a skill without `skills/<name>/SKILL.md` at the tag, is an error of the
-step: the inputs are wrong.
+step. The file must name its folder in `name` and the plugin in `metadata.tool`.
 
 Its network is the publisher's own repository only, through the API: is it
 public, is the tag there and released, are the skills at the tag. It reads
@@ -86,7 +86,7 @@ no showcase and needs no showcase token.
 | `tool` | | the tool, as for [`publish`](/publish/#inputs); required |
 | `tag` | | the released tag, `vX.Y.Z`; empty: the latest stable release, as for `publish` |
 | `catalog-repository` | | the showcase, `owner/name`; required |
-| `extra-skills` | | the other skills of the tool, as for `publish` |
+| `skills` | | all skill names in order, primary first (default `tool`), as for `publish` |
 | `link-file` | | where to write the link, JSON; `.hub-links/skills.json` in `cd.hub.yml` |
 | `github-token` | `github.token` | reads the tool repository |
 
@@ -111,8 +111,8 @@ tools it already holds, without waiting for their next release;
 way, and drops `repository`.
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.6.0"
-[ -d "$d" ] || git clone --depth 1 --branch v0.6.0 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.6.1"
+[ -d "$d" ] || git clone --depth 1 --branch v0.6.1 https://github.com/octomation/skills-action "$d"
 node "$d/bin/octolab-skills.mjs" link --hub ../skills --repository example/skills > skills.links.json
 ```
 

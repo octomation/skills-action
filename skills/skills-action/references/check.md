@@ -33,7 +33,7 @@ without the fields a release gives (`tag`, `sha`, `published_at`, `slogan`,
   links.
 - `skills[i].summary`, `skills[i].platforms`: `metadata.summary` is not one line of
   at most 160 characters, `metadata.platforms` names something else.
-- `platforms`, `guide`, `surface.*`, `extra-skills`: an input of the workflow.
+- `platforms`, `guide`, `surface.*`, `skills`: an input of the workflow.
 - identity mismatch: the JSON input's `full_name` or `id` does not match
   `GITHUB_REPOSITORY` (`--repository`) or `GITHUB_REPOSITORY_ID`.
 

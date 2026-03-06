@@ -18,7 +18,7 @@ import {
   provenanceSkills,
   satisfies,
 } from '../scripts/lib.mjs'
-import { REGISTRY, REVIEW, SKILL, registryWith, skillFiles } from './fixtures.mjs'
+import { REVIEW, SKILL, skillFiles } from './fixtures.mjs'
 
 test('parseFrontmatter reads folded blocks, quoted scalars and nested maps', () => {
   const { data, body } = parseFrontmatter(SKILL)

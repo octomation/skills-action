@@ -12,9 +12,9 @@ license: MIT
 compatibility: Needs Node.js 22 or later and git; gh for the steps left to people.
 metadata:
   author: octomation
-  version: "0.6.0"
+  version: "0.6.1"
   tool: skills-action
-  tool-version-range: ">=0.6.0 <0.7.0"
+  tool-version-range: ">=0.6.1 <0.7.0"
   platforms: "macos linux windows"
   summary: "Connects a repository to the OctoLab skills hub: AGENTS.md blocks, the hub workflows, and a check of what the project lacks."
 ---
@@ -38,13 +38,12 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 1. Run the connection script:
 
    ```sh
-   node <this skill>/scripts/connect.mjs --hub <owner/name> --tool <name> [--extra-skills "a b"] \
+   node <this skill>/scripts/connect.mjs --hub <owner/name> --tool <name> [--skills "a b"] \
      [--platforms "macos linux"] [--embedded true [--binary <cmd>]] [--mcp true] [--guide <https URL>]
    ```
 
-   `--hub` is the hub repository, required. `--dry-run` prints what it would do. The tool name is the folder
-   `skills/<name>` of the main skill; other skills of the tool go to
-   `--extra-skills`; the other inputs are in [the inputs](references/inputs.md).
+   `--hub` is the hub repository, required. `--dry-run` prints what it would do. Use `--tool` for the plugin and `--skills` for all folder names in order, primary first. Omit `--skills` only for a single same-name skill. On an existing connection, include the former main skill when keeping it. See [the inputs](references/inputs.md).
+   If the repository already selects stable releases with `Select stable skill checks`, keep the guard and verify that it reads the first skill's version. Review a customized guard by hand if the script refuses it.
    It writes:
    - `AGENTS.md`: the common block `hub:presentation` and the block `hub:skills`
      in the release section (a new `## Before a release` when there is none);
@@ -99,13 +98,13 @@ its own areas between the `# hub:` markers, so the skills can run in any order.
 4. Run `check` on the working copy and show the user what the project lacks:
 
    ```sh
-   d="${TMPDIR:-/tmp}/skills-action-0.6.0"
-   [ -d "$d" ] || git clone --depth 1 --branch v0.6.0 https://github.com/octomation/skills-action "$d"
-   gh api repos/<owner>/<repo> | node "$d/bin/octolab-skills.mjs" check --tool <name> [--extra-skills "a b"] [--platforms "macos linux"] --repository-file -
+   d="${TMPDIR:-/tmp}/skills-action-0.6.1"
+   [ -d "$d" ] || git clone --depth 1 --branch v0.6.1 https://github.com/octomation/skills-action "$d"
+   gh api repos/<owner>/<repo> | node "$d/bin/octolab-skills.mjs" check --tool <name> [--skills "a b"] [--platforms "macos linux"] --repository-file -
    ```
 
    `connect.mjs` prints this command at its end with every option of the
-   connection (`--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
+   connection (`--skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`,
    `--guide`, `--repository`): run that line, with `<skills-action>` replaced by
    `$d`. `check` itself is pure and makes zero network calls: it reads repository
    metadata only from the explicit `--event-file` or `--repository-file` input

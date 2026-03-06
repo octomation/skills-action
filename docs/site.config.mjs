@@ -8,10 +8,10 @@ export const site = {
   legacyDocs: ['check', 'extra-skills', 'link', 'connect', 'record', 'describe', 'vet', 'discovery', 'inspect', 'migrate', 'versions'],
   wire: {
     uses: `uses: octomation/skills-action@<sha> # vX.Y.Z\nwith:\n  command: publish\n  tag: \${{ needs.tag.outputs.tag }}\n  links: \${{ needs.links.outputs.links }}\n  catalog-repository: octolab/skills\n  token: \${{ steps.hub-token.outputs.token }}\n  tool: '<tool>'`,
-    usesNote: 'Pin <sha> to the release commit SHA and set tool to your folder under skills/<tool>/.',
+    usesNote: 'Pin <sha> to the release commit SHA and set tool to your plugin name. For a different primary or several skills, add skills with every folder name in order.',
     commandTemplate: true,
-    param: { placeholder: '<tool>', label: 'Skill folder' },
+    param: { placeholder: '<tool>', label: 'Plugin name' },
     command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --repository-file repo.json',
-    note: 'Enter your skill folder name above (or replace <tool>) before running preflight check. Admitting a new repository into PUB_SKILLS requires a showcase organization owner.',
+    note: 'Enter your plugin name above (or replace <tool>) before running preflight check. Admitting a new repository into PUB_SKILLS requires a showcase organization owner.',
   },
 }

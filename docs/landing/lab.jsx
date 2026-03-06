@@ -39,12 +39,12 @@ const ALLOWED_PLATFORMS = ['macos', 'linux', 'windows']
 // - Missing summary (no-summary) or missing platforms (no-platforms) is a warning:
 //   both check and publish accept (ok: true) with ::warning:: and write null
 // - Wrong name or version is a hard contract error (both check and publish refuse)
-function checkFrontmatter({ name, version, summary, platforms }, tool = 'rocket', tagVersion = '1.2.0') {
+function checkFrontmatter({ name, version, summary, platforms }, folder = 'rocket', tagVersion = '1.2.0') {
   const errors = []
   const warnings = []
   const trimmedName = name.trim()
-  if (trimmedName !== tool) {
-    errors.push(`SKILL.md name: must be ${tool}`)
+  if (trimmedName !== folder) {
+    errors.push(`SKILL.md name: must be ${folder}`)
   }
   if (version.trim() !== tagVersion) {
     errors.push(`metadata.version "${version.trim()}" must equal release tag without v ("${tagVersion}")`)
@@ -94,12 +94,12 @@ function buildProvenanceJson(skills) {
       algorithm: 'octolab-skill-sha256-v1',
       value: main.digest,
     },
-    ...(skills.length > 1
+    ...(skills.length > 1 || main.id !== 'rocket'
       ? {
           skills: Object.fromEntries(skills.map(s => [s.id, { path: s.path, digest: s.digest }])),
         }
       : {}),
-    publisher: 'octomation/skills-action@v0.6.0',
+    publisher: 'octomation/skills-action@v0.6.1',
   }
   return `${JSON.stringify(record, null, 2)}\n`
 }
@@ -194,7 +194,7 @@ export function Lab() {
   }
 
   const allSkills = useMemo(
-    () => [MAIN_SKILL, ...EXTRAS.filter(e => selected.includes(e.id))],
+    () => [MAIN_SKILL, ...selected.map(id => EXTRAS.find(e => e.id === id))],
     [selected],
   )
   const provenanceJson = useMemo(() => buildProvenanceJson(allSkills), [allSkills])
@@ -298,7 +298,7 @@ export function Lab() {
                 onClick={() => toggleExtra(extra.id)}
               >
                 <i aria-hidden="true" />
-                extra-skill: {extra.id}
+                {extra.id}
               </button>
             ))}
             <button
@@ -355,7 +355,7 @@ export function Lab() {
             <div>
               <span>Provenance skills key</span>
               <b data-tone={allSkills.length > 1 ? 'ok' : 'note'}>
-                {allSkills.length > 1 ? `map of ${allSkills.length} skills` : 'omitted (single-skill plugin)'}
+                {allSkills.length > 1 ? `map of ${allSkills.length} skills` : 'omitted (one same-name skill)'}
               </b>
             </div>
           </div>

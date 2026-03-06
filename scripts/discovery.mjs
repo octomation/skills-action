@@ -28,7 +28,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { declaredBundles, sameSkill } from './vet.mjs'
-import { MARKETPLACE, PLUGINS, isMain, provenanceSkills } from './lib.mjs'
+import { MARKETPLACE, PLUGINS, isMain, recordedSkills } from './lib.mjs'
 
 const readJSON = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
@@ -44,7 +44,7 @@ export function publishedSkills(hub) {
   for (const tool of tools) {
     const prov = join(dir, tool, 'provenance.json')
     if (!existsSync(prov)) continue
-    for (const name of provenanceSkills(readJSON(prov)).keys()) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` })
+    for (const [name] of recordedSkills(readJSON(prov), tool)) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` })
   }
   for (const [bundle, { skills }] of declaredBundles(hub)) {
     if (!tools.includes(bundle) || existsSync(join(dir, bundle, 'provenance.json'))) continue
@@ -93,7 +93,12 @@ export function discovery({ hub, listing }) {
     if (listing.source?.type === 'local' && typeof url === 'string' && url !== '<hub>' && resolve(url) !== resolve(hub)) warnings.push(`the listing is of ${url}, not of ${resolve(hub)}`)
     for (const w of listing.warnings || []) warnings.push(`skills CLI: ${w?.code ? `${w.code}: ` : ''}${w?.message ?? w}`)
   }
-  const want = publishedSkills(hub)
+  let want
+  try {
+    want = publishedSkills(hub)
+  } catch (err) {
+    return { ok: false, problems: [err.message], warnings, summary: 'invalid plugin inventory' }
+  }
   // name → source of every entry of marketplace.json.
   let market = new Map()
   try {

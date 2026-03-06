@@ -1,7 +1,7 @@
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: check
           event-file: ${{ github.event_path }}

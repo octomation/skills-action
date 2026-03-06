@@ -1,7 +1,7 @@
 {
   "name": "octomation-skills-action",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Publishes the agent skills of a release, and checks a catalog",
   "license": "MIT",
   "type": "module",
@@ -23,7 +23,7 @@
     "schema/"
   ],
   "devDependencies": {
-    "@octolab/hugs": "git+https://github.com/octolab/hugs.git#7fcf3a50181f8694f504edc460650fa691c0ed45",
+    "@octolab/hugs": "git+https://github.com/octolab/hugs.git#a996ef8f3462bb0cf8d1eaf3f337e858ade106c3",
     "esbuild": "0.28.2"
   },
   "hugsBundle": {

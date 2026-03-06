@@ -13,6 +13,14 @@ and the files of versions of contract 1 of Hugs and keeps no backward
 compatibility: what v0.3.3 and earlier wrote is not read as a card, and a
 tool publishes again with this version to get one.
 
+## v0.6.1 breaking patch
+
+Replace `extra-skills` with `skills` and include the primary name first. For Reminders, change `extra-skills: sync` to `skills: reminders sync` and keep `tool: reminders`. Changing just the key would publish only `sync`.
+
+Update Check skills, Link skills and the publication job together with their pins. For local checks and the connection script replace `--extra-skills` with `--skills "reminders sync"`. Rerun the connection skill to refresh existing v1 blocks. A single same-name skill needs no change.
+
+Upgrade the showcase validator and Hugs readers before publishing a renamed primary. Release changed skills under a new tag. To replay an older release use its original ordered names. Its existing plugin, tag and provenance stay frozen.
+
 ## v0.3.4 to v0.4.0
 
 The gate `PUB_SKILLS` admits publishers, not names. Breaking for the owner

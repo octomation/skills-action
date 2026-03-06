@@ -66,13 +66,6 @@ metadata:
 # review
 `
 
-// registryWith returns REGISTRY with extra skills registered for indexit.
-export function registryWith(extra) {
-  const registry = structuredClone(REGISTRY)
-  registry.tools.indexit['extra-skills'] = extra
-  return registry
-}
-
 // withFakeGh runs a printed command of the gate in bash with the real jq and
 // a fake gh on PATH: the variable PUB_SKILLS lives in a file (none: the
 // organization has no such variable), and gh api repos/<r> -q .id answers

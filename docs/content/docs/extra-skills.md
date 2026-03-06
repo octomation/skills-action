@@ -1,85 +1,31 @@
 ---
-title: "Extra skills"
-description: "Publish more skills than the main one with a tool release, such as a review skill next to the skill that drives the CLI: the input extra-skills, names unique inside the plugin, and what the plugin holds."
+title: "Ordered skills"
+description: "Choose the primary skill, publish a plugin with several skills and keep older versions installable."
 ---
 
-# Extra skills
+# Ordered skills
 
-A tool may publish more skills than its main one, such as a review skill next
-to the skill that drives its CLI. Agents see them as `<tool>:<name>`, e.g.
-`maintainer:review`. A tool with one skill needs none of this.
+The plugin name identifies the catalog page, ownership line and showcase tag. Its skills can have any valid names. For example, this plugin exposes `maintainer:cli` as its primary skill.
 
-## Add a skill
-
-1. Put the skill in `skills/<name>/`, next to the main skill
-   `skills/<tool>/`. Its `name` equals the folder, `metadata.tool` is the
-   tool, and the rest of the frontmatter follows the rules of the main skill,
-   `metadata.version` equal to the release tag included.
-2. Name it in the input `extra-skills` of `link`, `check` and `publish`, in
-   the order to show the skills, or run the [skills-action skill](/connect/)
-   with `--extra-skills`, which writes it into the three areas:
-
-   ```yaml
-   with:
-     command: publish
-     tool: maintainer
-     extra-skills: review
-   ```
-
-3. Run [`check`](/check/), then release the tool. Its `cd.hub.yml`
-   publishes every skill of the release.
-
-`extra-skills` takes names separated by spaces or new lines. A name repeated,
-a name that is not a skill name, or the name of the tool itself is refused.
-An extra skill needs no admission of its own: the gate `PUB_SKILLS` admits
-the tool's repository once, whatever it publishes (see
-[The gate](/publish/#the-gate)).
-
-A skill name is unique inside its plugin only. Another plugin of the hub may
-publish a skill of the same name, such as `maintainer:review` and
-`other:review`: the marketplace keeps them apart by their plugin. The skills
-CLI (`npx skills add`) installs only the first of two skills of one name, so
-[vet](/vet/) and [discovery](/discovery/) report such a pair as a notice, not
-an error.
-
-A publication reads every skill it names at the release tag and fails if one
-is missing there. Add a name to `extra-skills` in the commit that adds its
-folder.
-
-## What the plugin holds
-
-```text
-plugins/maintainer/
-  .claude-plugin/plugin.json
-  provenance.json
-  skills/maintainer/    the main skill
-  skills/review/        every extra skill the release published
+```yaml
+with:
+  tool: maintainer
+  skills: cli review release contribute
 ```
 
-`provenance.json` keeps `version`, `source` and `digest` of the main skill,
-and adds `skills`: a map from each published skill, the main one first and
-then in the order of `extra-skills`, to its `path` in the tool's repository
-and its digest, computed with `digest.algorithm` over that folder alone. As
-maintainer v0.6.0 published it:
+Pass the same values to `check`, `link` and `publish`. For a local check or the connection script, use `--tool maintainer --skills "cli review release contribute"`. For the [migration](/migrate/), change all three workflow steps together.
 
-```json
-"skills": {
-  "maintainer": {
-    "path": "skills/maintainer",
-    "digest": "sha256:0055838379705c04e9e1566d3128be3ced02d287d1e00d928f5a212b2de4a41c"
-  },
-  "review": {
-    "path": "skills/review",
-    "digest": "sha256:efc2733d89602ca9b076b4a57578f87989942660652d4a288f28e6d7285654cc"
-  }
-}
-```
+## Choose the list
 
-A tool with one skill has no `skills` key. The record lists every skill in
-`skills`, the main one first, each with its own `summary` and `platforms`
-from its `SKILL.md`. The output `skills-digests` of `publish` lists every
-published skill; `payload-digest` stays the digest of the main skill.
+- Omit `skills` for one skill named after the plugin. Set `skills: cli` for a single skill called `cli`.
+- Separate names with spaces or new lines. Each name must be unique within the plugin, lowercase kebab-case, at most 64 characters and cannot consist solely of digits.
+- In each `skills/<name>/SKILL.md`, set `name` to the folder name, `metadata.tool` to the plugin name and `metadata.version` to the release version without `v`.
+- Put the primary skill first. Its description supplies the plugin and marketplace descriptions. Its version range and digest appear on the card. Every skill keeps its own summary and platforms.
 
-A skill dropped from `extra-skills` in a later release leaves the hub with
-that release: `publish` removes every folder of `plugins/<tool>/` it does not
-write.
+## What the showcase stores
+
+The example above writes `plugins/maintainer/skills/cli/` and three sibling directories. The plugin still belongs to the repository that claimed `maintainer` in `ownership.yml`. Admission through `PUB_SKILLS` covers the repository.
+
+The card, link and version history retain the declared order. The first skill supplies `source.path` and `digest.value` in `provenance.json` and the output `payload-digest`. The ordered `skills` map records each path and digest, including a renamed singleton. A single same-name skill keeps the original compact form without the map. [Inspect](/inspect/) reads both forms.
+
+Changing the order, adding a skill or removing one requires a new release. A new release removes dropped folders from the current plugin. Older showcase tags keep their original files.

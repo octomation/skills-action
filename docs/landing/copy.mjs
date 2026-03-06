@@ -39,7 +39,7 @@ export const copy = {
       {
         name: 'PR preflight',
         template: true,
-        templateLabel: 'Template · enter your skill folder or replace <tool>',
+        templateLabel: 'Template · enter your plugin name or replace <tool>',
         command: 'npx --yes github:octomation/skills-action#vX.Y.Z check --path . --tool <tool> --repository-file repo.json',
         steps: [
           { gate: 'frontmatter', note: 'validates name, version, tool-version-range, summary, and platforms' },
@@ -166,7 +166,7 @@ export const copy = {
     eyebrow: 'Self-bootstrapping skill',
     title: 'The skill that wires every skill.',
     lead: 'Publishes its own skills/skills-action/SKILL.md so coding agents wire new repositories while keeping markers at v1.',
-    prompt: 'Connect this repository to octolab/skills using octomation/skills-action. Read AGENTS.md and https://skills-action.octolab.org/docs/agents/index.md (including stop_if rules) first, align skills/<tool>/SKILL.md metadata with the package version, wire cd.hub.yml and hub-check by commit SHA, and run check.',
+    prompt: 'Connect this repository to octolab/skills using octomation/skills-action. Read AGENTS.md and https://skills-action.octolab.org/docs/agents/index.md (including stop_if rules) first, set tool to the plugin name, list all skills primary first, align each skills/<name>/SKILL.md with the package version, wire cd.hub.yml and hub-check by commit SHA, and run check.',
   },
 
   lineup: {

@@ -49,17 +49,14 @@ inputs:
     required: false
   tool:
     description: >-
-      check, publish, link, inspect. The name of
-      the tool: the folder skills/<tool>, the name of its main skill and of
-      its plugin in the showcase, which belongs to one repository: its line
-      in ownership.yml of the showcase.
+      check, publish, link, inspect. The plugin name in ownership.yml,
+      the catalog and the showcase tag. Every skill names it in metadata.tool.
     required: false
-  extra-skills:
+  skills:
     description: >-
-      check, publish, link. The other skills of the tool, in the order to show
-      them, separated by spaces or new lines: skills/<name> each. A name is
-      unique inside the tool's plugin only: none may be the tool's own name
-      or come twice.
+      check, publish, link. All skill folder names in order, separated by
+      spaces or new lines. Names must be unique within the plugin. The first
+      skill is primary. Defaults to the single skill named by tool.
     required: false
     default: ''
   platforms:

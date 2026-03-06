@@ -46,7 +46,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -67,11 +67,13 @@ that version's file of the hub's history and leaves the card, and an older
 version the hub never published is refused. Either may also write the
 repository's line for the plugin name in the hub's `ownership.yml`.
 
+Use the same `tool` and ordered `skills` in check, link and publish. For example, `tool: maintainer` with `skills: cli review release contribute` publishes `maintainer:cli` first. When moving to v0.6.1, replace `extra-skills` with the full list including the former primary, as in `skills: reminders sync`.
+
 Before the first release:
 
-1. The main skill is `skills/<tool>/SKILL.md`, its `name` the tool, with
+1. Each `skills/<name>/SKILL.md` has `name` equal to its folder, with
    `metadata.version` equal to the release tag without `v`,
-   `metadata.tool` and `metadata.tool-version-range`; `metadata.summary` and
+   `metadata.tool` equal to the plugin name and `metadata.tool-version-range`; `metadata.summary` and
    `metadata.platforms` are optional.
 2. An owner of the hub's organization admits the tool's repository in the
    hub's variable `PUB_SKILLS`, `{"<repository id>": "owner/repo"}`: one key
@@ -99,8 +101,8 @@ The `guide` input still sets the separate URL for the skills channel.
 | `command` | `publish` | `publish`, `check` or `link`; `vet`, `discovery`, `inspect` in the hub |
 | `event-file` | | `check`: path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required |
 | `repository-file` | | `check`: path to a bare GitHub repository JSON object file (or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required |
-| `tool` | | the tool: the folder `skills/<tool>`, the name of its main skill and of its plugin in the hub, which belongs to one repository, its line in the hub's `ownership.yml`; required |
-| `extra-skills` | | other skills of the tool, `skills/<name>` each, separated by spaces or new lines, in the order to show them |
+| `tool` | | the plugin name in the catalog, showcase tag and `ownership.yml` |
+| `skills` | | all skill folder names separated by spaces or new lines, primary first. Omit for a single skill named after `tool` |
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself; declared, not verified |
 | `binary` | the tool | the binary that installs them, when `embedded` is `true` |
@@ -199,7 +201,7 @@ version.
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: vet
     mode: transition # or strict, once every tool has published with this version
@@ -230,7 +232,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -244,7 +246,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: inspect
     tool: maintainer
@@ -277,7 +279,7 @@ publishes the skill itself; install it from the showcase, or copy it from the
 release tag:
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.0/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.1/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.3.4

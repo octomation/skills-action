@@ -804,6 +804,46 @@ import { existsSync, lstatSync as lstatSync2, readdirSync, readFileSync as readF
 import { join as join2, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// schema/provenance.mjs
+var NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+function isRelativePath(path2) {
+  return typeof path2 === "string" && path2 !== "" && !path2.startsWith("/") && !path2.split("/").includes("..");
+}
+function isSkillName(name) {
+  return typeof name === "string" && NAME.test(name) && name.length <= 64 && !/^\d+$/.test(name);
+}
+function provenanceSkills(record) {
+  if (record.skills !== void 0) {
+    if (!record.skills || typeof record.skills !== "object" || Array.isArray(record.skills)) {
+      throw new Error("provenance.json: skills must be a map from skill name to { path, digest }");
+    }
+    return new Map(Object.entries(record.skills).map(([n, s]) => [n, { path: s?.path, digest: s?.digest }]));
+  }
+  return /* @__PURE__ */ new Map([[record.tool, { path: record.source?.path, digest: record.digest?.value }]]);
+}
+function recordedSkills(record, tool) {
+  const at = `plugins/${tool}/provenance.json`;
+  if (record === null || record === void 0) throw new Error(`${at}: must be a JSON object`);
+  let list;
+  try {
+    list = [...provenanceSkills(record)];
+  } catch (err) {
+    throw new Error(`plugins/${tool}/${err.message}`);
+  }
+  for (const [n, { path: path2 }] of list) {
+    if (!isSkillName(n)) throw new Error(`${at}: ${JSON.stringify(n)} is not a skill name`);
+    if (!isRelativePath(path2)) throw new Error(`${at}: skill ${n} has a path outside the repository`);
+    if (path2 !== `skills/${n}`) throw new Error(`${at}: skill ${n} must have path skills/${n}`);
+  }
+  if (record.tool !== tool) throw new Error(`${at}: tool must be ${tool}`);
+  if (!list.length) throw new Error(`${at}: skills must not be empty`);
+  const [primary, first] = list[0];
+  if (first.path !== record.source?.path || first.digest !== record.digest?.value) {
+    throw new Error(`${at}: skills.${primary} must match source.path and digest`);
+  }
+  return list;
+}
+
 // schema/frontmatter.mjs
 function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
@@ -980,7 +1020,6 @@ var VERSION = JSON.parse(readFileSync3(new URL("../package.json", import.meta.ur
 var PUBLISHER = `octomation/skills-action@v${VERSION}`;
 var PROVENANCE_SCHEMA = 1;
 var DIGEST_ALGORITHM = "octolab-skill-sha256-v1";
-var NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 var SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?$/;
 function isMain(url) {
   if (true) return false;
@@ -997,39 +1036,8 @@ function readJSON(path2) {
 function formatJSON(value) {
   return JSON.stringify(value, null, 2) + "\n";
 }
-function isRelativePath(path2) {
-  return typeof path2 === "string" && path2 !== "" && !path2.startsWith("/") && !path2.split("/").includes("..");
-}
 function isRepository(name) {
   return typeof name === "string" && /^[\w.-]+\/[\w.-]+$/.test(name) && !name.split("/").some((p) => /^\.+$/.test(p));
-}
-function isSkillName(name) {
-  return typeof name === "string" && NAME.test(name) && name.length <= 64 && !/^\d+$/.test(name);
-}
-function provenanceSkills(record) {
-  if (record.skills !== void 0) {
-    if (!record.skills || typeof record.skills !== "object" || Array.isArray(record.skills)) {
-      throw new Error("provenance.json: skills must be a map from skill name to { path, digest }");
-    }
-    return new Map(Object.entries(record.skills).map(([n, s]) => [n, { path: s?.path, digest: s?.digest }]));
-  }
-  return /* @__PURE__ */ new Map([[record.tool, { path: record.source?.path, digest: record.digest?.value }]]);
-}
-function recordedSkills(record, tool) {
-  const at = `${PLUGINS}/${tool}/provenance.json`;
-  if (record === null || record === void 0) throw new Error(`${at}: must be a JSON object`);
-  let list;
-  try {
-    list = [...provenanceSkills(record)];
-  } catch (err) {
-    throw new Error(`${PLUGINS}/${tool}/${err.message}`);
-  }
-  for (const [n, { path: path2 }] of list) {
-    if (!isSkillName(n)) throw new Error(`${at}: ${JSON.stringify(n)} is not a skill name`);
-    if (!isRelativePath(path2)) throw new Error(`${at}: skill ${n} has a path outside the repository`);
-  }
-  if (!list.some(([n]) => n === tool)) throw new Error(`${at} does not list the main skill ${tool}`);
-  return list;
 }
 function parseVersion(v) {
   const m = SEMVER.exec(String(v).replace(/^v/, ""));
@@ -1181,7 +1189,7 @@ function provenanceRecord({ tool, version, repository, tag, commit, skills, publ
     version,
     source: { repository, tag, commit, path: main9.path },
     digest: { algorithm: DIGEST_ALGORITHM, value: main9.digest },
-    ...skills.length > 1 ? { skills: Object.fromEntries(skills.map((s) => [s.name, { path: s.path, digest: s.digest }])) } : {},
+    ...skills.length > 1 || main9.name !== tool ? { skills: Object.fromEntries(skills.map((s) => [s.name, { path: s.path, digest: s.digest }])) } : {},
     publisher
   };
 }
@@ -1411,7 +1419,7 @@ mutation ($input: CreateCommitOnBranchInput!) {
 }`;
 
 // scripts/hub.mjs
-import { appendFileSync as appendFileSync2, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync4, readdirSync as readdirSync3, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { appendFileSync as appendFileSync2, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync4, readdirSync as readdirSync3, rmdirSync, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { dirname as dirname2, join as join5, relative } from "node:path";
 import { createHash as createHash3 } from "node:crypto";
 var HubStale = class extends Error {
@@ -1571,8 +1579,15 @@ function localHub(root, { log = null, variables = {} } = {}) {
       for (const [path2, bytes] of [...changes].sort(([a], [b]) => a < b ? -1 : 1)) {
         const p = join5(root, ...path2.split("/"));
         h.update(path2).update(bytes === null ? "\0" : bytes);
-        if (bytes === null) rmSync3(p, { force: true });
-        else {
+        if (bytes === null) {
+          rmSync3(p, { force: true });
+          let dir = dirname2(p);
+          for (let depth = path2.split("/").length - 1; depth > 0; depth--) {
+            if (!existsSync2(dir) || readdirSync3(dir).length) break;
+            rmdirSync(dir);
+            dir = dirname2(dir);
+          }
+        } else {
           mkdirSync2(dirname2(p), { recursive: true });
           writeFileSync3(p, bytes);
         }
@@ -1761,16 +1776,29 @@ function parsePlatforms(value) {
   if (!list.length || list.some((p) => !PLATFORMS.includes(p)) || new Set(list).size !== list.length) return null;
   return list;
 }
+function channelEnv(env, args) {
+  if (Object.hasOwn(env, "EXTRA_SKILLS")) throw new Error("EXTRA_SKILLS was removed; set SKILLS instead");
+  if (!args.length) return env;
+  const [flag, inline] = args[0].split(/=(.*)/s);
+  if (flag !== "--skills") throw new Error(`unknown option ${flag}`);
+  const skills = inline ?? args[1];
+  if (!skills?.trim() || args.length !== (inline === void 0 ? 2 : 1)) throw new Error("pass --skills once with the complete ordered list");
+  return { ...env, SKILLS: skills };
+}
 function parseInputs(tool, inputs) {
   const warnings = [];
   const errors = [];
-  const extra = (inputs.extraSkills || "").split(/[ \t\n,]+/).filter(Boolean);
+  if (Object.hasOwn(inputs, "extraSkills") || Object.hasOwn(inputs, "extra-skills")) {
+    errors.push("extra-skills was removed; pass the complete ordered list in skills");
+  }
+  if (inputs.skills !== void 0 && typeof inputs.skills !== "string") errors.push("skills: expected a list of names separated by whitespace");
+  const value = typeof inputs.skills === "string" ? inputs.skills.trim() : "";
+  const names2 = value ? value.split(/\s+/) : [tool];
   if (!isSkillName(tool)) errors.push(`tool: ${tool} is not a skill name (kebab-case, at most 64 characters, not only digits)`);
-  const seen = /* @__PURE__ */ new Set([tool]);
-  for (const name of extra) {
-    if (!isSkillName(name)) errors.push(`extra-skills: ${name} is not a skill name (kebab-case, at most 64 characters, not only digits)`);
-    else if (name === tool) errors.push(`extra-skills: ${name} is the name of the tool`);
-    else if (seen.has(name)) errors.push(`extra-skills: ${name} twice`);
+  const seen = /* @__PURE__ */ new Set();
+  for (const name of names2) {
+    if (!isSkillName(name)) errors.push(`skills: ${name} is not a skill name (kebab-case, at most 64 characters, not only digits)`);
+    else if (seen.has(name)) errors.push(`skills: ${name} twice`);
     seen.add(name);
   }
   let platforms = null;
@@ -1784,8 +1812,8 @@ function parseInputs(tool, inputs) {
     if (isHttpsURL(g)) guide = g;
     else warnings.push({ field: "guide", class: "form-error", code: "guide", detail: "input guide must be an https URL" });
   }
-  const bool = (name, value) => {
-    const v = (value ?? "").trim() || "false";
+  const bool = (name, value2) => {
+    const v = (value2 ?? "").trim() || "false";
     if (v === "true" || v === "false") return v === "true";
     warnings.push({ field: `surface.${name}`, class: "form-error", code: name, detail: `input ${name} must be true or false` });
     return false;
@@ -1801,7 +1829,7 @@ function parseInputs(tool, inputs) {
       binary = tool;
     }
   }
-  return { extra, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors };
+  return { names: names2, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors };
 }
 var URL_RE = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%-]*)?$/;
 var isHttpsURL = (s) => typeof s === "string" && URL_RE.test(s);
@@ -2212,8 +2240,13 @@ async function verifyPublication(hub, ref, release) {
   if (record.version !== version || !sameRepository || s.tag !== tag || s.commit !== commit) {
     return `${ref} publishes ${s.repository}@${s.tag} (${s.commit}), not ${repository}@${tag} (${commit})`;
   }
-  const recorded = provenanceSkills(record);
-  const names2 = (list) => [...list].sort().join(", ");
+  let recorded;
+  try {
+    recorded = new Map(recordedSkills(record, tool));
+  } catch (err) {
+    return err.message;
+  }
+  const names2 = (list) => [...list].join(", ");
   if (names2(recorded.keys()) !== names2(skills.map((k) => k.name))) {
     return `${ref} publishes the skills [${names2(recorded.keys())}], not [${names2(skills.map((k) => k.name))}]`;
   }
@@ -2278,7 +2311,7 @@ async function publish(inputs, { source, hub, log = console.log, wait = sleep, p
   }
   const ch = parseInputs(tool, inputs);
   if (ch.errors.length) fail2(ch.errors.join("; "));
-  const names2 = [tool, ...ch.extra];
+  const names2 = ch.names;
   let nb;
   try {
     nb = neighborsOf(inputs.links, { showcase, vet: await contract() });
@@ -2504,7 +2537,7 @@ async function latestTag(source) {
 function inputsFromEnv(env) {
   return {
     tool: env.TOOL,
-    extraSkills: env.EXTRA_SKILLS,
+    skills: env.SKILLS,
     platforms: env.PLATFORMS,
     embedded: env.EMBEDDED,
     binary: env.BINARY,
@@ -2533,8 +2566,8 @@ ${d}
   appendFileSync3(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 async function main() {
-  const env = process.env;
   try {
+    const env = channelEnv(process.env, process.argv.slice(2));
     if (!env.CATALOG_REPOSITORY) fail2("catalog-repository is required for publish; there is no default");
     if (!env.CATALOG_TOKEN) fail2("token is required for publish");
     const inputs = inputsFromEnv(env);
@@ -2603,7 +2636,7 @@ function check(inputs = {}, opts = {}) {
   const ch = parseInputs(tool, inputs);
   refusals.push(...ch.errors);
   refusals.push(...ch.warnings.map((w) => `${w.field}: ${w.detail}`));
-  const names2 = [tool, ...ch.extra];
+  const names2 = ch.errors.length ? [] : ch.names;
   let version = null;
   if (inputs.tag) {
     const v = inputs.tag.replace(/^v/, "");
@@ -2658,7 +2691,7 @@ function check(inputs = {}, opts = {}) {
     if (i === 0 && !same) skillWarnings.push({ field: "skills[0].platforms", class: "warning", code: "platforms-main", detail: `the main skill names ${s.platforms.join(" ")}, the tool ${ref.join(" ")}` });
     if (i > 0 && !s.platforms.every((p) => ref.includes(p))) skillWarnings.push({ field: `skills[${i}].platforms`, class: "warning", code: "platforms-extra", detail: `${s.name} names ${s.platforms.join(" ")}, more than ${ref.join(" ")}` });
   }
-  const digest = skills[0]?.name === tool ? skills[0].digest : null;
+  const digest = skills.length && skills[0].name === names2[0] ? skills[0].digest : null;
   for (const s of skills) {
     delete s.version;
     delete s.digest;
@@ -2716,7 +2749,7 @@ ${JSON.stringify(res.preview, null, 2)}
 var FLAGS = {
   "--path": "HUB_PATH",
   "--tool": "TOOL",
-  "--extra-skills": "EXTRA_SKILLS",
+  "--skills": "SKILLS",
   "--platforms": "PLATFORMS",
   "--embedded": "EMBEDDED",
   "--binary": "BINARY",
@@ -2729,7 +2762,9 @@ var FLAGS = {
 };
 var REJECTED_FLAGS = /* @__PURE__ */ new Set(["--hub", "--catalog", "--catalog-repository", "--token"]);
 function envFromArgs(args, env) {
+  if (Object.hasOwn(env, "EXTRA_SKILLS")) throw new UsageError("EXTRA_SKILLS was removed; set SKILLS instead");
   const out = { ...env };
+  let listed = false;
   for (let i = 0; i < args.length; i++) {
     const [flag, inline] = args[i].split(/=(.*)/s);
     if (REJECTED_FLAGS.has(flag)) {
@@ -2737,7 +2772,12 @@ function envFromArgs(args, env) {
     }
     if (!FLAGS[flag]) throw new UsageError(`check: unknown option ${flag}; options: ${Object.keys(FLAGS).join(" ")}`);
     if (inline === void 0 && i + 1 >= args.length) throw new UsageError(`check: ${flag} requires a value`);
-    out[FLAGS[flag]] = inline ?? args[++i];
+    const value = inline ?? args[++i];
+    if (flag === "--skills") {
+      if (listed || !value.trim()) throw new UsageError("pass --skills once with the complete ordered list");
+      listed = true;
+    }
+    out[FLAGS[flag]] = value;
   }
   return out;
 }
@@ -2751,7 +2791,7 @@ function main2() {
         eventFile: env.EVENT_FILE || "",
         repositoryFile: env.REPOSITORY_FILE || "",
         tool: env.TOOL,
-        extraSkills: env.EXTRA_SKILLS,
+        skills: env.SKILLS,
         platforms: env.PLATFORMS,
         embedded: env.EMBEDDED,
         binary: env.BINARY,
@@ -2820,11 +2860,15 @@ async function link(inputs, { source, hub, log = console.log }) {
     log(`no link: ${tag} has ${!rel ? "no GitHub release" : rel.draft ? "a draft release" : "a release marked a pre-release"}; the skills showcase publishes releases only`);
     return null;
   }
-  const names2 = [tool, ...ch.extra];
+  const names2 = ch.names;
   for (const name of names2) {
-    const there = await source.file(`skills/${name}/SKILL.md`, resolved.commit) || (await source.dir(`skills/${name}`, resolved.commit)).has("SKILL.md");
+    const there = await source.file(`skills/${name}/SKILL.md`, resolved.commit) || (await source.dir(`skills/${name}`, resolved.commit)).get("SKILL.md");
     if (!there) {
       throw new PublishError(`link: ${repo.full_name}@${tag} has no skills/${name}/SKILL.md`);
+    }
+    const { data } = parseFrontmatter(there.toString("utf8"));
+    if (data.name !== name || data.metadata?.tool !== tool) {
+      throw new PublishError(`link: skills/${name}/SKILL.md must have name ${name} and metadata.tool ${tool}`);
     }
   }
   return refOf({ showcase: hub, tool, tag, skills: names2 });
@@ -2857,7 +2901,7 @@ function linksOfHub(root, hub) {
     }
     const record = JSON.parse(readFileSync7(path2, "utf8"));
     const skills = Array.isArray(record.skills) ? record.skills.map((s) => s?.name) : [];
-    if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName)) {
+    if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName) || new Set(skills).size !== skills.length) {
       skipped2.push({ tool, reason: `not a card of contract ${CONTRACT} of ${tool}` });
       continue;
     }
@@ -2884,24 +2928,26 @@ function hubOf(root) {
   }
 }
 async function main3() {
-  const env = process.env;
   const args = process.argv.slice(2);
   try {
     const at = args.indexOf("--hub");
     if (at >= 0) {
-      const root = resolve2(args[at + 1] || env.HUB_PATH || ".");
+      const env2 = process.env;
+      if (args.some((arg) => /^--(?:extra-skills|extraSkills|skills)(?:=|$)/.test(arg))) throw new Error("link --hub reads skill names from the catalog");
+      const root = resolve2(args[at + 1] || env2.HUB_PATH || ".");
       const named = args.indexOf("--repository");
-      const hub = named >= 0 ? args[named + 1] : env.CATALOG_REPOSITORY || hubOf(root);
+      const hub = named >= 0 ? args[named + 1] : env2.CATALOG_REPOSITORY || hubOf(root);
       const { links, skipped: skipped2, notes } = linksOfHub(root, hub);
       for (const s of skipped2) console.error(`skipped: ${s.tool}: ${s.reason}`);
       for (const n of notes) console.error(`::notice::${escape(n)}`);
       process.stdout.write(JSON.stringify(links, null, 2) + "\n");
       return;
     }
+    const env = channelEnv(process.env, args);
     const api = client(env.SOURCE_TOKEN || env.GITHUB_TOKEN);
     const source = githubSource(api.rest, env.CALLER_REPOSITORY_ID || env.CALLER_REPOSITORY, api.raw);
     const result = await link(
-      { tool: env.TOOL, extraSkills: env.EXTRA_SKILLS, tag: env.SOURCE_TAG },
+      { tool: env.TOOL, skills: env.SKILLS, tag: env.SOURCE_TAG },
       { source, hub: env.CATALOG_REPOSITORY, log: (s) => console.error(s) }
     );
     if (!result) {
@@ -3025,14 +3071,14 @@ function dirs(path2) {
   if (!existsSync6(path2)) return [];
   return readdirSync6(path2, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
 }
-function agentDescription(hub, tool, problems) {
-  const path2 = join9(hub, "plugins", tool, "skills", tool, "SKILL.md");
+function agentDescription(hub, tool, primary, problems) {
+  const path2 = join9(hub, "plugins", tool, "skills", primary, "SKILL.md");
   try {
     const { data } = parseFrontmatter(readFileSync8(path2, "utf8"));
     if (typeof data.description !== "string") throw new Error("no description");
     return data.description;
   } catch (err) {
-    problems.push(`${join9("plugins", tool, "skills", tool, "SKILL.md")}: ${err.message}`);
+    problems.push(`${join9("plugins", tool, "skills", primary, "SKILL.md")}: ${err.message}`);
     return null;
   }
 }
@@ -3155,7 +3201,9 @@ function sourceDigest(hub, plugin, skill) {
   } catch {
     return null;
   }
-  const digest = prov?.skills !== void 0 ? prov.skills?.[skill]?.digest : prov?.tool === skill ? prov.digest?.value : void 0;
+  if (prov?.tool !== plugin) return null;
+  if (prov.skills === void 0 && (skill !== plugin || prov.source?.path !== `skills/${plugin}`)) return null;
+  const digest = prov.skills !== void 0 ? prov.skills?.[skill]?.digest : prov.digest?.value;
   return typeof digest === "string" && existsSync6(join9(hub, "plugins", plugin, "skills", skill)) ? digest : null;
 }
 var nameOf = (bytes) => {
@@ -3345,7 +3393,7 @@ ${err.replace(/^/gm, "    ")}`);
         continue;
       }
       if (name !== `${file2.tag}.json`) problems.push(`${rel}: holds ${file2.tag}; the file of a version is <tag>.json`);
-      if (file2.skills[0] !== tool) problems.push(`${rel}: the skills of ${file2.skills[0]} first; the file of ${tool} names ${tool} first`);
+      if (file2.ref !== null && file2.ref !== `${tool}--${file2.tag}`) problems.push(`${rel}: ref must be ${tool}--${file2.tag} or null`);
       if (file2.ref !== null) refs.push([rel, file2.ref]);
     }
   }
@@ -3484,9 +3532,15 @@ ${err.replace(/^/gm, "    ")}`);
 ${err.replace(/^/gm, "    ")}`);
       continue;
     }
-    if (prov.tool !== tool) problems.push(`${base}/provenance.json: names ${prov.tool}`);
-    skillNames.set(tool, prov.skills ? Object.keys(prov.skills) : [tool]);
-    descriptions.set(tool, agentDescription(hub, tool, problems));
+    let provSkills;
+    try {
+      provSkills = recordedSkills(prov, tool).map(([name]) => name);
+    } catch (err2) {
+      problems.push(err2.message);
+      continue;
+    }
+    skillNames.set(tool, provSkills);
+    descriptions.set(tool, agentDescription(hub, tool, provSkills[0], problems));
     digests += checkDigests(hub, tool, prov, problems);
     versions.set(tool, prov.version);
     const rec = records.get(tool);
@@ -3503,7 +3557,6 @@ ${err.replace(/^/gm, "    ")}`);
     if (rec.repository.toLowerCase() !== prov.source.repository.toLowerCase()) {
       warnings.push(`catalog/${tool}/index.json: repository ${rec.repository}, provenance.json ${prov.source.repository} (renamed?)`);
     }
-    const provSkills = prov.skills ? Object.keys(prov.skills) : [tool];
     const recSkills = rec.skills.map((s) => s.name);
     if (!stale.length && recSkills.join(" ") !== provSkills.join(" ")) {
       problems.push(`catalog/${tool}/index.json: skills ${recSkills.join(", ")}, provenance.json ${provSkills.join(", ")}`);
@@ -3707,9 +3760,8 @@ async function historyOfVersion({ tool, version, record, source, git, publisher,
   }
   const rel = await source.release(version.tag);
   const facts = releaseOnly(record.repository, version.tag, rel);
-  const names2 = [...provenanceSkills(prov).keys()];
-  const skills = [tool, ...names2.filter((n) => n !== tool)];
-  const range = rangeOf(git.show(version.ref, `${PLUGINS}/${tool}/skills/${tool}/SKILL.md`));
+  const skills = recordedSkills(prov, tool).map(([name]) => name);
+  const range = rangeOf(git.show(version.ref, `${PLUGINS}/${tool}/skills/${skills[0]}/SKILL.md`));
   const file2 = historyOf(
     {
       repository_id: record.repository_id,
@@ -3774,8 +3826,7 @@ async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, 
       { repo, release: releaseOf(tag, resolved.commit, rel && !rel.draft ? rel : null, resolved.annotated), readme: readme2, thumb: thumbBytes, guideFile: await source2.guide(resolved.commit) }
     );
     warnings.push(...diagnostics);
-    const names3 = [...provenanceSkills(prov).keys()];
-    const ordered = [tool, ...names3.filter((n) => n !== tool)];
+    const ordered = recordedSkills(prov, tool).map(([name]) => name);
     const skills = [];
     let range = null;
     for (const [i, name] of ordered.entries()) {
@@ -4099,11 +4150,6 @@ function inspect(root, tool) {
   if (source.tag !== `v${version}`) errors.push(`${where}: source.tag must be v${version}`);
   if (typeof source.commit !== "string" || !/^[0-9a-f]{40}$/.test(source.commit)) errors.push(`${where}: source.commit must be a full SHA`);
   if (prov.digest?.algorithm !== DIGEST_ALGORITHM) errors.push(`${where}: digest.algorithm must be ${DIGEST_ALGORITHM}`);
-  if (list[0][0] !== tool) errors.push(`${where}: the main skill ${tool} must come first`);
-  const main9 = list.find(([n]) => n === tool)[1];
-  if (main9.path !== source.path || main9.digest !== prov.digest?.value) {
-    errors.push(`${where}: skills.${tool} must match source.path and digest`);
-  }
   const dir = join12(base, "skills");
   const entries = existsSync8(dir) ? readdirSync7(dir, { withFileTypes: true }) : [];
   const recorded = new Set(list.map(([n]) => n));
@@ -4177,7 +4223,7 @@ function publishedSkills(hub) {
   for (const tool of tools) {
     const prov = join13(dir, tool, "provenance.json");
     if (!existsSync9(prov)) continue;
-    for (const name of provenanceSkills(readJSON4(prov)).keys()) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` });
+    for (const [name] of recordedSkills(readJSON4(prov), tool)) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` });
   }
   for (const [bundle, { skills }] of declaredBundles(hub)) {
     if (!tools.includes(bundle) || existsSync9(join13(dir, bundle, "provenance.json"))) continue;
@@ -4215,7 +4261,12 @@ function discovery({ hub, listing }) {
     if (listing.source?.type === "local" && typeof url === "string" && url !== "<hub>" && resolve4(url) !== resolve4(hub)) warnings.push(`the listing is of ${url}, not of ${resolve4(hub)}`);
     for (const w of listing.warnings || []) warnings.push(`skills CLI: ${w?.code ? `${w.code}: ` : ""}${w?.message ?? w}`);
   }
-  const want = publishedSkills(hub);
+  let want;
+  try {
+    want = publishedSkills(hub);
+  } catch (err) {
+    return { ok: false, problems: [err.message], warnings, summary: "invalid plugin inventory" };
+  }
   let market = /* @__PURE__ */ new Map();
   try {
     market = new Map(readJSON4(join13(hub, MARKETPLACE)).plugins.map((p) => [p.name, p.source]));

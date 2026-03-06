@@ -13,7 +13,7 @@ files only: no token, no API. The showcase's CI runs it on every change, and
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: vet
 ```
@@ -98,7 +98,7 @@ the modes are about the inventory, not about the cards.
   a derived card is a warning in `transition`). The header belongs to the
   showcase and is not checked.
 - Every `history/<tool>/<tag>.json` against `#SkillsVersion`: the file is
-  named by its `tag`, names the tool first in `skills`, and the file of the
+  named by its `tag`, has `ref` equal to `<tool>--<tag>` or `null`, and the file of the
   card's version equals the card in the
   fields they share (`schema`, `type`, `profile`, `repository_id`, `tag`,
   `sha`, `published_at`, `slogan`, `links`, `notes` against the release note
@@ -211,17 +211,17 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: vet
 - name: Validate the plugins with Claude Code
-  run: npx --yes github:octomation/skills-action#v0.6.0 claude-validate
+  run: npx --yes github:octomation/skills-action#v0.6.1 claude-validate
 - name: Inspect every published plugin
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
       [ -f "${dir}provenance.json" ] || continue # a bundle has no tag to inspect
-      npx --yes github:octomation/skills-action#v0.6.0 inspect "$(basename "${dir}")"
+      npx --yes github:octomation/skills-action#v0.6.1 inspect "$(basename "${dir}")"
     done
 ```
 

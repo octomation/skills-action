@@ -21,7 +21,7 @@ const fakeSource = ({ release = STABLE, tag = true } = {}) => ({
   repo: async () => ({ id: 7, full_name: 'acme/tool', private: false }),
   resolveTag: async () => (tag ? { commit: SHA, annotated: true, verified: true, reason: 'valid' } : null),
   release: async () => release,
-  file: async (path) => (['skills/tool/SKILL.md', 'skills/tool-review/SKILL.md'].includes(path) ? Buffer.from('---\nname: tool\n---\n') : null),
+  file: async (path) => (['skills/tool/SKILL.md', 'skills/tool-review/SKILL.md'].includes(path) ? Buffer.from(`---\nname: ${path.split('/')[1]}\nmetadata:\n  tool: tool\n---\n`) : null),
   dir: async () => new Map(),
 })
 
@@ -37,9 +37,21 @@ test('link gives #SkillsRef of a tag with a stable GitHub release: facts, no add
   assert.deepEqual(vetValue(cue, '#SkillsRef', out), [])
   // It is a neighbour of any card of the contract too.
   assert.deepEqual(vetValue(cue, '#Neighbor', out), [])
-  const extra = await run({}, { extraSkills: 'tool-review', embedded: 'true', binary: 'toolctl' })
+  const extra = await run({}, { skills: 'tool tool-review', embedded: 'true', binary: 'toolctl' })
   assert.deepEqual(extra.out, { type: 'skills', showcase: HUB, name: 'tool', tag: 'v1.2.0', skills: ['tool', 'tool-review'] })
   assert.deepEqual(vetValue(cue, '#SkillsRef', extra.out), [])
+})
+
+test('link separates the plugin from its primary and rejects inconsistent skill metadata', async () => {
+  const { out } = await run({}, { skills: 'tool-review tool' })
+  assert.equal(out.name, 'tool')
+  assert.deepEqual(out.skills, ['tool-review', 'tool'])
+  assert.deepEqual(vetValue(cue, '#SkillsRef', out), [])
+  await assert.rejects(run({}, { extraSkills: 'tool-review' }), /extra-skills was removed/)
+  for (const [name, tool] of [['tool', 'tool'], ['tool-review', 'other']]) {
+    const source = { ...fakeSource(), file: async () => Buffer.from(`---\nname: ${name}\nmetadata:\n  tool: ${tool}\n---\n`) }
+    await assert.rejects(link({ tool: 'tool', tag: 'v1.2.0', skills: 'tool-review' }, { source, hub: HUB }), /must have name tool-review and metadata.tool tool/)
+  }
 })
 
 test('link names the showcase it is given; a value that is not owner/name is an error', async () => {

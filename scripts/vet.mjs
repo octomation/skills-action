@@ -40,6 +40,7 @@
 // It needs cue v0.18.0 on PATH, or its path in CUE_BIN, and nothing else: it
 // runs from a copy of this folder.
 // It reads files only; it neither writes nor calls an API.
+import { recordedSkills } from '../schema/provenance.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -167,14 +168,14 @@ function dirs(path) {
 
 // agentDescription is the description of the main SKILL.md of a tool in the
 // hub: the text the rule puts in plugin.json and marketplace.json.
-function agentDescription(hub, tool, problems) {
-  const path = join(hub, 'plugins', tool, 'skills', tool, 'SKILL.md')
+function agentDescription(hub, tool, primary, problems) {
+  const path = join(hub, 'plugins', tool, 'skills', primary, 'SKILL.md')
   try {
     const { data } = parseFrontmatter(readFileSync(path, 'utf8'))
     if (typeof data.description !== 'string') throw new Error('no description')
     return data.description
   } catch (err) {
-    problems.push(`${join('plugins', tool, 'skills', tool, 'SKILL.md')}: ${err.message}`)
+    problems.push(`${join('plugins', tool, 'skills', primary, 'SKILL.md')}: ${err.message}`)
     return null
   }
 }
@@ -336,7 +337,9 @@ function sourceDigest(hub, plugin, skill) {
   } catch {
     return null
   }
-  const digest = prov?.skills !== undefined ? prov.skills?.[skill]?.digest : prov?.tool === skill ? prov.digest?.value : undefined
+  if (prov?.tool !== plugin) return null
+  if (prov.skills === undefined && (skill !== plugin || prov.source?.path !== `skills/${plugin}`)) return null
+  const digest = prov.skills !== undefined ? prov.skills?.[skill]?.digest : prov.digest?.value
   return typeof digest === 'string' && existsSync(join(hub, 'plugins', plugin, 'skills', skill)) ? digest : null
 }
 
@@ -575,7 +578,7 @@ function checkHistory(hub, records, plugins, problems, refs) {
         continue
       }
       if (name !== `${file.tag}.json`) problems.push(`${rel}: holds ${file.tag}; the file of a version is <tag>.json`)
-      if (file.skills[0] !== tool) problems.push(`${rel}: the skills of ${file.skills[0]} first; the file of ${tool} names ${tool} first`)
+      if (file.ref !== null && file.ref !== `${tool}--${file.tag}`) problems.push(`${rel}: ref must be ${tool}--${file.tag} or null`)
       if (file.ref !== null) refs.push([rel, file.ref])
     }
   }
@@ -725,9 +728,15 @@ export function vet({ hub, mode = 'transition' }) {
       problems.push(`${base}/provenance.json: does not match #Provenance:\n${err.replace(/^/gm, '    ')}`)
       continue
     }
-    if (prov.tool !== tool) problems.push(`${base}/provenance.json: names ${prov.tool}`)
-    skillNames.set(tool, prov.skills ? Object.keys(prov.skills) : [tool])
-    descriptions.set(tool, agentDescription(hub, tool, problems))
+    let provSkills
+    try {
+      provSkills = recordedSkills(prov, tool).map(([name]) => name)
+    } catch (err) {
+      problems.push(err.message)
+      continue
+    }
+    skillNames.set(tool, provSkills)
+    descriptions.set(tool, agentDescription(hub, tool, provSkills[0], problems))
     digests += checkDigests(hub, tool, prov, problems)
     versions.set(tool, prov.version)
 
@@ -755,7 +764,6 @@ export function vet({ hub, mode = 'transition' }) {
       // one. The same id behind both is checked by publish and describe.
       warnings.push(`catalog/${tool}/index.json: repository ${rec.repository}, provenance.json ${prov.source.repository} (renamed?)`)
     }
-    const provSkills = prov.skills ? Object.keys(prov.skills) : [tool]
     const recSkills = rec.skills.map((s) => s.name)
     if (!stale.length && recSkills.join(' ') !== provSkills.join(' ')) {
       problems.push(`catalog/${tool}/index.json: skills ${recSkills.join(', ')}, provenance.json ${provSkills.join(', ')}`)

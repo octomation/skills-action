@@ -51,7 +51,7 @@ import { buildCore } from './core.mjs'
 import { ensureCue } from '@octolab/hugs/cue'
 import { client } from './github.mjs'
 import { localHub } from './hub.mjs'
-import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, provenanceSkills } from './lib.mjs'
+import { PLUGINS, PUBLISHER, compareVersions, isMain, parseFrontmatter, recordedSkills } from './lib.mjs'
 import { FILE as OWNERSHIP, parse as parseOwnership, recordProblem, serialize as serializeOwnership } from './ownership.mjs'
 import { releaseOf } from './publish.mjs'
 import { NeighborsError, assemble, formatRecord, historyOf, historyPath, neighborsOf, notesOf, skillMeta } from './record.mjs'
@@ -157,9 +157,8 @@ async function historyOfVersion({ tool, version, record, source, git, publisher,
   }
   const rel = await source.release(version.tag)
   const facts = releaseOnly(record.repository, version.tag, rel)
-  const names = [...provenanceSkills(prov).keys()]
-  const skills = [tool, ...names.filter((n) => n !== tool)]
-  const range = rangeOf(git.show(version.ref, `${PLUGINS}/${tool}/skills/${tool}/SKILL.md`))
+  const skills = recordedSkills(prov, tool).map(([name]) => name)
+  const range = rangeOf(git.show(version.ref, `${PLUGINS}/${tool}/skills/${skills[0]}/SKILL.md`))
   const file = historyOf(
     {
       repository_id: record.repository_id,
@@ -235,8 +234,7 @@ async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, 
       { repo, release: releaseOf(tag, resolved.commit, rel && !rel.draft ? rel : null, resolved.annotated), readme, thumb: thumbBytes, guideFile: await source.guide(resolved.commit) },
     )
     warnings.push(...diagnostics)
-    const names = [...provenanceSkills(prov).keys()]
-    const ordered = [tool, ...names.filter((n) => n !== tool)]
+    const ordered = recordedSkills(prov, tool).map(([name]) => name)
     const skills = []
     let range = null
     for (const [i, name] of ordered.entries()) {

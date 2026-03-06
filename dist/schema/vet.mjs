@@ -1,5 +1,45 @@
 #!/usr/bin/env node
 
+// schema/provenance.mjs
+var NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+function isRelativePath(path) {
+  return typeof path === "string" && path !== "" && !path.startsWith("/") && !path.split("/").includes("..");
+}
+function isSkillName(name) {
+  return typeof name === "string" && NAME.test(name) && name.length <= 64 && !/^\d+$/.test(name);
+}
+function provenanceSkills(record) {
+  if (record.skills !== void 0) {
+    if (!record.skills || typeof record.skills !== "object" || Array.isArray(record.skills)) {
+      throw new Error("provenance.json: skills must be a map from skill name to { path, digest }");
+    }
+    return new Map(Object.entries(record.skills).map(([n, s]) => [n, { path: s?.path, digest: s?.digest }]));
+  }
+  return /* @__PURE__ */ new Map([[record.tool, { path: record.source?.path, digest: record.digest?.value }]]);
+}
+function recordedSkills(record, tool) {
+  const at = `plugins/${tool}/provenance.json`;
+  if (record === null || record === void 0) throw new Error(`${at}: must be a JSON object`);
+  let list;
+  try {
+    list = [...provenanceSkills(record)];
+  } catch (err) {
+    throw new Error(`plugins/${tool}/${err.message}`);
+  }
+  for (const [n, { path }] of list) {
+    if (!isSkillName(n)) throw new Error(`${at}: ${JSON.stringify(n)} is not a skill name`);
+    if (!isRelativePath(path)) throw new Error(`${at}: skill ${n} has a path outside the repository`);
+    if (path !== `skills/${n}`) throw new Error(`${at}: skill ${n} must have path skills/${n}`);
+  }
+  if (record.tool !== tool) throw new Error(`${at}: tool must be ${tool}`);
+  if (!list.length) throw new Error(`${at}: skills must not be empty`);
+  const [primary, first] = list[0];
+  if (first.path !== record.source?.path || first.digest !== record.digest?.value) {
+    throw new Error(`${at}: skills.${primary} must match source.path and digest`);
+  }
+  return list;
+}
+
 // scripts/vet.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -255,8 +295,8 @@ function renameSkill(source, name) {
 
 // schema/ownership.mjs
 var FILE = "ownership.yml";
-var NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-var isName = (s) => NAME.test(s) && s.length <= 64 && !/^\d+$/.test(s);
+var NAME2 = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+var isName = (s) => NAME2.test(s) && s.length <= 64 && !/^\d+$/.test(s);
 var LABEL = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 var ID = /^[1-9][0-9]*$/;
 var LINE = /^([^:\s"'{}]+): \{"([^"]*)": "([^"]*)"\}$/;
@@ -384,14 +424,14 @@ function dirs(path) {
   if (!existsSync(path)) return [];
   return readdirSync2(path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
 }
-function agentDescription(hub, tool, problems) {
-  const path = join3(hub, "plugins", tool, "skills", tool, "SKILL.md");
+function agentDescription(hub, tool, primary, problems) {
+  const path = join3(hub, "plugins", tool, "skills", primary, "SKILL.md");
   try {
     const { data } = parseFrontmatter(readFileSync(path, "utf8"));
     if (typeof data.description !== "string") throw new Error("no description");
     return data.description;
   } catch (err) {
-    problems.push(`${join3("plugins", tool, "skills", tool, "SKILL.md")}: ${err.message}`);
+    problems.push(`${join3("plugins", tool, "skills", primary, "SKILL.md")}: ${err.message}`);
     return null;
   }
 }
@@ -514,7 +554,9 @@ function sourceDigest(hub, plugin, skill) {
   } catch {
     return null;
   }
-  const digest = prov?.skills !== void 0 ? prov.skills?.[skill]?.digest : prov?.tool === skill ? prov.digest?.value : void 0;
+  if (prov?.tool !== plugin) return null;
+  if (prov.skills === void 0 && (skill !== plugin || prov.source?.path !== `skills/${plugin}`)) return null;
+  const digest = prov.skills !== void 0 ? prov.skills?.[skill]?.digest : prov.digest?.value;
   return typeof digest === "string" && existsSync(join3(hub, "plugins", plugin, "skills", skill)) ? digest : null;
 }
 var nameOf = (bytes) => {
@@ -704,7 +746,7 @@ ${err.replace(/^/gm, "    ")}`);
         continue;
       }
       if (name !== `${file.tag}.json`) problems.push(`${rel}: holds ${file.tag}; the file of a version is <tag>.json`);
-      if (file.skills[0] !== tool) problems.push(`${rel}: the skills of ${file.skills[0]} first; the file of ${tool} names ${tool} first`);
+      if (file.ref !== null && file.ref !== `${tool}--${file.tag}`) problems.push(`${rel}: ref must be ${tool}--${file.tag} or null`);
       if (file.ref !== null) refs.push([rel, file.ref]);
     }
   }
@@ -843,9 +885,15 @@ ${err.replace(/^/gm, "    ")}`);
 ${err.replace(/^/gm, "    ")}`);
       continue;
     }
-    if (prov.tool !== tool) problems.push(`${base}/provenance.json: names ${prov.tool}`);
-    skillNames.set(tool, prov.skills ? Object.keys(prov.skills) : [tool]);
-    descriptions.set(tool, agentDescription(hub, tool, problems));
+    let provSkills;
+    try {
+      provSkills = recordedSkills(prov, tool).map(([name]) => name);
+    } catch (err2) {
+      problems.push(err2.message);
+      continue;
+    }
+    skillNames.set(tool, provSkills);
+    descriptions.set(tool, agentDescription(hub, tool, provSkills[0], problems));
     digests += checkDigests(hub, tool, prov, problems);
     versions.set(tool, prov.version);
     const rec = records.get(tool);
@@ -862,7 +910,6 @@ ${err.replace(/^/gm, "    ")}`);
     if (rec.repository.toLowerCase() !== prov.source.repository.toLowerCase()) {
       warnings.push(`catalog/${tool}/index.json: repository ${rec.repository}, provenance.json ${prov.source.repository} (renamed?)`);
     }
-    const provSkills = prov.skills ? Object.keys(prov.skills) : [tool];
     const recSkills = rec.skills.map((s) => s.name);
     if (!stale.length && recSkills.join(" ") !== provSkills.join(" ")) {
       problems.push(`catalog/${tool}/index.json: skills ${recSkills.join(", ")}, provenance.json ${provSkills.join(", ")}`);

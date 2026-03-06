@@ -98,6 +98,7 @@ const otherWithReview = () => {
   cpSync(join(root, 'plugins', 'maintainer', 'skills', 'maintainer'), join(dir, 'skills', 'other'), { recursive: true })
   const prov = JSON.parse(readFileSync(join(root, 'plugins', 'maintainer', 'provenance.json'), 'utf8'))
   prov.tool = 'other'
+  prov.source.path = 'skills/other'
   prov.skills = { other: { ...prov.skills.maintainer, path: 'skills/other' }, review: prov.skills.review }
   writeFileSync(join(dir, 'provenance.json'), JSON.stringify(prov))
   const path = join(root, '.claude-plugin', 'marketplace.json')

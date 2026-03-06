@@ -18,6 +18,8 @@ import { report, vet } from '../scripts/vet.mjs'
 import { check } from '../scripts/check.mjs'
 import { cueDir, ensureCue } from '@octolab/hugs/cue'
 import { describe, parseArgs, run } from '../scripts/describe.mjs'
+import { inspect } from '../scripts/inspect.mjs'
+import { link } from '../scripts/link.mjs'
 import { localHub } from '../scripts/hub.mjs'
 import { publish } from '../scripts/publish.mjs'
 import { formatRecord, historyOf, notesOf } from '../scripts/record.mjs'
@@ -258,6 +260,77 @@ test('describe puts the neighbours of the links files into a derived record', as
   assert.deepEqual(JSON.parse(bad.changes.get('catalog/maintainer/index.json')).neighbors, [])
   assert.ok(bad.warnings.some((w) => w.tool === 'maintainer' && w.code === 'neighbors' && /not the links of contract 1/.test(w.detail)))
 })
+
+// Start from an older same-name plugin. The new release replaces its
+// folders while the older history keeps the original names.
+for (const names of [['cli'], ['cli', 'review', 'release', 'contribute']]) {
+  test(`maintainer publishes and replays ${names.join(' ')} in order`, async (t) => {
+    const tool = 'maintainer'
+    const root = withHistory(hubCopy('target'))
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    const p = publisher(tool)
+    const base = join(root, 'plugins', tool)
+    const previous = join(root, 'history', tool, `${p.tag}.json`)
+    const frozen = readFileSync(previous)
+    const tag = 'v0.6.3'
+    const hub = localHub(root, { variables: { PUB_SKILLS: JSON.stringify(GATE) } })
+    const source = {
+      ...p.source,
+      resolveTag: () => p.source.resolveTag(p.tag),
+      release: async () => ({ ...(await p.source.release(p.tag)), tag_name: tag }),
+      file: async (path, ref) => path.startsWith('skills/') ? null : p.source.file(path, ref),
+      dir: async (path) => {
+        const name = path.split('/')[1]
+        if (!names.includes(name)) return new Map()
+        return new Map([['SKILL.md', Buffer.from(`---
+name: ${name}
+description: Use ${name} with maintainer.
+metadata:
+  tool: maintainer
+  version: "0.6.3"
+  tool-version-range: ">=0.6.3 <${name === 'cli' ? '0.7.0' : '0.6.4'}"
+  summary: "Run ${name}."
+  platforms: "macos linux"
+---
+`)]])
+      },
+    }
+    const inputs = { catalog: HUB, tool, tag, skills: names.join('\n') }
+    const ctx = { source, hub, log: quiet, wait: async () => {} }
+    const ref = await link(inputs, { source, hub: HUB, log: quiet })
+    assert.equal(ref.name, tool)
+    assert.deepEqual(ref.skills, names)
+    assert.deepEqual(vetValue(cue, '#SkillsRef', ref), [])
+    const out = await publish(inputs, ctx)
+    assert.equal(out['catalog-tag'], `${tool}--${tag}`)
+    const prov = json(join(base, 'provenance.json'))
+    assert.deepEqual(Object.keys(prov.skills), names)
+    assert.equal(prov.source.path, 'skills/cli')
+    assert.equal(prov.digest.value, prov.skills.cli.digest)
+    assert.equal(out['payload-digest'], prov.skills.cli.digest)
+    assert.deepEqual(Object.keys(JSON.parse(out['skills-digests'])), names)
+    assert.equal(JSON.parse(out.record).tool_version_range, '>=0.6.3 <0.7.0')
+    assert.equal(json(join(base, '.claude-plugin/plugin.json')).description, 'Use cli with maintainer.')
+    assert.deepEqual(readFileSync(previous), frozen)
+    assert.equal(existsSync(join(base, 'skills', tool)), false)
+    assert.deepEqual(inspect(root, tool).record.skills, prov.skills)
+    assert.deepEqual(vet({ hub: root }).problems, [])
+    assert.equal((await publish(inputs, ctx)).changed, false)
+    if (names.length > 1) {
+      await assert.rejects(publish({ ...inputs, skills: 'cli release review contribute' }, ctx), /frozen/)
+    }
+    const history = join(root, 'history', tool, `${tag}.json`)
+    const file = json(history)
+    assert.deepEqual(file.skills, names)
+    assert.equal(file.ref, out['catalog-tag'])
+    writeFileSync(history, formatRecord({ ...file, ref: `cli--${tag}` }))
+    assert.ok(vet({ hub: root }).problems.some((e) => e.includes(`ref must be ${tool}--${tag}`)))
+    rmSync(history)
+    rmSync(join(root, 'catalog', tool, 'index.json'))
+    const derived = await describe({ root, tool }, { sourceFor: () => source, git: noTags, log: quiet })
+    assert.deepEqual(JSON.parse(derived.changes.get(`history/${tool}/${tag}.json`)).skills, names)
+  })
+}
 
 for (const tool of TOOLS) {
   test(`publish ${tool} at its tag gives the published example`, async () => {

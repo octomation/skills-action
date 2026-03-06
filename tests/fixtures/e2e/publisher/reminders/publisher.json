@@ -7,7 +7,7 @@
     "family--tact"
   ],
   "inputs": {
-    "extraSkills": "sync",
+    "skills": "reminders sync",
     "embedded": "true",
     "binary": "remindersctl",
     "mcp": "true",

@@ -18,7 +18,6 @@ export const PUBLISHER = `octomation/skills-action@v${VERSION}`
 export const PROVENANCE_SCHEMA = 1
 export const DIGEST_ALGORITHM = 'octolab-skill-sha256-v1'
 
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 // The regular expression from semver.org, without build metadata, which a
 // release version doesn't need.
 const SEMVER =
@@ -49,58 +48,13 @@ export function formatJSON(value) {
   return JSON.stringify(value, null, 2) + '\n'
 }
 
-// isRelativePath reports whether path stays inside the repository.
-export function isRelativePath(path) {
-  return typeof path === 'string' && path !== '' && !path.startsWith('/') && !path.split('/').includes('..')
-}
-
 // isRepository reports whether name looks like a GitHub owner/repo, neither
 // part only dots.
 export function isRepository(name) {
   return typeof name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(name) && !name.split('/').some((p) => /^\.+$/.test(p))
 }
 
-// isSkillName reports whether name may name a skill: kebab-case, at most 64
-// characters, not only digits (an integer-like key would move to the front
-// of a JSON object and break the main-first order of provenance.json).
-export function isSkillName(name) {
-  return typeof name === 'string' && NAME.test(name) && name.length <= 64 && !/^\d+$/.test(name)
-}
-
-// provenanceSkills reads the skills a provenance record published, as a map
-// from name to { path, digest } in recorded order. A record without `skills`,
-// written by v0.1 or for a single-skill tool, holds the main skill only.
-export function provenanceSkills(record) {
-  if (record.skills !== undefined) {
-    if (!record.skills || typeof record.skills !== 'object' || Array.isArray(record.skills)) {
-      throw new Error('provenance.json: skills must be a map from skill name to { path, digest }')
-    }
-    return new Map(Object.entries(record.skills).map(([n, s]) => [n, { path: s?.path, digest: s?.digest }]))
-  }
-  return new Map([[record.tool, { path: record.source?.path, digest: record.digest?.value }]])
-}
-
-// recordedSkills reads the skills that the provenance record of tool lists, as
-// [name, { path, digest }] in recorded order, and refuses what a publisher
-// never writes: a name that can't name a skill, a path that leaves the tool's
-// repository, a record without the main skill. Messages name the file in the
-// catalog. Digests are not checked here: their readers hash the files.
-export function recordedSkills(record, tool) {
-  const at = `${PLUGINS}/${tool}/provenance.json`
-  if (record === null || record === undefined) throw new Error(`${at}: must be a JSON object`)
-  let list
-  try {
-    list = [...provenanceSkills(record)]
-  } catch (err) {
-    throw new Error(`${PLUGINS}/${tool}/${err.message}`)
-  }
-  for (const [n, { path }] of list) {
-    if (!isSkillName(n)) throw new Error(`${at}: ${JSON.stringify(n)} is not a skill name`)
-    if (!isRelativePath(path)) throw new Error(`${at}: skill ${n} has a path outside the repository`)
-  }
-  if (!list.some(([n]) => n === tool)) throw new Error(`${at} does not list the main skill ${tool}`)
-  return list
-}
+export { isRelativePath, isSkillName, provenanceSkills, recordedSkills } from '../schema/provenance.mjs'
 
 // --- frontmatter ----------------------------------------------------------------
 
@@ -250,7 +204,7 @@ export function digestDir(dir) {
 
 // checkSkill validates a skill directory against the Agent Skills spec and the
 // OctoLab metadata contract. files maps relative paths to contents.
-// name is the skill's own name, the tool for the main skill.
+// name is the skill's own name, the folder under skills/.
 export function checkSkill(tool, files, name = tool) {
   const errors = []
   const text = files.get('SKILL.md')
@@ -306,7 +260,7 @@ export function checkSkill(tool, files, name = tool) {
 
 // provenanceRecord describes a publication. skills is [{ name, path, digest }]
 // with the main skill first; `source.path` and `digest` stay those of the main
-// skill, and a single-skill record has no `skills` key, as in v0.1.
+// skill, and a single same-name record has no `skills` key, as in v0.1.
 export function provenanceRecord({ tool, version, repository, tag, commit, skills, publisher }) {
   const main = skills[0]
   return {
@@ -315,7 +269,7 @@ export function provenanceRecord({ tool, version, repository, tag, commit, skill
     version,
     source: { repository, tag, commit, path: main.path },
     digest: { algorithm: DIGEST_ALGORITHM, value: main.digest },
-    ...(skills.length > 1
+    ...(skills.length > 1 || main.name !== tool
       ? { skills: Object.fromEntries(skills.map((s) => [s.name, { path: s.path, digest: s.digest }])) }
       : {}),
     publisher,

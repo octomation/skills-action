@@ -74,20 +74,34 @@ export function parsePlatforms(value) {
   return list
 }
 
-// parseInputs reads the inputs of the channel (action.yml). `strict`
-// (check) collects every problem as a refusal; otherwise (publish) a bad
-// input is written as null, or with the defaults for surface, and warned
-// about. Returns { extra, platforms, surface, guide, warnings, errors }.
+// Single-plugin link and publish use the runner environment. At a terminal
+// accept the complete list as one option and never ignore a misspelled flag.
+export function channelEnv(env, args) {
+  if (Object.hasOwn(env, 'EXTRA_SKILLS')) throw new Error('EXTRA_SKILLS was removed; set SKILLS instead')
+  if (!args.length) return env
+  const [flag, inline] = args[0].split(/=(.*)/s)
+  if (flag !== '--skills') throw new Error(`unknown option ${flag}`)
+  const skills = inline ?? args[1]
+  if (!skills?.trim() || args.length !== (inline === undefined ? 2 : 1)) throw new Error('pass --skills once with the complete ordered list')
+  return { ...env, SKILLS: skills }
+}
+
+// All three commands refuse invalid skill lists. For other channel inputs,
+// check refuses malformed values and publish warns and uses defaults. Returns { names, platforms, surface, guide, warnings, errors }.
 export function parseInputs(tool, inputs) {
   const warnings = []
   const errors = []
-  const extra = (inputs.extraSkills || '').split(/[ \t\n,]+/).filter(Boolean)
+  if (Object.hasOwn(inputs, 'extraSkills') || Object.hasOwn(inputs, 'extra-skills')) {
+    errors.push('extra-skills was removed; pass the complete ordered list in skills')
+  }
+  if (inputs.skills !== undefined && typeof inputs.skills !== 'string') errors.push('skills: expected a list of names separated by whitespace')
+  const value = typeof inputs.skills === 'string' ? inputs.skills.trim() : ''
+  const names = value ? value.split(/\s+/) : [tool]
   if (!isSkillName(tool)) errors.push(`tool: ${tool} is not a skill name (kebab-case, at most 64 characters, not only digits)`)
-  const seen = new Set([tool])
-  for (const name of extra) {
-    if (!isSkillName(name)) errors.push(`extra-skills: ${name} is not a skill name (kebab-case, at most 64 characters, not only digits)`)
-    else if (name === tool) errors.push(`extra-skills: ${name} is the name of the tool`)
-    else if (seen.has(name)) errors.push(`extra-skills: ${name} twice`)
+  const seen = new Set()
+  for (const name of names) {
+    if (!isSkillName(name)) errors.push(`skills: ${name} is not a skill name (kebab-case, at most 64 characters, not only digits)`)
+    else if (seen.has(name)) errors.push(`skills: ${name} twice`)
     seen.add(name)
   }
   let platforms = null
@@ -118,7 +132,7 @@ export function parseInputs(tool, inputs) {
       binary = tool
     }
   }
-  return { extra, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors }
+  return { names, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors }
 }
 
 // #URL of schema/inventory.cue.

@@ -287,6 +287,27 @@ test('offline zero-network integration: dist/scripts/action.mjs check makes zero
   assert.equal(pass.outputs.changed, 'false')
   assert.equal(JSON.parse(pass.outputs.record).repository, 'acme/rocket')
 
+  const ordered = { command: 'check', 'repository-file': repoPath, tool: 'rocket', path: dir }
+  mkdirSync(join(dir, 'skills', 'cli'))
+  writeFileSync(join(dir, 'skills', 'cli', 'SKILL.md'), SKILL_MD.replace('name: rocket', 'name: cli'))
+  for (const skills of ['cli', 'cli\nrocket']) {
+    const result = runAction({ ...ordered, skills })
+    assert.equal(result.status, 0, result.stderr)
+    const record = JSON.parse(result.outputs.record)
+    assert.deepEqual(record.skills.map((s) => s.name), skills.split('\n'))
+    assert.equal(record.project.name, 'rocket')
+    assert.match(record.digest, /^sha256:/)
+    assert.notEqual(record.digest, JSON.parse(pass.outputs.record).digest)
+  }
+  for (const command of ['check', 'link', 'publish']) {
+    const removed = runAction({ ...ordered, command, 'extra-skills': 'cli' })
+    assert.equal(removed.status, 2)
+    assert.match(removed.stderr, /extra-skills was removed/)
+  }
+  for (const skills of ['cli cli', 'cli,rocket', '42', '../cli']) {
+    assert.equal(runAction({ ...ordered, skills }).outputs.decision, 'refuse')
+  }
+
   // 2. Valid repository-file.
   const passRepo = runAction({ command: 'check', 'repository-file': repoPath, tool: 'rocket', platforms: 'macos linux', path: dir })
   assert.equal(passRepo.status, 0, passRepo.stdout + passRepo.stderr)

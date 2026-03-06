@@ -10,7 +10,7 @@
 // writes the field as null (surface: its defaults) with a warning.
 //
 // The action runs it from the tool's release workflow. Environment:
-//   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
+//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
 //   SOURCE_TAG                  the released tag (input tag); empty: the newest stable release
 //   LINKS                       the links of the other channels, a JSON array (input links)
 //   DRY_RUN                     true: everything but the writes to the hub
@@ -48,11 +48,10 @@ import {
   isMain,
   parseVersion,
   provenanceRecord,
-  provenanceSkills,
   recordedSkills,
 } from './lib.mjs'
 import { FILE as OWNERSHIP, ownershipFor } from './ownership.mjs'
-import { NeighborsError, assemble, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
+import { NeighborsError, assemble, channelEnv, formatRecord, historyOf, historyPath, marketplaceWith, neighborsOf, notesOf, parseInputs, pluginJSON, skillMeta } from './record.mjs'
 import { githubSource } from './source.mjs'
 
 const ATTEMPTS = 5
@@ -217,8 +216,13 @@ async function verifyPublication(hub, ref, release) {
   if (record.version !== version || !sameRepository || s.tag !== tag || s.commit !== commit) {
     return `${ref} publishes ${s.repository}@${s.tag} (${s.commit}), not ${repository}@${tag} (${commit})`
   }
-  const recorded = provenanceSkills(record)
-  const names = (list) => [...list].sort().join(', ')
+  let recorded
+  try {
+    recorded = new Map(recordedSkills(record, tool))
+  } catch (err) {
+    return err.message
+  }
+  const names = (list) => [...list].join(', ')
   if (names(recorded.keys()) !== names(skills.map((k) => k.name))) {
     return `${ref} publishes the skills [${names(recorded.keys())}], not [${names(skills.map((k) => k.name))}]`
   }
@@ -271,7 +275,7 @@ const contractOf = (cue) => {
   }
 }
 
-// publish runs one publication. inputs: { tool, extraSkills, platforms,
+// publish runs one publication. inputs: { tool, skills, platforms,
 // embedded, binary, mcp, guide, tag, sha, links, catalog, callerId, dryRun };
 // source reads the tool repository, hub the showcase; cue gives the path of
 // cue v0.18.0 (ensureCue by default). With dryRun it reads all and checks
@@ -305,7 +309,7 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
 
   const ch = parseInputs(tool, inputs)
   if (ch.errors.length) fail(ch.errors.join('; '))
-  const names = [tool, ...ch.extra]
+  const names = ch.names
   // The links of the other channels, by the contract: the own one dropped.
   let nb
   try {
@@ -569,7 +573,7 @@ export async function latestTag(source) {
 export function inputsFromEnv(env) {
   return {
     tool: env.TOOL,
-    extraSkills: env.EXTRA_SKILLS,
+    skills: env.SKILLS,
     platforms: env.PLATFORMS,
     embedded: env.EMBEDDED,
     binary: env.BINARY,
@@ -600,8 +604,8 @@ export function writeOutputs(out) {
 }
 
 export async function main() {
-  const env = process.env
   try {
+    const env = channelEnv(process.env, process.argv.slice(2))
     if (!env.CATALOG_REPOSITORY) fail('catalog-repository is required for publish; there is no default')
     if (!env.CATALOG_TOKEN) fail('token is required for publish')
     const inputs = inputsFromEnv(env)

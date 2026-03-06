@@ -3,7 +3,7 @@ export default {
   index: 'Publish from a tool',
   connect: 'Connect a repository',
   check: 'Check before the tag',
-  'extra-skills': 'Extra skills',
+  'extra-skills': 'Ordered skills',
   link: 'Link for the other hubs',
   '-- reference': { type: 'separator', title: 'Hub & Contract' },
   record: 'The record',

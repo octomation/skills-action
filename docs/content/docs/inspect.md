@@ -18,7 +18,7 @@ It is meant for the hub's install check, run on each tag with the pin of its
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.6.0
+  uses: octomation/skills-action@v0.6.1
   with:
     command: inspect
     tool: ${{ matrix.tool }}
@@ -61,7 +61,7 @@ It reads both forms of the record, with `skills` and without.
 - `provenance.json` has a schema other than 1 or names another tool;
 - the source is malformed, or a skill name or path is one that the publisher
   never writes;
-- the record lacks the main skill or lists it other than first;
+- the skill map is empty or its first entry disagrees with `source.path` or `digest.value`;
 - `plugins/<tool>/skills/` holds a folder the record lacks, or lacks a folder
   it lists;
 - a folder no longer hashes to its recorded digest.
@@ -71,16 +71,16 @@ It reads both forms of the record, with `skills` and without.
 In a checkout of the hub it prints the same as JSON:
 
 ```bash
-npx --yes github:octomation/skills-action#v0.6.0 inspect maintainer
+npx --yes github:octomation/skills-action#v0.6.1 inspect maintainer
 ```
 
 ```json
 {
   "tool": "maintainer",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "source": {
     "repository": "octomation/maintainer",
-    "tag": "v0.6.0",
+    "tag": "v0.6.1",
     "commit": "ab5d50e8722f87ce08781e2c34f920c485ee1cfd"
   },
   "skills": {

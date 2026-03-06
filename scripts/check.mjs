@@ -16,7 +16,7 @@
 //   HUB_PATH                the working copy (input path, default .)
 //   EVENT_FILE              path to a GitHub Actions event payload JSON file
 //   REPOSITORY_FILE         path to a bare GitHub repository JSON object file
-//   TOOL, EXTRA_SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE
+//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE
 //   SOURCE_TAG              optional: the tag to come; metadata.version must match it
 //   CALLER_REPOSITORY       optional: github.repository (cross-checked against repo.full_name)
 //   CALLER_REPOSITORY_ID    optional: github.repository_id (cross-checked against repo.id)
@@ -63,7 +63,7 @@ export function occupancy(topics) {
 
 // check runs one pure, zero-network check and returns
 // { ok, preview, warnings, refusals, notes, occupancy, axes, outside }.
-// inputs: { path, eventFile, repositoryFile, repo, tool, extraSkills,
+// inputs: { path, eventFile, repositoryFile, repo, tool, skills,
 // platforms, embedded, binary, mcp, guide, tag, callerRepository, callerId }.
 // opts: { cwd, allowStdin, stdin, readFile, readDir, previewGuide }.
 export function check(inputs = {}, opts = {}) {
@@ -101,7 +101,7 @@ export function check(inputs = {}, opts = {}) {
   const ch = parseInputs(tool, inputs)
   refusals.push(...ch.errors)
   refusals.push(...ch.warnings.map((w) => `${w.field}: ${w.detail}`))
-  const names = [tool, ...ch.extra]
+  const names = ch.errors.length ? [] : ch.names
 
   let version = null
   if (inputs.tag) {
@@ -162,7 +162,7 @@ export function check(inputs = {}, opts = {}) {
     if (i === 0 && !same) skillWarnings.push({ field: 'skills[0].platforms', class: 'warning', code: 'platforms-main', detail: `the main skill names ${s.platforms.join(' ')}, the tool ${ref.join(' ')}` })
     if (i > 0 && !s.platforms.every((p) => ref.includes(p))) skillWarnings.push({ field: `skills[${i}].platforms`, class: 'warning', code: 'platforms-extra', detail: `${s.name} names ${s.platforms.join(' ')}, more than ${ref.join(' ')}` })
   }
-  const digest = skills[0]?.name === tool ? skills[0].digest : null
+  const digest = skills.length && skills[0].name === names[0] ? skills[0].digest : null
   for (const s of skills) {
     delete s.version
     delete s.digest
@@ -221,7 +221,7 @@ export function print(res, write = (s) => process.stdout.write(s)) {
 const FLAGS = {
   '--path': 'HUB_PATH',
   '--tool': 'TOOL',
-  '--extra-skills': 'EXTRA_SKILLS',
+  '--skills': 'SKILLS',
   '--platforms': 'PLATFORMS',
   '--embedded': 'EMBEDDED',
   '--binary': 'BINARY',
@@ -236,7 +236,9 @@ const FLAGS = {
 const REJECTED_FLAGS = new Set(['--hub', '--catalog', '--catalog-repository', '--token'])
 
 export function envFromArgs(args, env) {
+  if (Object.hasOwn(env, 'EXTRA_SKILLS')) throw new UsageError('EXTRA_SKILLS was removed; set SKILLS instead')
   const out = { ...env }
+  let listed = false
   for (let i = 0; i < args.length; i++) {
     const [flag, inline] = args[i].split(/=(.*)/s)
     if (REJECTED_FLAGS.has(flag)) {
@@ -244,7 +246,12 @@ export function envFromArgs(args, env) {
     }
     if (!FLAGS[flag]) throw new UsageError(`check: unknown option ${flag}; options: ${Object.keys(FLAGS).join(' ')}`)
     if (inline === undefined && i + 1 >= args.length) throw new UsageError(`check: ${flag} requires a value`)
-    out[FLAGS[flag]] = inline ?? args[++i]
+    const value = inline ?? args[++i]
+    if (flag === '--skills') {
+      if (listed || !value.trim()) throw new UsageError('pass --skills once with the complete ordered list')
+      listed = true
+    }
+    out[FLAGS[flag]] = value
   }
   return out
 }
@@ -259,7 +266,7 @@ export function main() {
         eventFile: env.EVENT_FILE || '',
         repositoryFile: env.REPOSITORY_FILE || '',
         tool: env.TOOL,
-        extraSkills: env.EXTRA_SKILLS,
+        skills: env.SKILLS,
         platforms: env.PLATFORMS,
         embedded: env.EMBEDDED,
         binary: env.BINARY,

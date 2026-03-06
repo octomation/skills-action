@@ -38,12 +38,12 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.6.0
+        uses: octomation/skills-action@v0.6.1
         with:
           command: check
           event-file: ${{ github.event_path }}
           tool: rocket
-          extra-skills: rocket-review
+          skills: rocket rocket-review
           platforms: macos linux
           embedded: 'true'
       # /hub:check:skills
@@ -65,7 +65,7 @@ failed first.
 | `event-file` | | path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required |
 | `repository-file` | | path to a bare GitHub repository JSON object file (e.g. `gh api repos/<owner>/<repo>`, or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required |
 | `tool` | | the tool, as for `publish`; required |
-| `extra-skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
+| `skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 
@@ -139,8 +139,7 @@ check: OK
   `metadata.platforms` outside `macos`, `linux`, `windows`;
 - the inputs: `platforms` outside its list, `guide` not an https URL,
   `embedded` or `mcp` not `true` or `false`, `binary` not a command name,
-  `extra-skills` with a repeated name, a name that is not a skill name, or the
-  name of the tool;
+  `skills` with an invalid or repeated name;
 - a repository identity mismatch against `GITHUB_REPOSITORY` (`--repository`)
   or `GITHUB_REPOSITORY_ID`;
 - a `tag` that is not `v` + `metadata.version`, a pre-release tag, or a
@@ -195,8 +194,8 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.6.0"
-[ -d "$d" ] || git clone --depth 1 --branch v0.6.0 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.6.1"
+[ -d "$d" ] || git clone --depth 1 --branch v0.6.1 https://github.com/octomation/skills-action "$d"
 gh api repos/acme/rocket | node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0 --repository-file -
 ```
 
@@ -208,7 +207,7 @@ gh api repos/acme/rocket | node "$d/bin/octolab-skills.mjs" check --tool rocket 
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
 | `--repository owner/name` | optional repository identity cross-check against `.full_name` |
-| `--extra-skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
+| `--skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
 
 `check` makes zero network calls and never reads `GITHUB_TOKEN`,
 `GITHUB_EVENT_PATH`, or `git remote`. Passing `--hub`, `--catalog`,
