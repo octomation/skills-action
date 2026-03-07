@@ -21,8 +21,8 @@ state: CLOSED
 stateReason: COMPLETED
 duplicateOf: null
 createdAt: 2026-11-26T17:17:08Z
-updatedAt: 2026-12-25T11:04:47Z
-lastEditedAt: 2026-12-25T11:04:47Z
+updatedAt: 2026-12-29T06:53:46Z
+lastEditedAt: 2026-12-29T06:53:46Z
 closedAt: 2026-12-01T12:50:21Z
 ---
 
@@ -30,37 +30,17 @@ closedAt: 2026-12-01T12:50:21Z
 
 ## Problem
 
-`cd` failed on both releases of 2026-11-26, v0.2.0 and v0.2.1, at the last
-step, "Verify the release": `gh release verify` reported
-`no attestations for tag vX.Y.Z` about a second after `gh release create`.
-A minute later the same command verified the release, and a rerun of the
-failed job turned `cd` green. The release itself was published and immutable
-both times; only the check failed, so every release needs a manual rerun.
-
-## PoC
-
-```bash
-# runs 45851158960 (v0.2.0) and 45860142150 (v0.2.1), first attempt
-gh run view 45860142150 --attempt 1 --log-failed | grep attestation
-# no attestations for tag v0.2.1 (sha1:…)
-gh release verify v0.2.1     # a minute later: ✓ Release v0.2.1 verified!
-```
-
-## Expected behavior
-
-The step waits for GitHub to issue the release attestation and fails only if
-it does not appear within a bounded time, naming that time.
+On v0.2.0 and v0.2.1, `gh release verify` ran about a second after publication, before GitHub had issued the attestation. Both releases were already immutable. Verification succeeded a minute later, but each workflow needed a manual rerun.
 
 ## Acceptance criteria
 
-- [x] The cause is confirmed: GitHub issues the attestation asynchronously
-      after the release is published, or the step reads it in another way
-      that races; the finding is recorded in this issue.
-- [x] "Verify the release" retries `gh release verify` for a bounded time
-      (for example every 10 s for up to 2 min) and still fails on a release
-      that is not immutable or never gets an attestation.
-- [ ] The next release of the action passes `cd` on the first attempt.
-  **Deferred:** The next release v0.3.0 is immutable, but its CD run is no longer listed, so the first-attempt result cannot be verified.
+- [x] Confirm that GitHub can issue the attestation after publication.
+- [x] Require an immutable, published release. Retry verification up to five times at ten-second intervals and fail if the attestation remains unavailable.
+- [x] Verify that a delayed attestation can be handled within one successful `cd` run without a manual rerun.
+
+## Verification
+
+[The v0.6.1 release workflow](https://github.com/octomation/skills-action/actions/runs/52465920100) succeeded on its first run. The first check reported a missing attestation at 06:38:25 UTC. The retry verified the release at 06:38:37 UTC. The original v0.3.0 run is no longer available, so its attempt count is unknown.
 
 ## Out of scope
 

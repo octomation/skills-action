@@ -7,10 +7,9 @@ is proven or moved into an issue.
 
 ## Watch
 
-### Ordered skills release
+### Ordered skills in consumer workflows
 
-- [ ] **After committing [SKLA-7](issues/SKLA-7.md)**, run `npm ci` and `npm run check:dist` on the clean checkout. If the committed bundles differ, rebuild with the pinned Hugs package and review the differences before release.
-- [ ] **Before tagging v0.6.1**, verify the skills showcase uses the released Hugs reader and the reviewed skills-action commit for validation. Check existing records and bundles before enabling new publications. If either fails, fix the reader or publisher first. After release, move all three consumer steps together and verify the ordered lists and the prerelease guards for [SKLA-7](issues/SKLA-7.md).
+- [ ] **When maintainer and reminders adopt [SKLA-7](issues/SKLA-7.md)**, verify that Check skills, Link skills and Publish skills in each repository use the same v0.6.1 or later commit and the same ordered `skills` list. Expect `cli review release contribute` for maintainer and `reminders sync` for reminders. Confirm that Select stable skill checks reads the first skill's `SKILL.md` and that the check still honors `steps.skills-check.outputs.enabled`. If any step differs, update all three together and rerun CI before releasing that tool.
 
 ### Dependabot updates of Hugs
 
@@ -19,11 +18,7 @@ is proven or moved into an issue.
 
 ### Dependencies of the site
 
-- [ ] **On the first Nextra release after 4.6.1** (shuding/nextra#4990): move
-  the `nextra-theme-docs` override in `docs/package.json` to zod 4.6.6 or
-  later, or drop it, and drop the katex and minimatch overrides its own
-  ranges cover. Proven when `npm audit` in `docs/` is clean and the site
-  builds.
+- [ ] **On the first Nextra release after 4.6.1** (shuding/nextra#4990), check whether the dependency ranges allow removing the katex and minimatch overrides. Remove each override only if the resolved versions are safe, `npm audit` in `docs/` is clean and the site builds. Otherwise keep it and record which dependency still needs it.
 
 Overrides in `docs/package.json`:
 
@@ -31,7 +26,6 @@ Overrides in `docs/package.json`:
 | --- | --- | --- |
 | katex | `^0.18.2` | advisories below 0.18.2; Nextra and mermaid ask for 0.16 |
 | minimatch | `^11.0.1` | advisories below 11.0.1; Nextra → ts-morph asks for 10 |
-| zod | `4.1.12` under `nextra-theme-docs` | **kept vulnerable on purpose**: newer zod breaks Nextra 4.6.1 (shuding/nextra#5036). It validates the repository's own config at build time only; the alert (GHSA-mrhx-c7xc-m3w5) is dismissed as a tolerable risk |
 | @xmldom/xmldom | `^0.9.12` under `speech-rule-engine@4.1.4` | advisories of the version speech-rule-engine asks for |
 
 ### The announcement in the hub workflow
