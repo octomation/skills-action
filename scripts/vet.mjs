@@ -36,6 +36,8 @@
 // renamed repository; a plugin without its card yet; a tag of a published
 // version not in the checkout yet. strict accepts the rule only. The
 // identity of a plugin.json, its name and repository, is never a warning.
+// In transition only legacy writers may omit the Antigravity manifest.
+// Whenever present it must exactly describe the shared skill tree.
 //
 // It needs cue v0.18.0 on PATH, or its path in CUE_BIN, and nothing else: it
 // runs from a copy of this folder.
@@ -46,11 +48,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CLAUDE, NATIVE, dualWriter, manifests, parseObject } from '../schema/manifests.mjs'
 import { CONTRACT, CueRunError, INVENTORY, TYPE, vetFiles } from './contract.mjs'
 
 // Keep the contract helpers available to the dependency-free schema entry.
+export { duplicateKey } from '../schema/manifests.mjs'
 export { CONTRACT, CueRunError, INVENTORY, PACKAGE, TYPE, showcaseProblem, vetFiles, vetValue } from './contract.mjs'
-import { fieldSpan, parseFrontmatter, renameSkill } from '../schema/frontmatter.mjs'
+import { bodyProblem, fieldSpan, parseFrontmatter, renameSkill } from '../schema/frontmatter.mjs'
 import { FILE as OWNERSHIP, MISSING, parse as parseOwnership, recordProblem } from '../schema/ownership.mjs'
 
 function usage(msg) {
@@ -93,53 +97,13 @@ const vetInventory = (definition, file) => cueVet(definition, file, [INVENTORY])
 // file it reads is a JSON object, so null, a list or a scalar is one too.
 let ROOT = '.'
 
-// duplicateKey is the first key that an object of a JSON text holds twice,
-// or null: JSON.parse keeps the last, and cue reads the text. text is valid
-// JSON.
-export function duplicateKey(text) {
-  const stack = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === '"') {
-      let j = i + 1
-      while (text[j] !== '"') j += text[j] === '\\' ? 2 : 1
-      const top = stack.at(-1)
-      if (top?.keys && top.expectKey) {
-        const key = JSON.parse(text.slice(i, j + 1))
-        if (top.keys.has(key)) return key
-        top.keys.add(key)
-        top.expectKey = false
-      }
-      i = j
-    } else if (c === '{') stack.push({ keys: new Set(), expectKey: true })
-    else if (c === '[') stack.push({})
-    else if (c === '}' || c === ']') stack.pop()
-    else if (c === ',' && stack.at(-1)?.keys) stack.at(-1).expectKey = true
-  }
-  return null
-}
-
 function readJSON(path, problems, { unique = false } = {}) {
-  const at = relative(ROOT, path) || path
-  let value
-  let text
   try {
-    text = readFileSync(path, 'utf8')
-    value = JSON.parse(text)
+    return parseObject(readFileSync(path), unique)
   } catch (err) {
-    problems.push(`${at}: ${err.message}`)
+    problems.push(`${relative(ROOT, path) || path}: ${err.message}`)
     return null
   }
-  const twice = unique ? duplicateKey(text) : null
-  if (twice !== null) {
-    problems.push(`${at}: the key ${JSON.stringify(twice)} twice; JSON.parse and cue would read it apart`)
-    return null
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    problems.push(`${at}: not a JSON object`)
-    return null
-  }
-  return value
 }
 
 // thumbProblem says what is wrong with the picture next to a record under
@@ -228,12 +192,15 @@ function filesDigest(files) {
   return `sha256:${h.digest('hex')}`
 }
 
-const folderDigest = (dir) => filesDigest(folderFiles(dir))
+function checkBody(bytes, path, problems) {
+  const problem = bodyProblem(bytes)
+  if (problem) problems.push(`${path}: ${problem}`)
+}
 
 // checkDigests hashes plugins/<tool>/skills/<name>/ of every skill the
 // provenance lists and compares it with the recorded digest; it returns the
 // number of folders checked.
-function checkDigests(hub, tool, prov, problems) {
+function checkDigests(hub, tool, prov, problems, native) {
   const list = prov.skills ? Object.entries(prov.skills).map(([n, s]) => [n, s?.digest]) : [[tool, prov.digest?.value]]
   const on = new Set(dirs(join(hub, 'plugins', tool, 'skills')))
   let n = 0
@@ -245,7 +212,11 @@ function checkDigests(hub, tool, prov, problems) {
     }
     let got
     try {
-      got = folderDigest(dir)
+      const files = folderFiles(dir)
+      const skill = files.get('SKILL.md')
+      if (!skill) problems.push(`plugins/${tool}/skills/${name}/SKILL.md: missing`)
+      else if (native) checkBody(skill, `plugins/${tool}/skills/${name}/SKILL.md`, problems)
+      got = filesDigest(files)
     } catch (err) {
       problems.push(`plugins/${tool}/skills/${name}/${err.message}`)
       continue
@@ -351,7 +322,7 @@ const nameOf = (bytes) => {
 }
 
 // The files of a bundle besides its skills, as hugs bundle writes them.
-const BUNDLE_FILES = ['.claude-plugin/plugin.json', 'README.md', 'bundle.json']
+const BUNDLE_FILES = [NATIVE, CLAUDE, 'README.md', 'bundle.json']
 
 // checkBundle checks plugins/<name>/, a bundle hugs.json declares, built by
 // hugs bundle instead of published by a tool, against what hugs bundle
@@ -365,7 +336,7 @@ const BUNDLE_FILES = ['.claude-plugin/plugin.json', 'README.md', 'bundle.json']
 // its name in the bundle differs. A source published since, or gone, is a
 // warning in both modes: the showcase builds its bundles again after a
 // publication, and hugs bundle --mode check is the strict one.
-function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
+function checkBundle(hub, name, declared, bundles, owner, problems, warnings, mode) {
   const { description, skills } = declared
   const base = `plugins/${name}`
   const dir = join(hub, base)
@@ -377,6 +348,7 @@ function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
   for (const rel of odd) problems.push(`${base}/${rel}: ${why(rel)}; a bundle holds regular files only`)
   const keys = new Set(skills.keys())
   let recorded = null
+  let requireNative = mode === 'strict'
   const bRel = `${base}/bundle.json`
   if (!files.has('bundle.json')) problems.push(`${bRel}: missing; hugs bundle --mode write builds the bundle ${name} of hugs.json`)
   else {
@@ -385,6 +357,7 @@ function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
     if (err) problems.push(`${bRel}: does not match #Bundle:\n${err.replace(/^/gm, '    ')}`)
     else if (b) {
       recorded = b.skills
+      requireNative ||= dualWriter(b.builder, 4)
       if (b.bundle !== name) problems.push(`${bRel}: names the bundle ${b.bundle}, but lies under plugins/${name}`)
       for (const [key, from] of skills) {
         const rec = b.skills[key]
@@ -410,13 +383,12 @@ function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
   }
   for (const rel of stray) problems.push(`${base}/${rel}: not a file of the bundle; a bundle holds plugin.json, README.md, bundle.json, its skills and its index only`)
 
-  const pjRel = `${base}/.claude-plugin/plugin.json`
-  if (!files.has('.claude-plugin/plugin.json')) problems.push(`${pjRel}: missing`)
-  else {
-    const pj = readJSON(join(hub, pjRel), problems, { unique: true })
-    const err = pj && vetInventory('#BundlePlugin', join(hub, pjRel))
+  const pjRel = `${base}/${CLAUDE}`
+  const { plugin: pj, native } = manifests(hub, base, requireNative, problems)
+  if (pj) {
+    const err = vetInventory('#BundlePlugin', join(hub, pjRel))
     if (err) problems.push(`${pjRel}: does not match #BundlePlugin, which carries no version or other field:\n${err.replace(/^/gm, '    ')}`)
-    else if (pj) {
+    else {
       if (pj.name !== name) problems.push(`${pjRel}: name is ${JSON.stringify(pj.name)}, not ${name}`)
       if (pj.description !== description) problems.push(`${pjRel}: the description is not the one of the bundle ${name} in hugs.json`)
       if (JSON.stringify(pj.author ?? null) !== JSON.stringify(owner ?? null)) problems.push(`${pjRel}: author is not the owner of .claude-plugin/marketplace.json`)
@@ -427,6 +399,7 @@ function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
   if (!files.has(index)) problems.push(`${base}/${index}: missing; the index skill of the bundle`)
   else {
     try {
+      if (native) checkBody(files.get(index), `${base}/${index}`, problems)
       const own = nameOf(files.get(index))
       if (own !== name) problems.push(`${base}/${index}: names the skill ${JSON.stringify(own)}; the index of a bundle is named as the bundle`)
     } catch (e) {
@@ -448,6 +421,7 @@ function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
     if (!copy.has('SKILL.md')) problems.push(`${at}/SKILL.md: missing`)
     else {
       try {
+        if (native) checkBody(copy.get('SKILL.md'), `${at}/SKILL.md`, problems)
         const own = nameOf(copy.get('SKILL.md'))
         if (own !== key) problems.push(`${at}/SKILL.md: names the skill ${JSON.stringify(own)}, and lies in skills/${key}`)
       } catch (e) {
@@ -713,7 +687,7 @@ export function vet({ hub, mode = 'transition' }) {
   for (const tool of plugins) {
     const base = join('plugins', tool)
     if (bundles.has(tool)) {
-      checkBundle(hub, tool, bundles.get(tool), bundles, marketOwner(hub), problems, warnings)
+      checkBundle(hub, tool, bundles.get(tool), bundles, marketOwner(hub), problems, warnings, mode)
       continue
     }
     const provPath = join(hub, base, 'provenance.json')
@@ -737,12 +711,15 @@ export function vet({ hub, mode = 'transition' }) {
     }
     skillNames.set(tool, provSkills)
     descriptions.set(tool, agentDescription(hub, tool, provSkills[0], problems))
-    digests += checkDigests(hub, tool, prov, problems)
-    versions.set(tool, prov.version)
-
     const rec = records.get(tool)
+    const requireNative = mode === 'strict' || dualWriter(prov.publisher, 7) || (rec?.profile === 'published' && dualWriter(rec.written_by, 7))
+    const { plugin: pj, native } = manifests(hub, base, requireNative, problems, !rec)
+    digests += checkDigests(hub, tool, prov, problems, native)
+    versions.set(tool, prov.version)
+    const pjRel = join(base, CLAUDE)
+    const pjPath = join(hub, pjRel)
     if (!rec) {
-      if (mode === 'strict') problems.push(`${base}: no card catalog/${tool}/index.json; describe in the showcase writes a derived one`)
+      if (native || mode === 'strict') problems.push(`${base}: no card catalog/${tool}/index.json; describe in the showcase writes a derived one`)
       else if (!existsSync(join(hub, 'catalog', tool, 'index.json'))) warnings.push(`${base}: no card yet; describe in the showcase writes a derived one`)
       continue
     }
@@ -770,13 +747,6 @@ export function vet({ hub, mode = 'transition' }) {
     }
 
     // plugin.json follows the rule under a card.
-    const pjRel = join(base, '.claude-plugin', 'plugin.json')
-    const pjPath = join(hub, pjRel)
-    if (!existsSync(pjPath)) {
-      problems.push(`${pjRel}: missing`)
-      continue
-    }
-    const pj = readJSON(pjPath, problems)
     if (!pj) continue
     const offRule = []
     const pjErr = vetInventory('#Plugin', pjPath)
@@ -811,17 +781,17 @@ export function vet({ hub, mode = 'transition' }) {
     // any case. The strict rule is the repository of the card as it is.
     const repoOK =
       typeof pj.repository === 'string' &&
-      (mode === 'strict'
+      (native || mode === 'strict'
         ? pj.repository === `https://github.com/${rec.repository}`
         : [rec.repository, prov.source.repository].some((r) => `https://github.com/${r}`.toLowerCase() === pj.repository.toLowerCase()))
     if (!repoOK) {
-      const want = mode === 'strict' ? `https://github.com/${rec.repository}` : 'the one of the card or provenance.json'
+      const want = native || mode === 'strict' ? `https://github.com/${rec.repository}` : 'the one of the card or provenance.json'
       identity.push(`repository is ${JSON.stringify(pj.repository)}, not ${want}`)
     }
     for (const o of identity) problems.push(`${pjRel}: ${o}`)
     // Off the rule: a warning under a derived card in the transition mode,
     // since an old pin may still publish the tool; else an error.
-    if (offRule.length && mode === 'transition' && rec.profile === 'derived') {
+    if (!native && offRule.length && mode === 'transition' && rec.profile === 'derived') {
       for (const o of offRule) warnings.push(`${pjRel}: ${o}; the next publication of ${tool} (publish again) restores the rule`)
     } else {
       for (const o of offRule) problems.push(`${pjRel}: ${o}`)

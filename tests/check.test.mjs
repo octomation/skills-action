@@ -288,6 +288,16 @@ test('offline zero-network integration: dist/scripts/action.mjs check makes zero
   assert.equal(JSON.parse(pass.outputs.record).repository, 'acme/rocket')
 
   const ordered = { command: 'check', 'repository-file': repoPath, tool: 'rocket', path: dir }
+  const embedded = { ...ordered, embedded: 'true', binary: 'launch' }
+  const agents = runAction({ ...embedded, 'binary-agents': 'codex antigravity' })
+  assert.equal(agents.status, 0)
+  assert.deepEqual(JSON.parse(agents.outputs.record).surface, { embedded: true, binary: 'launch', agents: ['codex', 'antigravity'], mcp: false })
+  assert.deepEqual(JSON.parse(runAction(embedded).outputs.record).surface, { embedded: true, binary: 'launch', mcp: false })
+  assert.equal(runAction({ ...ordered, 'binary-agents': 'codex' }).outputs.decision, 'refuse')
+  for (const bad of ['codex codex', 'unlisted', 'bad;id']) {
+    assert.equal(runAction({ ...embedded, 'binary-agents': bad }).outputs.decision, 'refuse')
+  }
+  assert.equal(envFromArgs(['--binary-agents', 'claude-code codex'], {}).BINARY_AGENTS, 'claude-code codex')
   mkdirSync(join(dir, 'skills', 'cli'))
   writeFileSync(join(dir, 'skills', 'cli', 'SKILL.md'), SKILL_MD.replace('name: rocket', 'name: cli'))
   for (const skills of ['cli', 'cli\nrocket']) {
@@ -307,6 +317,11 @@ test('offline zero-network integration: dist/scripts/action.mjs check makes zero
   for (const skills of ['cli cli', 'cli,rocket', '42', '../cli']) {
     assert.equal(runAction({ ...ordered, skills }).outputs.decision, 'refuse')
   }
+
+  writeFileSync(join(dir, 'skills', 'cli', 'SKILL.md'), 'é'.repeat(12001), { flag: 'a' })
+  const oversized = runAction({ ...ordered, skills: 'rocket cli' })
+  assert.equal(oversized.outputs.decision, 'refuse')
+  assert.match(oversized.stdout, /skills\/cli\/SKILL.md: Antigravity loads only 24000/)
 
   // 2. Valid repository-file.
   const passRepo = runAction({ command: 'check', 'repository-file': repoPath, tool: 'rocket', platforms: 'macos linux', path: dir })

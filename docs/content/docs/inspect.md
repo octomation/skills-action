@@ -18,7 +18,7 @@ It is meant for the hub's install check, run on each tag with the pin of its
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: inspect
     tool: ${{ matrix.tool }}
@@ -65,13 +65,14 @@ It reads both forms of the record, with `skills` and without.
 - `plugins/<tool>/skills/` holds a folder the record lacks, or lacks a folder
   it lists;
 - a folder no longer hashes to its recorded digest.
+- a native manifest differs from the Claude manifest or the release identity, or a native skill exceeds 24,000 UTF-8 body bytes. Tags published before v0.7.0 can lack the native manifest.
 
 ## Locally
 
 In a checkout of the hub it prints the same as JSON:
 
 ```bash
-npx --yes github:octomation/skills-action#v0.6.1 inspect maintainer
+npx --yes github:octomation/skills-action#v0.7.0 inspect maintainer
 ```
 
 ```json

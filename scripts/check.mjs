@@ -16,7 +16,7 @@
 //   HUB_PATH                the working copy (input path, default .)
 //   EVENT_FILE              path to a GitHub Actions event payload JSON file
 //   REPOSITORY_FILE         path to a bare GitHub repository JSON object file
-//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE
+//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, BINARY_AGENTS, MCP, GUIDE
 //   SOURCE_TAG              optional: the tag to come; metadata.version must match it
 //   CALLER_REPOSITORY       optional: github.repository (cross-checked against repo.full_name)
 //   CALLER_REPOSITORY_ID    optional: github.repository_id (cross-checked against repo.id)
@@ -64,7 +64,7 @@ export function occupancy(topics) {
 // check runs one pure, zero-network check and returns
 // { ok, preview, warnings, refusals, notes, occupancy, axes, outside }.
 // inputs: { path, eventFile, repositoryFile, repo, tool, skills,
-// platforms, embedded, binary, mcp, guide, tag, callerRepository, callerId }.
+// platforms, embedded, binary, binaryAgents, mcp, guide, tag, callerRepository, callerId }.
 // opts: { cwd, allowStdin, stdin, readFile, readDir, previewGuide }.
 export function check(inputs = {}, opts = {}) {
   const { tool } = inputs
@@ -225,6 +225,7 @@ const FLAGS = {
   '--platforms': 'PLATFORMS',
   '--embedded': 'EMBEDDED',
   '--binary': 'BINARY',
+  '--binary-agents': 'BINARY_AGENTS',
   '--mcp': 'MCP',
   '--guide': 'GUIDE',
   '--tag': 'SOURCE_TAG',
@@ -270,6 +271,7 @@ export function main() {
         platforms: env.PLATFORMS,
         embedded: env.EMBEDDED,
         binary: env.BINARY,
+        binaryAgents: env.BINARY_AGENTS,
         mcp: env.MCP,
         guide: env.GUIDE,
         tag: env.SOURCE_TAG,

@@ -9,8 +9,7 @@ The skills live and change in the tool's repository. Once the GitHub release
 of a tag exists, the job `skills` of the tool's `cd.hub.yml` calls `publish`,
 which copies the skills into a skills showcase, a repository of the type
 `skills` of Hugs, together with [the card of the tool](/record/), the file of
-its version and the manifests that make the skills installable by Claude
-Code, Codex and the skills CLI. Run [`check`](/check/) before the tag: it
+its version and the manifests for Antigravity, Codex, Claude Code and the skills CLI. Run [`check`](/check/) before the tag: it
 refuses exactly where `publish` would refuse or write `null`.
 
 ## Before the first release
@@ -131,7 +130,7 @@ jobs:
       # hub:link:skills v1
       - name: Link skills
         continue-on-error: true
-        uses: octomation/skills-action@v0.6.1
+        uses: octomation/skills-action@v0.7.0
         with:
           command: link
           tag: ${{ needs.tag.outputs.tag }}
@@ -173,7 +172,7 @@ jobs:
           owner: example
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.6.1
+        uses: octomation/skills-action@v0.7.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -228,6 +227,7 @@ needed: the job `hub` runs in the release workflow, after the release.
 | `platforms` | | platforms of the tool, from `macos`, `linux` and `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself (`<binary> skill install`); declared, not verified |
 | `binary` | the tool | the command that installs them, when `embedded` is `true` |
+| `binary-agents` | | With `embedded: true`, the targets confirmed by the binary's installer, listed once each (`antigravity`, `codex`, `claude-code`, separated by spaces). Omit when unknown or until publisher and showcase read `surface.agents`. Invalid lists are refused. |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
 
@@ -430,7 +430,7 @@ repository is read with `github-token`, the workflow's token by default.
 6. The tag is annotated, signed and verified by GitHub, and has a GitHub
    release. A draft release or one marked as a pre-release is skipped.
 7. Every skill folder at the tag passes the skill contract, and its
-   `metadata.version` equals the tag.
+   `metadata.version` equals the tag. Each `SKILL.md` body must fit in 24,000 UTF-8 bytes after frontmatter and trimming outer whitespace.
 8. It builds the card from the repository, the release and the files at the
    tag, and its `neighbors` from `links`. A field of the card in a wrong form,
    an invalid `metadata.summary` or `metadata.platforms`, or an invalid
@@ -443,7 +443,7 @@ repository is read with `github-token`, the workflow's token by default.
    by its sha256.
 10. It writes one `createCommitOnBranch` commit to the showcase's `main`,
     `chore(<tool>): publish vX.Y.Z`, whose body holds `Source:`, a `Digest:`
-    per skill and the trailer `Published-by: octomation/skills-action@v0.6.1`.
+    per skill and the trailer `Published-by: octomation/skills-action@v0.7.0`.
     If another tool published first, it reads `main` again and retries.
 11. It tags the commit `<tool>--vX.Y.Z` only after GitHub reports it
     verified.
@@ -536,7 +536,7 @@ A publication again of the showcase's version checks the artifact first: the
 skills at the tag must hash to the published ones, or the run fails, since
 the release is frozen. Then it reads the repository and the release again,
 builds `neighbors` anew from `links`, and rewrites the card and its
-`thumb.png`, `plugin.json`, the tool's own entry of `marketplace.json` and
+`thumb.png`, both `plugin.json` files, the tool's own entry of `marketplace.json` and
 the file of the version. A `derived` card becomes `published`; the file of
 the version keeps its `listed_at`. A card of the contract before, with
 `link` or `publisher`, is replaced by one of contract 1. The skill folders,
@@ -570,6 +570,7 @@ catalog/rocket/
   index.json                   the card, #SkillsRecord, profile published, with its digest
   thumb.png                    docs/public/thumb.png at the tag, when valid
 plugins/rocket/
+  .antigravity-plugin/plugin.json  the same release and skills
   .claude-plugin/plugin.json   written by the rule; version = the tool release
   provenance.json              source repository, tag, commit, digest
   skills/rocket/               exact copy of the skill at the release tag

@@ -59,7 +59,7 @@ export { isRelativePath, isSkillName, provenanceSkills, recordedSkills } from '.
 // --- frontmatter ----------------------------------------------------------------
 
 export { parseFrontmatter } from '../schema/frontmatter.mjs'
-import { parseFrontmatter } from '../schema/frontmatter.mjs'
+import { bodyProblem, parseFrontmatter } from '../schema/frontmatter.mjs'
 
 // --- versions -------------------------------------------------------------------
 
@@ -215,6 +215,8 @@ export function checkSkill(tool, files, name = tool) {
   } catch (err) {
     return { errors: [`SKILL.md: ${err.message}`] }
   }
+  const problem = bodyProblem(text)
+  if (problem) errors.push('SKILL.md: ' + problem)
   const d = fm.data
   if (d.name !== name) errors.push(`SKILL.md name: must be ${name}`)
   if (typeof d.description !== 'string' || !d.description.trim() || d.description.length > 1024) {

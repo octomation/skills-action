@@ -343,6 +343,7 @@ test('publishes the skill, the record, the manifests, the thumb and a tag', asyn
 
   const plugin = gh.json('plugins/indexit/.claude-plugin/plugin.json')
   assert.equal(plugin.name, 'indexit')
+  assert.deepEqual(gh.json('plugins/indexit/.antigravity-plugin/plugin.json'), plugin)
   assert.equal(plugin.version, '0.2.0')
   assert.equal(plugin.description, 'Export Telegram data with the indexit CLI.')
   assert.equal(plugin.homepage, 'https://indexit.octolab.org/')
@@ -504,6 +505,7 @@ test('old skill folders and old catalog files of the tool are deleted', async ()
     [
       'catalog/indexit/index.json',
       'catalog/indexit/thumb.png',
+      'plugins/indexit/.antigravity-plugin/plugin.json',
       'plugins/indexit/.claude-plugin/plugin.json',
       'plugins/indexit/provenance.json',
       'plugins/indexit/skills/indexit/SKILL.md',
@@ -521,6 +523,41 @@ test('refuses a hub without marketplace.json', async () => {
 })
 
 // --- replays and recovery --------------------------------------------------
+
+test('republishing a legacy release adds its native manifest only on main and keeps the tagged tree frozen', async () => {
+  const gh = fakeGitHub()
+  const first = await run(gh)
+  const original = gh.head()
+  const native = 'plugins/indexit/.antigravity-plugin/plugin.json'
+  delete original.files[native]
+  const prov = 'plugins/indexit/provenance.json'
+  original.files[prov] = buf(gh.text(prov).replace(PUBLISHER, 'octomation/skills-action@v0.6.1'))
+  const { files } = original
+  const out = await run(gh)
+  assert.equal(out.changed, true)
+  assert.equal(gh.tags[first['catalog-tag']], original.oid)
+  assert.equal(gh.text(native, original), undefined)
+  assert.deepEqual(gh.head().files, { ...files, [native]: files['plugins/indexit/.claude-plugin/plugin.json'] })
+  assert.equal((await run(gh)).changed, false)
+})
+
+test('replay refuses a tampered native release or extra skill before writing', async () => {
+  for (const [path, bytes] of [['.antigravity-plugin/plugin.json', 'null'], ['.antigravity-plugin/plugin.json', '{}'], ['skills/unknown/SKILL.md', MAIN_SKILL]]) {
+    const gh = fakeGitHub()
+    await run(gh)
+    gh.commits.push({ oid: 'changed', files: { ...gh.head().files, [`plugins/indexit/${path}`]: buf(bytes) } })
+    await assert.rejects(run(gh), /on main with different content/)
+    assert.equal(gh.calls.graphql, 1)
+  }
+})
+
+test('publish refuses an oversized secondary skill before writing a commit or tag', async () => {
+  const gh = fakeGitHub()
+  gh.source.files['skills/review/SKILL.md'] = skill({ name: 'review' }) + 'é'.repeat(12001)
+  await assert.rejects(run(gh, { skills: 'indexit review' }), /skills\/review: SKILL.md: Antigravity loads only 24000/)
+  assert.equal(gh.calls.graphql, 0)
+  assert.deepEqual(gh.tags, {})
+})
 
 test('a second run is a no-op', async () => {
   const gh = fakeGitHub()

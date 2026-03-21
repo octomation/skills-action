@@ -10,9 +10,11 @@
 //   GITHUB_OUTPUT   step outputs: version, source-repository, source-tag,
 //                   source-commit, skills-paths, skills-digests
 
-import { appendFileSync, existsSync, lstatSync, readdirSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { bodyProblem, parseFrontmatter } from '../schema/frontmatter.mjs'
+import { checkRelease } from '../schema/manifests.mjs'
 import {
   DIGEST_ALGORITHM,
   PLUGINS,
@@ -74,6 +76,7 @@ export function inspect(root, tool) {
     else if (!recorded.has(e.name)) errors.push(`${at}/skills/${e.name}: not listed in provenance.json`)
   }
   const present = new Set(entries.filter((e) => e.isDirectory()).map((e) => e.name))
+  const payloads = new Map()
   for (const [name, { digest }] of list) {
     if (!present.has(name)) {
       errors.push(`${at}/skills/${name}: missing; provenance.json lists it`)
@@ -82,11 +85,24 @@ export function inspect(root, tool) {
     let actual
     try {
       actual = digestDir(join(dir, name))
+      payloads.set(name, readFileSync(join(dir, name, 'SKILL.md')))
     } catch (err) {
       errors.push(`${at}/skills/${name}/${err.message}`)
       continue
     }
     if (actual !== digest) errors.push(`${at}/skills/${name}: files hash to ${actual}, provenance.json records ${digest}`)
+  }
+  if (errors.length) return { errors }
+  try {
+    const primaryDescription = () => parseFrontmatter(payloads.get(list[0][0]).toString('utf8')).data.description
+    if (checkRelease(root, at, prov, primaryDescription, errors)) {
+      for (const [name, bytes] of payloads) {
+        const problem = bodyProblem(bytes)
+        if (problem) errors.push(`${at}/skills/${name}/SKILL.md: ${problem}`)
+      }
+    }
+  } catch (err) {
+    errors.push(`${at}: ${err.message}`)
   }
   if (errors.length) return { errors }
 

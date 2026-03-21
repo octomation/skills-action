@@ -77,6 +77,12 @@ inputs:
       true; the tool name by default.
     required: false
     default: ''
+  binary-agents:
+    description: >-
+      check, publish. For embedded skills only, the agents the binary installs
+      for, separated by spaces (antigravity, codex, claude-code). Omit when
+      unknown or until publisher and showcase read surface.agents.
+    required: false
   mcp:
     description: check, publish. true when the tool serves MCP tools. Declared, not verified.
     required: false
@@ -149,7 +155,8 @@ inputs:
       inventory an old pin of the publisher wrote (plugin.json and the entry
       of marketplace.json off the rule) as warnings, and a tag not yet in the
       checkout; strict accepts the rule only, once every tool has published
-      with this version. A record of the contract before is refused in both.
+      with this version. Legacy plugins may omit the Antigravity manifest
+      in transition only. A record of the contract before is refused in both.
       Not accepted by check.
     required: false
   listing:

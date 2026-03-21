@@ -59,6 +59,21 @@ test('inspect reads a record with skills, the main one first', () => {
   ])
 })
 
+test('inspect accepts frozen legacy tags and verifies the pair on a native release', () => {
+  const root = published(['indexit'])
+  const dir = join(root, 'plugins', 'indexit')
+  const plugin = { name: 'indexit', version: '0.2.0', description: 'Export Telegram data with the indexit CLI. Use when the user wants to export chats.' }
+  for (const folder of ['.claude-plugin', '.antigravity-plugin']) {
+    mkdirSync(join(dir, folder))
+    writeFileSync(join(dir, folder, 'plugin.json'), JSON.stringify(plugin))
+    assert.equal(inspect(root, 'indexit').record.tool, 'indexit')
+  }
+  writeFileSync(join(dir, '.antigravity-plugin/plugin.json'), JSON.stringify({ ...plugin, name: 'other' }))
+  assert.match(inspect(root, 'indexit').errors.join('\n'), /differs from .claude-plugin/)
+  const missing = published(['indexit'], (p) => { p.publisher = 'octomation/skills-action@v0.7.0' })
+  assert.match(inspect(missing, 'indexit').errors.join('\n'), /antigravity-plugin\/plugin.json: missing/)
+})
+
 test('inspect refuses a record that does not match its plugin', () => {
   const cases = [
     ['schema 2', published(['indexit'], (p) => (p.schema = 2)), /schema 2 is not 1/],

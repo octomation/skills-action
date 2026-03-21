@@ -13,7 +13,7 @@ files only: no token, no API. The showcase's CI runs it on every change, and
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: vet
 ```
@@ -47,6 +47,10 @@ OK 2 cards (2 published, 0 derived), 2 plugins (0 bundles), 3 skill folders hash
 ```
 
 ## Modes
+
+Each plugin uses one skill tree. `vet` compares `.antigravity-plugin/plugin.json` with `.claude-plugin/plugin.json`. A malformed or different native manifest fails immediately, including under a derived card. Native skills, bundle copies and generated indexes must fit within 24,000 UTF-8 body bytes after trimming outer whitespace.
+
+`transition` allows the absence of the native directory for legacy writers only. A tool published or republished by skills-action v0.7.0 or later requires both manifests. So does a bundle built by Hugs v0.4.0 or later. `strict` requires both for every current entry. See [Migrating](/migrate/).
 
 The mode is about the inventory of the tools that have not published with
 this version yet: their cards are derived, and `plugin.json` and the
@@ -155,7 +159,7 @@ and for it, instead of the checks of a tool:
 - integrity, an error in both modes: the folder holds exactly what
   `hugs bundle` writes, regular files only (no symbolic link at any level,
   no file name that is no UTF-8), each JSON file with every key once:
-  `.claude-plugin/plugin.json`, `README.md`, `bundle.json`, a folder
+  `.antigravity-plugin/plugin.json`, `.claude-plugin/plugin.json`, `README.md`, `bundle.json`, a folder
   `skills/<name>/` per skill and the index `skills/<bundle>/SKILL.md`, named
   as the bundle. Every copy hashes to the `copy` that `bundle.json` records
   and its `SKILL.md` names it by its name in the bundle; a copy under the
@@ -201,6 +205,7 @@ The definitions also work with `cue vet` directly: `#SkillsRecord`,
 
 ```bash
 cue vet -c -d '#SkillsRecord' dist/schema/hugs/*.cue catalog/rocket/index.json
+cue vet -c -d '#Plugin' schema/inventory.cue plugins/rocket/.antigravity-plugin/plugin.json
 cue vet -c -d '#Plugin' schema/inventory.cue plugins/rocket/.claude-plugin/plugin.json
 ```
 
@@ -211,17 +216,17 @@ and the hashing of the payloads are separate commands of the same package:
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: vet
 - name: Validate the plugins with Claude Code
-  run: npx --yes github:octomation/skills-action#v0.6.1 claude-validate
+  run: npx --yes github:octomation/skills-action#v0.7.0 claude-validate
 - name: Inspect every published plugin
   run: |
     shopt -s nullglob
     for dir in plugins/*/; do
       [ -f "${dir}provenance.json" ] || continue # a bundle has no tag to inspect
-      npx --yes github:octomation/skills-action#v0.6.1 inspect "$(basename "${dir}")"
+      npx --yes github:octomation/skills-action#v0.7.0 inspect "$(basename "${dir}")"
     done
 ```
 

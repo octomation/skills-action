@@ -117,6 +117,14 @@ test('checkSkill accepts a valid skill', () => {
   assert.deepEqual(checkSkill('indexit', skillFiles()).errors, [])
 })
 
+test('checkSkill counts UTF-8 body bytes as agy 1.6.5 does, excluding frontmatter and outer Unicode whitespace', () => {
+  const check = (body) => checkSkill('indexit', skillFiles(SKILL.split('\n---\n')[0] + '\n---\n' + body)).errors
+  const full = 'é'.repeat(11998) + 'a\r\nb'
+  assert.deepEqual(check('\u0085 ' + full + '\n '), [])
+  assert.match(check(full + 'x')[0], /24001-byte body/)
+  assert.match(check('\uFEFF' + full)[0], /24003-byte body/)
+})
+
 test('checkSkill reports contract violations', () => {
   const bad = SKILL.replace('name: indexit', 'name: other')
     .replace('version: "0.2.0"', 'version: "0.3.0"')

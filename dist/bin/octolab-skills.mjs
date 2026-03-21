@@ -496,8 +496,8 @@ async function remoteGuide(rest, repository, commit) {
 }
 
 // scripts/check.mjs
-import { existsSync as existsSync4, readFileSync as readFileSync6, statSync as statSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync7, statSync as statSync3 } from "node:fs";
+import { join as join8 } from "node:path";
 
 // scripts/attention.mjs
 import { appendFileSync, readFileSync } from "node:fs";
@@ -845,6 +845,7 @@ function recordedSkills(record, tool) {
 }
 
 // schema/frontmatter.mjs
+import { isUtf8 } from "node:buffer";
 function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== "---") throw new Error("SKILL.md must start with a --- frontmatter line");
@@ -928,6 +929,15 @@ function parseFrontmatter(text) {
   };
   entries(0, data, "");
   return { data, body: lines.slice(end + 1).join("\n") };
+}
+function bodyProblem(source) {
+  if (Buffer.isBuffer(source) && !isUtf8(source)) return "invalid UTF-8";
+  const text = source.toString("utf8");
+  const end = /\n---(?:\r?\n|$)/.exec(text);
+  if (!end || !/^---\r?\n/.test(text)) return "missing frontmatter delimiters";
+  const body = text.slice(end.index + end[0].length);
+  const size = Buffer.byteLength(body.match(new RegExp("\\P{White_Space}(?:.*\\P{White_Space})?", "su"))?.[0] ?? "");
+  return size > 24e3 ? `Antigravity loads only 24000 UTF-8 bytes of the ${size}-byte body; move details to a linked reference` : null;
 }
 var isBlank = (text) => text.trim() === "";
 var indentOf = (text) => text.length - text.trimStart().length;
@@ -1142,6 +1152,8 @@ function checkSkill(tool, files, name = tool) {
   } catch (err) {
     return { errors: [`SKILL.md: ${err.message}`] };
   }
+  const problem = bodyProblem(text);
+  if (problem) errors.push("SKILL.md: " + problem);
   const d = fm.data;
   if (d.name !== name) errors.push(`SKILL.md name: must be ${name}`);
   if (typeof d.description !== "string" || !d.description.trim() || d.description.length > 1024) {
@@ -1165,8 +1177,8 @@ function checkSkill(tool, files, name = tool) {
   else if (!/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/.test(range)) {
     errors.push("SKILL.md metadata.tool-version-range: separate the comparators with one space, no spaces at the ends");
   } else if (parseVersion(meta.version || "")) {
-    const problem = checkRange(meta.version, range);
-    if (problem) errors.push(`SKILL.md metadata.tool-version-range: ${problem}`);
+    const problem2 = checkRange(meta.version, range);
+    if (problem2) errors.push(`SKILL.md metadata.tool-version-range: ${problem2}`);
   }
   for (const [rel, bytes] of files) {
     if (!rel.endsWith(".md")) continue;
@@ -1205,10 +1217,84 @@ function published(root) {
 // scripts/publish.mjs
 import { appendFileSync as appendFileSync3 } from "node:fs";
 
+// schema/manifests.mjs
+import { isUtf8 as isUtf82 } from "node:buffer";
+import { lstatSync as lstatSync3, readFileSync as readFileSync4 } from "node:fs";
+import { join as join3 } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+function dualWriter(writer, firstMinor) {
+  const version = /@v(\d+)\.(\d+)\.\d+$/.exec(writer);
+  return version && (+version[1] > 0 || +version[2] >= firstMinor);
+}
+var CLAUDE = ".claude-plugin/plugin.json";
+var NATIVE = ".antigravity-plugin/plugin.json";
+function duplicateKey(text) {
+  const stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      const top = stack.at(-1);
+      if (top?.keys && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1));
+        if (top.keys.has(key)) return key;
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = j;
+    } else if (c === "{") stack.push({ keys: /* @__PURE__ */ new Set(), expectKey: true });
+    else if (c === "[") stack.push({});
+    else if (c === "}" || c === "]") stack.pop();
+    else if (c === "," && stack.at(-1)?.keys) stack.at(-1).expectKey = true;
+  }
+  return null;
+}
+function parseObject(bytes, unique = true) {
+  if (!isUtf82(bytes)) throw new Error("invalid UTF-8");
+  const text = bytes.toString("utf8");
+  const value = JSON.parse(text);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("not a JSON object");
+  const twice = unique ? duplicateKey(text) : null;
+  if (twice !== null) throw new Error(`the key ${JSON.stringify(twice)} twice; JSON.parse and cue would read it apart`);
+  return value;
+}
+function localManifest(root, base, rel) {
+  const path2 = join3(root, base, rel);
+  const dir = lstatSync3(join3(root, base, rel.split("/")[0]), { throwIfNoEntry: false });
+  if (!dir) return null;
+  if (!dir.isDirectory() || !lstatSync3(path2, { throwIfNoEntry: false })?.isFile()) throw new Error("missing or not a regular file");
+  return readFileSync4(path2);
+}
+function manifests(root, base, required, problems, withoutCard = false) {
+  const read = (rel, optional) => {
+    try {
+      const bytes = root instanceof Map ? root.get(rel) : localManifest(root, base, rel);
+      if (bytes) return parseObject(bytes);
+      if (!optional) throw new Error("missing or not a regular file");
+    } catch (err) {
+      problems.push(`${base}/${rel}: ${err.message}`);
+    }
+    return null;
+  };
+  const native = read(NATIVE, !required);
+  const plugin = read(CLAUDE, withoutCard && !native && !required);
+  if (native && plugin && !isDeepStrictEqual(native, plugin)) problems.push(`${base}/${NATIVE}: differs from ${CLAUDE}`);
+  return { plugin, native };
+}
+function checkRelease(root, base, prov, primaryDescription, problems) {
+  const { native } = manifests(root, base, dualWriter(prov.publisher, 7), problems, true);
+  if (!native) return false;
+  if (native.name !== prov.tool || native.version !== prov.version || native.description !== primaryDescription()) {
+    problems.push(`${base}/${NATIVE}: name, version or primary description differs from the release`);
+  }
+  return true;
+}
+
 // scripts/contract.mjs
 import { mkdtempSync as mkdtempSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // node_modules/@octolab/hugs/record-core/contract.mjs
@@ -1217,9 +1303,9 @@ var CONTRACT = 1;
 // node_modules/@octolab/hugs/record-core/cue.mjs
 import { execFileSync } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import { lstatSync as lstatSync3, mkdirSync, mkdtempSync, readdirSync as readdirSync2, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync as lstatSync4, mkdirSync, mkdtempSync, readdirSync as readdirSync2, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join as join3 } from "node:path";
+import { dirname, join as join4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 var CUE_VERSION = "v0.18.0";
 var CUE_SHA256 = {
@@ -1246,7 +1332,7 @@ function onPath(env) {
 function trusted(path2, kind) {
   let st;
   try {
-    st = lstatSync3(path2);
+    st = lstatSync4(path2);
   } catch {
     return false;
   }
@@ -1269,8 +1355,8 @@ async function ensureCue({ env = process.env, fetcher = fetch, platform = proces
   const p = cuePlatform(platform, arch);
   if (!p) throw new CueError(`cue ${CUE_VERSION} has no pinned build for ${platform}/${arch}; run the job on Linux or macOS`);
   const base = env.RUNNER_TEMP || tmpdir();
-  const cache = join3(base, `octolab-cue-${CUE_VERSION}-${p}`);
-  const bin = join3(cache, "cue");
+  const cache = join4(base, `octolab-cue-${CUE_VERSION}-${p}`);
+  const bin = join4(cache, "cue");
   try {
     mkdirSync(cache, { recursive: true, mode: 448 });
   } catch {
@@ -1284,20 +1370,20 @@ async function ensureCue({ env = process.env, fetcher = fetch, platform = proces
   const bytes = await step(`downloading ${name}`, async () => Buffer.from(await res.arrayBuffer()));
   const sum = createHash2("sha256").update(bytes).digest("hex");
   if (sum !== CUE_SHA256[p]) throw new CueError(`${name}: sha256 ${sum} is not the pinned ${CUE_SHA256[p]}`);
-  const own = await step(`unpacking ${name}`, () => mkdtempSync(join3(ours ? cache : base, "octolab-cue-")));
+  const own = await step(`unpacking ${name}`, () => mkdtempSync(join4(ours ? cache : base, "octolab-cue-")));
   let keep = false;
   try {
     await step(`unpacking ${name}`, () => {
-      const archive = join3(own, name);
+      const archive = join4(own, name);
       writeFileSync(archive, bytes);
       execFileSync("tar", ["-xzf", archive, "-C", own, "cue"], { stdio: ["ignore", "ignore", "pipe"] });
       rmSync(archive, { force: true });
     });
     if (!ours) {
       keep = true;
-      return join3(own, "cue");
+      return join4(own, "cue");
     }
-    await step(`caching ${name}`, () => renameSync(join3(own, "cue"), bin));
+    await step(`caching ${name}`, () => renameSync(join4(own, "cue"), bin));
   } finally {
     if (!keep) rmSync(own, { recursive: true, force: true });
   }
@@ -1318,7 +1404,7 @@ function schemaDirectory(caller = import.meta.url) {
   return dirname(fileURLToPath2(new URL("core.cue", url)));
 }
 function schemaFiles(directory2) {
-  return readdirSync2(directory2).filter((name) => name.endsWith(".cue")).sort().map((name) => join3(directory2, name));
+  return readdirSync2(directory2).filter((name) => name.endsWith(".cue")).sort().map((name) => join4(directory2, name));
 }
 function vetFiles(cue, definition, schemas, files, options) {
   if (files.length === 0) return [];
@@ -1341,9 +1427,9 @@ function vetFiles2(cue, definition, files, schema = PACKAGE) {
   }
 }
 function vetValue(cue, definition, value, name = "value.json") {
-  const dir = mkdtempSync2(join4(tmpdir2(), "skills-contract-"));
+  const dir = mkdtempSync2(join5(tmpdir2(), "skills-contract-"));
   try {
-    const file2 = join4(dir, name);
+    const file2 = join5(dir, name);
     writeFileSync2(file2, JSON.stringify(value, null, 2) + "\n");
     return vetFiles2(cue, definition, [file2]).map((line2) => line2.replaceAll(dir, "."));
   } finally {
@@ -1419,8 +1505,8 @@ mutation ($input: CreateCommitOnBranchInput!) {
 }`;
 
 // scripts/hub.mjs
-import { appendFileSync as appendFileSync2, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync4, readdirSync as readdirSync3, rmdirSync, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname2, join as join5, relative } from "node:path";
+import { appendFileSync as appendFileSync2, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync5, readdirSync as readdirSync3, rmdirSync, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname2, join as join6, relative } from "node:path";
 import { createHash as createHash3 } from "node:crypto";
 var HubStale = class extends Error {
 };
@@ -1526,7 +1612,7 @@ function walk(dir, root = dir, out = []) {
   if (!existsSync2(dir)) return out;
   for (const e of readdirSync3(dir, { withFileTypes: true })) {
     if (e.name === ".git") continue;
-    const p = join5(dir, e.name);
+    const p = join6(dir, e.name);
     if (e.isDirectory()) walk(p, root, out);
     else if (e.isFile()) out.push(relative(root, p).split("\\").join("/"));
   }
@@ -1537,9 +1623,9 @@ function localHub(root, { log = null, variables = {} } = {}) {
   let tags = {};
   const commits = [];
   const verified = /* @__PURE__ */ new Set();
-  if (log && existsSync2(join5(log, "tags.json"))) tags = JSON.parse(readFileSync4(join5(log, "tags.json"), "utf8"));
-  if (log && existsSync2(join5(log, "commits.jsonl"))) {
-    const lines = readFileSync4(join5(log, "commits.jsonl"), "utf8").trim().split("\n").filter(Boolean);
+  if (log && existsSync2(join6(log, "tags.json"))) tags = JSON.parse(readFileSync5(join6(log, "tags.json"), "utf8"));
+  if (log && existsSync2(join6(log, "commits.jsonl"))) {
+    const lines = readFileSync5(join6(log, "commits.jsonl"), "utf8").trim().split("\n").filter(Boolean);
     for (const l of lines) {
       const c = JSON.parse(l);
       commits.push(c);
@@ -1550,7 +1636,7 @@ function localHub(root, { log = null, variables = {} } = {}) {
   const save = () => {
     if (!log) return;
     mkdirSync2(log, { recursive: true });
-    writeFileSync3(join5(log, "tags.json"), JSON.stringify(tags, null, 2) + "\n");
+    writeFileSync3(join6(log, "tags.json"), JSON.stringify(tags, null, 2) + "\n");
   };
   return {
     repository: `local:${root}`,
@@ -1561,8 +1647,8 @@ function localHub(root, { log = null, variables = {} } = {}) {
       return { oid: oid2, paths: walk(root) };
     },
     async read(path2) {
-      const p = join5(root, ...path2.split("/"));
-      return existsSync2(p) ? readFileSync4(p) : null;
+      const p = join6(root, ...path2.split("/"));
+      return existsSync2(p) ? readFileSync5(p) : null;
     },
     async variable(name) {
       return variables[name] ?? null;
@@ -1570,14 +1656,14 @@ function localHub(root, { log = null, variables = {} } = {}) {
     // A local hub has one state: the ref is ignored.
     async dir(path2) {
       const files = /* @__PURE__ */ new Map();
-      for (const p of walk(join5(root, ...path2.split("/")))) files.set(p, readFileSync4(join5(root, ...path2.split("/"), p)));
+      for (const p of walk(join6(root, ...path2.split("/")))) files.set(p, readFileSync5(join6(root, ...path2.split("/"), p)));
       return files;
     },
     async commit(message2, changes, expected) {
       if (expected !== void 0 && expected !== oid2) throw new HubStale(`${root}: main moved`);
       const h = createHash3("sha256").update(oid2).update(message2);
       for (const [path2, bytes] of [...changes].sort(([a], [b]) => a < b ? -1 : 1)) {
-        const p = join5(root, ...path2.split("/"));
+        const p = join6(root, ...path2.split("/"));
         h.update(path2).update(bytes === null ? "\0" : bytes);
         if (bytes === null) {
           rmSync3(p, { force: true });
@@ -1598,7 +1684,7 @@ function localHub(root, { log = null, variables = {} } = {}) {
       verified.add(oid2);
       if (log) {
         mkdirSync2(log, { recursive: true });
-        appendFileSync2(join5(log, "commits.jsonl"), JSON.stringify(entry) + "\n");
+        appendFileSync2(join6(log, "commits.jsonl"), JSON.stringify(entry) + "\n");
       }
       return { oid: oid2 };
     },
@@ -1829,7 +1915,18 @@ function parseInputs(tool, inputs) {
       binary = tool;
     }
   }
-  return { names: names2, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors };
+  const surface = { embedded, binary, mcp };
+  const agents = inputs.binaryAgents ?? "";
+  if (typeof agents !== "string") errors.push("binary-agents: expected a space-separated list");
+  else if (agents.trim()) {
+    const list = agents.trim().split(/\s+/);
+    if (!embedded) errors.push("binary-agents requires embedded: true");
+    else if (warnings.some((w) => w.field === "surface.binary")) errors.push("binary-agents requires a valid binary");
+    else if (list.some((a) => !["antigravity", "codex", "claude-code"].includes(a)) || new Set(list).size !== list.length) {
+      errors.push("binary-agents: list antigravity, codex or claude-code at most once each");
+    } else surface.agents = list;
+  }
+  return { names: names2, platforms, surface, guide, warnings, errors };
 }
 var URL_RE = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%-]*)?$/;
 var isHttpsURL = (s) => typeof s === "string" && URL_RE.test(s);
@@ -1951,8 +2048,8 @@ ${problems.join("\n")}`);
 }
 
 // scripts/source.mjs
-import { existsSync as existsSync3, readFileSync as readFileSync5, readdirSync as readdirSync4, statSync as statSync2 } from "node:fs";
-import { join as join6, posix as posix2 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync2 } from "node:fs";
+import { join as join7, posix as posix2 } from "node:path";
 var SourceError = class extends Error {
 };
 var fail = (message2) => {
@@ -2044,11 +2141,11 @@ function readTree(dir, prefix = "") {
   if (!existsSync3(dir)) return files;
   for (const entry of readdirSync4(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    const path2 = join6(dir, entry.name);
+    const path2 = join7(dir, entry.name);
     const kind = entry.isSymbolicLink() ? "link" : entry.isDirectory() ? "dir" : entry.isFile() ? "file" : "other";
     checkEntry(path2, rel, kind);
     if (kind === "dir") for (const [k, v] of readTree(path2, rel)) files.set(k, v);
-    else files.set(rel, readFileSync5(path2));
+    else files.set(rel, readFileSync6(path2));
   }
   return files;
 }
@@ -2057,25 +2154,25 @@ var SNAPSHOT_FILES = {
   "docs/public/thumb.png": "thumb.png",
   "docs/public/icon.svg": "icon.svg"
 };
-var readJSONFile = (path2) => JSON.parse(readFileSync5(path2, "utf8"));
+var readJSONFile = (path2) => JSON.parse(readFileSync6(path2, "utf8"));
 function snapshotSource(root, { skills = null, overlay = null, thumb: thumb2 = null, files = {} } = {}) {
-  const main9 = readJSONFile(join6(root, "release.json"));
+  const main9 = readJSONFile(join7(root, "release.json"));
   const shaOf = (dir) => {
-    const rel = existsSync3(join6(dir, "release.json")) ? readJSONFile(join6(dir, "release.json")) : null;
-    const files2 = existsSync3(join6(dir, "files.json")) ? readJSONFile(join6(dir, "files.json")) : {};
+    const rel = existsSync3(join7(dir, "release.json")) ? readJSONFile(join7(dir, "release.json")) : null;
+    const files2 = existsSync3(join7(dir, "files.json")) ? readJSONFile(join7(dir, "files.json")) : {};
     return rel?.sha || files2.ref_sha || null;
   };
-  const dirs2 = [root, join6(root, "head"), ...existsSync3(join6(root, "tags")) ? readdirSync4(join6(root, "tags")).map((t) => join6(root, "tags", t)) : []];
+  const dirs2 = [root, join7(root, "head"), ...existsSync3(join7(root, "tags")) ? readdirSync4(join7(root, "tags")).map((t) => join7(root, "tags", t)) : []];
   const variant = (ref) => {
     if (ref && /^[0-9a-f]{40}$/.test(ref)) return dirs2.find((d) => existsSync3(d) && shaOf(d) === ref) || null;
     if (ref && main9 && main9.tag_name === ref) return root;
-    if (ref && existsSync3(join6(root, "tags", ref.replace(/\//g, "__"), "release.json"))) return join6(root, "tags", ref.replace(/\//g, "__"));
-    if (ref === "HEAD" || ref === null) return existsSync3(join6(root, "head")) ? join6(root, "head") : root;
+    if (ref && existsSync3(join7(root, "tags", ref.replace(/\//g, "__"), "release.json"))) return join7(root, "tags", ref.replace(/\//g, "__"));
+    if (ref === "HEAD" || ref === null) return existsSync3(join7(root, "head")) ? join7(root, "head") : root;
     return null;
   };
   const releaseAt = (ref) => {
     const v = variant(ref);
-    return v ? readJSONFile(join6(v, "release.json")) : null;
+    return v ? readJSONFile(join7(v, "release.json")) : null;
   };
   return {
     previewGuide: () => workingGuide(variant(null)),
@@ -2085,14 +2182,14 @@ function snapshotSource(root, { skills = null, overlay = null, thumb: thumb2 = n
       return workingGuide(dir);
     },
     async repo() {
-      const r = readJSONFile(join6(root, "repo.json"));
+      const r = readJSONFile(join7(root, "repo.json"));
       if (r.private) fail(`${r.full_name}: the repository is private`);
       return overlay ? { ...r, topics: [...r.topics || [], ...overlay.filter((t) => !(r.topics || []).includes(t))] } : r;
     },
     async resolveTag(tag) {
       const rel = releaseAt(tag);
       if (!rel || rel.tag_name !== tag) {
-        const names2 = existsSync3(join6(root, "tags.json")) ? readJSONFile(join6(root, "tags.json")).names : [];
+        const names2 = existsSync3(join7(root, "tags.json")) ? readJSONFile(join7(root, "tags.json")).names : [];
         if (names2.includes(tag)) fail(`${tag}: the snapshot holds no commit of this tag`);
         return null;
       }
@@ -2105,31 +2202,31 @@ function snapshotSource(root, { skills = null, overlay = null, thumb: thumb2 = n
       return { tag_name: rel.tag_name, name: rel.name, published_at: rel.published_at, prerelease: rel.prerelease, draft: false };
     },
     async tags() {
-      return existsSync3(join6(root, "tags.json")) ? readJSONFile(join6(root, "tags.json")).names : [];
+      return existsSync3(join7(root, "tags.json")) ? readJSONFile(join7(root, "tags.json")).names : [];
     },
     // releases are the published releases the snapshot holds: its main one
     // and those of tags/.
     async releases() {
       const list = [];
       for (const d of dirs2) {
-        if (d === join6(root, "head") || !existsSync3(join6(d, "release.json"))) continue;
-        const rel = readJSONFile(join6(d, "release.json"));
+        if (d === join7(root, "head") || !existsSync3(join7(d, "release.json"))) continue;
+        const rel = readJSONFile(join7(d, "release.json"));
         if (rel?.tag_name && rel.published_at !== null && rel.published_at !== void 0) list.push({ tag_name: rel.tag_name, draft: false, prerelease: Boolean(rel.prerelease) });
       }
       return list;
     },
     async file(path2, ref) {
-      if (path2 === "docs/public/thumb.png" && thumb2) return readFileSync5(thumb2);
-      if (files[path2]) return readFileSync5(files[path2]);
+      if (path2 === "docs/public/thumb.png" && thumb2) return readFileSync6(thumb2);
+      if (files[path2]) return readFileSync6(files[path2]);
       const v = variant(ref);
       const name = SNAPSHOT_FILES[path2];
       if (!v || !name) return null;
-      return existsSync3(join6(v, name)) ? readFileSync5(join6(v, name)) : null;
+      return existsSync3(join7(v, name)) ? readFileSync6(join7(v, name)) : null;
     },
     async dir(path2) {
       const m = /^skills\/([^/]+)$/.exec(path2);
       if (!m || !skills) return /* @__PURE__ */ new Map();
-      return readTree(join6(skills, m[1]));
+      return readTree(join7(skills, m[1]));
     }
   };
 }
@@ -2137,11 +2234,11 @@ function snapshotIndex(dir) {
   const byId = /* @__PURE__ */ new Map();
   const byName = /* @__PURE__ */ new Map();
   for (const name of readdirSync4(dir)) {
-    const repo = join6(dir, name, "repo.json");
+    const repo = join7(dir, name, "repo.json");
     if (!existsSync3(repo)) continue;
     const r = readJSONFile(repo);
-    byId.set(String(r.id), join6(dir, name));
-    byName.set(r.full_name.toLowerCase(), join6(dir, name));
+    byId.set(String(r.id), join7(dir, name));
+    byName.set(r.full_name.toLowerCase(), join7(dir, name));
   }
   return { byId, byName };
 }
@@ -2250,9 +2347,21 @@ async function verifyPublication(hub, ref, release) {
   if (names2(recorded.keys()) !== names2(skills.map((k) => k.name))) {
     return `${ref} publishes the skills [${names2(recorded.keys())}], not [${names2(skills.map((k) => k.name))}]`;
   }
+  const base = `${PLUGINS}/${tool}`;
+  const files = await hub.dir(base, ref);
+  const problems = [];
+  checkRelease(files, base, record, () => skills[0].meta.description, problems);
+  if (problems.length) return `${ref}: ${problems.join("; ")}`;
+  const payloads = new Map(skills.map(({ name }) => [name, /* @__PURE__ */ new Map()]));
+  for (const [path2, bytes] of files) {
+    if (!path2.startsWith("skills/")) continue;
+    const [, name, ...parts] = path2.split("/");
+    if (!payloads.has(name) || !parts.length) return `${ref}: unexpected ${base}/${path2}`;
+    payloads.get(name).set(parts.join("/"), bytes);
+  }
   for (const { name, digest } of skills) {
     if (recorded.get(name).digest !== digest) return `${ref} records ${name} as ${recorded.get(name).digest}, not ${digest}`;
-    const held = digestFiles(await hub.dir(`${PLUGINS}/${tool}/skills/${name}`, ref));
+    const held = digestFiles(payloads.get(name));
     if (held !== digest) return `the files of ${name} at ${ref} hash to ${held}, not ${digest}`;
   }
   return null;
@@ -2425,7 +2534,9 @@ ${message2.replace(/^/gm, "  | ")}`);
     const changes = /* @__PURE__ */ new Map();
     const root = `${PLUGINS}/${tool}`;
     const description = skills[0].meta.description;
-    changes.set(`${root}/.claude-plugin/plugin.json`, Buffer.from(formatJSON(pluginJSON({ tool, version, description, record, topics: repo.topics }))));
+    const manifest = Buffer.from(formatJSON(pluginJSON({ tool, version, description, record, topics: repo.topics })));
+    changes.set(`${root}/${NATIVE}`, manifest);
+    changes.set(`${root}/${CLAUDE}`, manifest);
     changes.set(MARKETPLACE, Buffer.from(formatJSON(marketplaceWith(market, tool, description))));
     changes.set(`catalog/${tool}/index.json`, Buffer.from(formatRecord(record)));
     if (record.thumb) changes.set(`catalog/${tool}/thumb.png`, thumbBytes);
@@ -2541,6 +2652,7 @@ function inputsFromEnv(env) {
     platforms: env.PLATFORMS,
     embedded: env.EMBEDDED,
     binary: env.BINARY,
+    binaryAgents: env.BINARY_AGENTS,
     mcp: env.MCP,
     guide: env.GUIDE,
     tag: env.SOURCE_TAG,
@@ -2596,8 +2708,8 @@ var UsageError = class extends Error {
   }
 };
 var readLocal = (root, rel) => {
-  const p = join7(root, ...rel.split("/"));
-  return existsSync4(p) && statSync3(p).isFile() ? readFileSync6(p) : null;
+  const p = join8(root, ...rel.split("/"));
+  return existsSync4(p) && statSync3(p).isFile() ? readFileSync7(p) : null;
 };
 function occupancy(topics) {
   const used = topics.length;
@@ -2646,7 +2758,7 @@ function check(inputs = {}, opts = {}) {
     else version = v;
   }
   const readFile = opts.readFile || ((rel) => readLocal(path2, rel));
-  const readDir = opts.readDir || ((rel) => readTree(join7(path2, ...rel.split("/"))));
+  const readDir = opts.readDir || ((rel) => readTree(join8(path2, ...rel.split("/"))));
   const previewGuide = opts.previewGuide || (() => workingGuide(path2));
   const skills = [];
   const skillWarnings = [];
@@ -2753,6 +2865,7 @@ var FLAGS = {
   "--platforms": "PLATFORMS",
   "--embedded": "EMBEDDED",
   "--binary": "BINARY",
+  "--binary-agents": "BINARY_AGENTS",
   "--mcp": "MCP",
   "--guide": "GUIDE",
   "--tag": "SOURCE_TAG",
@@ -2795,6 +2908,7 @@ function main2() {
         platforms: env.PLATFORMS,
         embedded: env.EMBEDDED,
         binary: env.BINARY,
+        binaryAgents: env.BINARY_AGENTS,
         mcp: env.MCP,
         guide: env.GUIDE,
         tag: env.SOURCE_TAG,
@@ -2816,8 +2930,8 @@ function main2() {
 if (isMain(import.meta.url)) main2();
 
 // scripts/link.mjs
-import { mkdirSync as mkdirSync3, readdirSync as readdirSync5, writeFileSync as writeFileSync4, existsSync as existsSync5, readFileSync as readFileSync7 } from "node:fs";
-import { dirname as dirname3, join as join8, resolve as resolve2 } from "node:path";
+import { mkdirSync as mkdirSync3, readdirSync as readdirSync5, writeFileSync as writeFileSync4, existsSync as existsSync5, readFileSync as readFileSync8 } from "node:fs";
+import { dirname as dirname3, join as join9, resolve as resolve2 } from "node:path";
 var refOf = ({ showcase, tool, tag, skills }) => ({ type: TYPE, showcase, name: tool, tag, skills });
 async function link(inputs, { source, hub, log = console.log }) {
   const { tool } = inputs;
@@ -2889,17 +3003,17 @@ function mainOf(entries) {
 }
 function linksOfHub(root, hub) {
   if (!isRepository(hub)) throw new PublishError(`link --hub: ${hub || "(none)"} is not owner/name; name the showcase with --repository`);
-  const dir = join8(root, "catalog");
+  const dir = join9(root, "catalog");
   if (!existsSync5(dir)) throw new PublishError(`link --hub: ${root} has no catalog/`);
   const by = /* @__PURE__ */ new Map();
   const skipped2 = [];
   for (const tool of readdirSync5(dir).sort()) {
-    const path2 = join8(dir, tool, "index.json");
+    const path2 = join9(dir, tool, "index.json");
     if (!existsSync5(path2)) {
       skipped2.push({ tool, reason: "no card" });
       continue;
     }
-    const record = JSON.parse(readFileSync7(path2, "utf8"));
+    const record = JSON.parse(readFileSync8(path2, "utf8"));
     const skills = Array.isArray(record.skills) ? record.skills.map((s) => s?.name) : [];
     if (record.schema !== CONTRACT || record.type !== TYPE || !Number.isSafeInteger(record.repository_id) || record.project?.name !== tool || !isSkillName(tool) || !skills.length || !skills.every(isSkillName) || new Set(skills).size !== skills.length) {
       skipped2.push({ tool, reason: `not a card of contract ${CONTRACT} of ${tool}` });
@@ -2921,7 +3035,7 @@ function linksOfHub(root, hub) {
 }
 function hubOf(root) {
   try {
-    const cfg = readFileSync7(join8(root, ".git", "config"), "utf8");
+    const cfg = readFileSync8(join9(root, ".git", "config"), "utf8");
     return /url = .*github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/m.exec(cfg)?.[1] || null;
   } catch {
     return null;
@@ -2970,14 +3084,14 @@ if (isMain(import.meta.url)) main3();
 
 // scripts/describe.mjs
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync9, rmSync as rmSync4, writeFileSync as writeFileSync5 } from "node:fs";
-import { dirname as dirname4, join as join10, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync10, rmSync as rmSync4, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname4, join as join11, resolve as resolve3 } from "node:path";
 
 // scripts/vet.mjs
 import { spawnSync } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
-import { existsSync as existsSync6, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync8, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
-import { join as join9, relative as relative2 } from "node:path";
+import { existsSync as existsSync6, lstatSync as lstatSync5, readdirSync as readdirSync6, readFileSync as readFileSync9, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
+import { join as join10, relative as relative2 } from "node:path";
 function usage(msg) {
   if (msg) process.stderr.write(`vet: ${msg}
 `);
@@ -3011,54 +3125,18 @@ function cueVet2(definition, file2, schema) {
 var vetContract = (definition, file2) => cueVet2(definition, file2);
 var vetInventory = (definition, file2) => cueVet2(definition, file2, [INVENTORY]);
 var ROOT = ".";
-function duplicateKey(text) {
-  const stack = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') {
-      let j = i + 1;
-      while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
-      const top = stack.at(-1);
-      if (top?.keys && top.expectKey) {
-        const key = JSON.parse(text.slice(i, j + 1));
-        if (top.keys.has(key)) return key;
-        top.keys.add(key);
-        top.expectKey = false;
-      }
-      i = j;
-    } else if (c === "{") stack.push({ keys: /* @__PURE__ */ new Set(), expectKey: true });
-    else if (c === "[") stack.push({});
-    else if (c === "}" || c === "]") stack.pop();
-    else if (c === "," && stack.at(-1)?.keys) stack.at(-1).expectKey = true;
-  }
-  return null;
-}
 function readJSON2(path2, problems, { unique = false } = {}) {
-  const at = relative2(ROOT, path2) || path2;
-  let value;
-  let text;
   try {
-    text = readFileSync8(path2, "utf8");
-    value = JSON.parse(text);
+    return parseObject(readFileSync9(path2), unique);
   } catch (err) {
-    problems.push(`${at}: ${err.message}`);
+    problems.push(`${relative2(ROOT, path2) || path2}: ${err.message}`);
     return null;
   }
-  const twice = unique ? duplicateKey(text) : null;
-  if (twice !== null) {
-    problems.push(`${at}: the key ${JSON.stringify(twice)} twice; JSON.parse and cue would read it apart`);
-    return null;
-  }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    problems.push(`${at}: not a JSON object`);
-    return null;
-  }
-  return value;
 }
 function thumbProblem(path2) {
   if (!existsSync6(path2)) return "missing";
   if (!statSync4(path2).isFile()) return "not a file";
-  const b = readFileSync8(path2);
+  const b = readFileSync9(path2);
   if (b.length > 2097152) return `${b.length} bytes, more than 2097152`;
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (b.length < 24 || !b.subarray(0, 8).equals(sig) || b.toString("latin1", 12, 16) !== "IHDR") return "not a PNG with IHDR first";
@@ -3072,13 +3150,13 @@ function dirs(path2) {
   return readdirSync6(path2, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
 }
 function agentDescription(hub, tool, primary, problems) {
-  const path2 = join9(hub, "plugins", tool, "skills", primary, "SKILL.md");
+  const path2 = join10(hub, "plugins", tool, "skills", primary, "SKILL.md");
   try {
-    const { data } = parseFrontmatter(readFileSync8(path2, "utf8"));
+    const { data } = parseFrontmatter(readFileSync9(path2, "utf8"));
     if (typeof data.description !== "string") throw new Error("no description");
     return data.description;
   } catch (err) {
-    problems.push(`${join9("plugins", tool, "skills", primary, "SKILL.md")}: ${err.message}`);
+    problems.push(`${join10("plugins", tool, "skills", primary, "SKILL.md")}: ${err.message}`);
     return null;
   }
 }
@@ -3100,10 +3178,10 @@ function folderFiles(dir) {
     for (const { name, dirent: e } of entriesOf(d)) {
       if (name === null) throw new Error(`${prefix ? `${prefix}/` : ""}${lossy(e.name)}: a file name that is no UTF-8`);
       const rel = prefix ? `${prefix}/${name}` : name;
-      if (e.isDirectory()) walk2(join9(d, name), rel);
+      if (e.isDirectory()) walk2(join10(d, name), rel);
       else if (e.isFile()) {
         if (files.has(rel)) throw new Error(`${rel}: two files of one path`);
-        files.set(rel, readFileSync8(join9(d, name)));
+        files.set(rel, readFileSync9(join10(d, name)));
       }
     }
   };
@@ -3118,20 +3196,27 @@ function filesDigest(files) {
   }
   return `sha256:${h.digest("hex")}`;
 }
-var folderDigest = (dir) => filesDigest(folderFiles(dir));
-function checkDigests(hub, tool, prov, problems) {
+function checkBody(bytes, path2, problems) {
+  const problem = bodyProblem(bytes);
+  if (problem) problems.push(`${path2}: ${problem}`);
+}
+function checkDigests(hub, tool, prov, problems, native) {
   const list = prov.skills ? Object.entries(prov.skills).map(([n2, s]) => [n2, s?.digest]) : [[tool, prov.digest?.value]];
-  const on = new Set(dirs(join9(hub, "plugins", tool, "skills")));
+  const on = new Set(dirs(join10(hub, "plugins", tool, "skills")));
   let n = 0;
   for (const [name, want] of list) {
-    const dir = join9(hub, "plugins", tool, "skills", name);
+    const dir = join10(hub, "plugins", tool, "skills", name);
     if (!on.has(name)) {
       problems.push(`plugins/${tool}/skills/${name}: missing; provenance.json lists it`);
       continue;
     }
     let got;
     try {
-      got = folderDigest(dir);
+      const files = folderFiles(dir);
+      const skill = files.get("SKILL.md");
+      if (!skill) problems.push(`plugins/${tool}/skills/${name}/SKILL.md: missing`);
+      else if (native) checkBody(skill, `plugins/${tool}/skills/${name}/SKILL.md`, problems);
+      got = filesDigest(files);
     } catch (err) {
       problems.push(`plugins/${tool}/skills/${name}/${err.message}`);
       continue;
@@ -3154,13 +3239,13 @@ function bundlesOf(config) {
 }
 function declaredBundles(hub) {
   try {
-    return bundlesOf(JSON.parse(readFileSync8(join9(hub, "hugs.json"), "utf8")));
+    return bundlesOf(JSON.parse(readFileSync9(join10(hub, "hugs.json"), "utf8")));
   } catch {
     return /* @__PURE__ */ new Map();
   }
 }
 function readBundles(hub, problems) {
-  const path2 = join9(hub, "hugs.json");
+  const path2 = join10(hub, "hugs.json");
   if (!existsSync6(path2)) return /* @__PURE__ */ new Map();
   const config = readJSON2(path2, problems, { unique: true });
   if (!config || !Object.hasOwn(config, "bundles")) return /* @__PURE__ */ new Map();
@@ -3184,9 +3269,9 @@ function treeOf(dir) {
         why.set(rel, "a file name that is no UTF-8");
         continue;
       }
-      const st = lstatSync4(join9(d, name));
-      if (st.isDirectory()) walk2(join9(d, name), rel);
-      else if (st.isFile()) files.set(rel, readFileSync8(join9(d, name)));
+      const st = lstatSync5(join10(d, name));
+      if (st.isDirectory()) walk2(join10(d, name), rel);
+      else if (st.isFile()) files.set(rel, readFileSync9(join10(d, name)));
       else odd.push(rel);
     }
   };
@@ -3197,42 +3282,44 @@ var under = (files, prefix) => new Map([...files].filter(([rel]) => rel.startsWi
 function sourceDigest(hub, plugin, skill) {
   let prov;
   try {
-    prov = JSON.parse(readFileSync8(join9(hub, "plugins", plugin, "provenance.json"), "utf8"));
+    prov = JSON.parse(readFileSync9(join10(hub, "plugins", plugin, "provenance.json"), "utf8"));
   } catch {
     return null;
   }
   if (prov?.tool !== plugin) return null;
   if (prov.skills === void 0 && (skill !== plugin || prov.source?.path !== `skills/${plugin}`)) return null;
   const digest = prov.skills !== void 0 ? prov.skills?.[skill]?.digest : prov.digest?.value;
-  return typeof digest === "string" && existsSync6(join9(hub, "plugins", plugin, "skills", skill)) ? digest : null;
+  return typeof digest === "string" && existsSync6(join10(hub, "plugins", plugin, "skills", skill)) ? digest : null;
 }
 var nameOf = (bytes) => {
   const span = fieldSpan(bytes, "name");
   if (!span) throw new Error("no name in its frontmatter");
   return span.value;
 };
-var BUNDLE_FILES = [".claude-plugin/plugin.json", "README.md", "bundle.json"];
-function checkBundle(hub, name, declared, bundles, owner, problems, warnings) {
+var BUNDLE_FILES = [NATIVE, CLAUDE, "README.md", "bundle.json"];
+function checkBundle(hub, name, declared, bundles, owner, problems, warnings, mode) {
   const { description, skills } = declared;
   const base = `plugins/${name}`;
-  const dir = join9(hub, base);
-  if (existsSync6(join9(dir, "provenance.json"))) problems.push(`${base}/provenance.json: ${name} is a bundle of hugs.json, and a bundle has none; name the bundle otherwise, a tool holds the name`);
+  const dir = join10(hub, base);
+  if (existsSync6(join10(dir, "provenance.json"))) problems.push(`${base}/provenance.json: ${name} is a bundle of hugs.json, and a bundle has none; name the bundle otherwise, a tool holds the name`);
   for (const rel of [`catalog/${name}`, `history/${name}`]) {
-    if (existsSync6(join9(hub, rel))) problems.push(`${rel}: ${name} is a bundle of hugs.json; a bundle has no card and no history`);
+    if (existsSync6(join10(hub, rel))) problems.push(`${rel}: ${name} is a bundle of hugs.json; a bundle has no card and no history`);
   }
   const { files, odd, why } = treeOf(dir);
   for (const rel of odd) problems.push(`${base}/${rel}: ${why(rel)}; a bundle holds regular files only`);
   const keys = new Set(skills.keys());
   let recorded = null;
+  let requireNative = mode === "strict";
   const bRel = `${base}/bundle.json`;
   if (!files.has("bundle.json")) problems.push(`${bRel}: missing; hugs bundle --mode write builds the bundle ${name} of hugs.json`);
   else {
-    const b = readJSON2(join9(hub, bRel), problems, { unique: true });
-    const err = b && vetInventory("#Bundle", join9(hub, bRel));
+    const b = readJSON2(join10(hub, bRel), problems, { unique: true });
+    const err = b && vetInventory("#Bundle", join10(hub, bRel));
     if (err) problems.push(`${bRel}: does not match #Bundle:
 ${err.replace(/^/gm, "    ")}`);
     else if (b) {
       recorded = b.skills;
+      requireNative ||= dualWriter(b.builder, 4);
       if (b.bundle !== name) problems.push(`${bRel}: names the bundle ${b.bundle}, but lies under plugins/${name}`);
       for (const [key, from] of skills) {
         const rec = b.skills[key];
@@ -3254,14 +3341,13 @@ ${err.replace(/^/gm, "    ")}`);
     stray.add(m && m[1] !== name ? `skills/${m[1]}` : rel);
   }
   for (const rel of stray) problems.push(`${base}/${rel}: not a file of the bundle; a bundle holds plugin.json, README.md, bundle.json, its skills and its index only`);
-  const pjRel = `${base}/.claude-plugin/plugin.json`;
-  if (!files.has(".claude-plugin/plugin.json")) problems.push(`${pjRel}: missing`);
-  else {
-    const pj = readJSON2(join9(hub, pjRel), problems, { unique: true });
-    const err = pj && vetInventory("#BundlePlugin", join9(hub, pjRel));
+  const pjRel = `${base}/${CLAUDE}`;
+  const { plugin: pj, native } = manifests(hub, base, requireNative, problems);
+  if (pj) {
+    const err = vetInventory("#BundlePlugin", join10(hub, pjRel));
     if (err) problems.push(`${pjRel}: does not match #BundlePlugin, which carries no version or other field:
 ${err.replace(/^/gm, "    ")}`);
-    else if (pj) {
+    else {
       if (pj.name !== name) problems.push(`${pjRel}: name is ${JSON.stringify(pj.name)}, not ${name}`);
       if (pj.description !== description) problems.push(`${pjRel}: the description is not the one of the bundle ${name} in hugs.json`);
       if (JSON.stringify(pj.author ?? null) !== JSON.stringify(owner ?? null)) problems.push(`${pjRel}: author is not the owner of .claude-plugin/marketplace.json`);
@@ -3271,6 +3357,7 @@ ${err.replace(/^/gm, "    ")}`);
   if (!files.has(index)) problems.push(`${base}/${index}: missing; the index skill of the bundle`);
   else {
     try {
+      if (native) checkBody(files.get(index), `${base}/${index}`, problems);
       const own = nameOf(files.get(index));
       if (own !== name) problems.push(`${base}/${index}: names the skill ${JSON.stringify(own)}; the index of a bundle is named as the bundle`);
     } catch (e) {
@@ -3291,6 +3378,7 @@ ${err.replace(/^/gm, "    ")}`);
     if (!copy.has("SKILL.md")) problems.push(`${at}/SKILL.md: missing`);
     else {
       try {
+        if (native) checkBody(copy.get("SKILL.md"), `${at}/SKILL.md`, problems);
         const own = nameOf(copy.get("SKILL.md"));
         if (own !== key) problems.push(`${at}/SKILL.md: names the skill ${JSON.stringify(own)}, and lies in skills/${key}`);
       } catch (e) {
@@ -3316,7 +3404,7 @@ ${err.replace(/^/gm, "    ")}`);
       warnings.push(`${at}: its source ${rec.from} is ${current} now, bundle.json records ${rec.source}; the bundle is behind until hugs bundle --mode write builds it again`);
       continue;
     }
-    const source = treeOf(join9(hub, "plugins", plugin, "skills", skill));
+    const source = treeOf(join10(hub, "plugins", plugin, "skills", skill));
     if (source.odd.length) {
       problems.push(`plugins/${plugin}/skills/${skill}/${source.odd[0]}: ${source.why(source.odd[0])} in the source of ${at}`);
       continue;
@@ -3334,7 +3422,7 @@ ${err.replace(/^/gm, "    ")}`);
 }
 function marketOwner(hub) {
   try {
-    return JSON.parse(readFileSync8(join9(hub, ".claude-plugin", "marketplace.json"), "utf8"))?.owner ?? null;
+    return JSON.parse(readFileSync9(join10(hub, ".claude-plugin", "marketplace.json"), "utf8"))?.owner ?? null;
   } catch {
     return null;
   }
@@ -3372,13 +3460,13 @@ function notesOf2(rec) {
 }
 function checkHistory(hub, records, plugins, problems, refs) {
   let count = 0;
-  const root = join9(hub, "history");
+  const root = join10(hub, "history");
   for (const tool of dirs(root)) {
     if (!plugins.includes(tool)) problems.push(`history/${tool}: no plugins/${tool}/; a revoked tool takes its history with it`);
     const rec = records.get(tool);
-    for (const name of readdirSync6(join9(root, tool)).sort()) {
+    for (const name of readdirSync6(join10(root, tool)).sort()) {
       const rel = `history/${tool}/${name}`;
-      const path2 = join9(root, tool, name);
+      const path2 = join10(root, tool, name);
       const file2 = readJSON2(path2, problems);
       if (!file2) continue;
       count++;
@@ -3399,14 +3487,14 @@ ${err.replace(/^/gm, "    ")}`);
   }
   for (const [tool, rec] of records) {
     const rel = `history/${tool}/${rec.tag}.json`;
-    const path2 = join9(hub, rel);
+    const path2 = join10(hub, rel);
     if (!existsSync6(path2)) {
       problems.push(`catalog/${tool}/index.json: version ${rec.tag} without its file ${rel}; publish ${tool} again`);
       continue;
     }
     let file2;
     try {
-      file2 = JSON.parse(readFileSync8(path2, "utf8"));
+      file2 = JSON.parse(readFileSync9(path2, "utf8"));
     } catch {
       continue;
     }
@@ -3422,20 +3510,20 @@ ${err.replace(/^/gm, "    ")}`);
   return count;
 }
 function checkOwnership(hub, problems, bundles = /* @__PURE__ */ new Map()) {
-  const path2 = join9(hub, FILE);
-  if (!existsSync6(path2) || !lstatSync4(path2).isFile()) {
+  const path2 = join10(hub, FILE);
+  if (!existsSync6(path2) || !lstatSync5(path2).isFile()) {
     problems.push(MISSING);
     return 0;
   }
-  const { names: names2, error } = parse(readFileSync8(path2, "utf8"));
+  const { names: names2, error } = parse(readFileSync9(path2, "utf8"));
   if (error) {
     problems.push(error);
     return 0;
   }
-  const held = /* @__PURE__ */ new Set([...dirs(join9(hub, "catalog")), ...dirs(join9(hub, "history")), ...dirs(join9(hub, "plugins"))]);
+  const held = /* @__PURE__ */ new Set([...dirs(join10(hub, "catalog")), ...dirs(join10(hub, "history")), ...dirs(join10(hub, "plugins"))]);
   const idOf = (path3) => {
     try {
-      const v = JSON.parse(readFileSync8(path3, "utf8"));
+      const v = JSON.parse(readFileSync9(path3, "utf8"));
       return Number.isSafeInteger(v?.repository_id) ? v.repository_id : null;
     } catch {
       return null;
@@ -3448,12 +3536,12 @@ function checkOwnership(hub, problems, bundles = /* @__PURE__ */ new Map()) {
       continue;
     }
     const files = [`catalog/${name}/index.json`];
-    if (existsSync6(join9(hub, "history", name))) {
-      for (const f of readdirSync6(join9(hub, "history", name)).sort()) if (f.endsWith(".json")) files.push(`history/${name}/${f}`);
+    if (existsSync6(join10(hub, "history", name))) {
+      for (const f of readdirSync6(join10(hub, "history", name)).sort()) if (f.endsWith(".json")) files.push(`history/${name}/${f}`);
     }
     for (const rel of files) {
-      if (!existsSync6(join9(hub, rel))) continue;
-      const id = idOf(join9(hub, rel));
+      if (!existsSync6(join10(hub, rel))) continue;
+      const id = idOf(join10(hub, rel));
       if (id === null) continue;
       const wrong = recordProblem(names2, name, id);
       if (wrong) problems.push(`${rel}: ${wrong}`);
@@ -3475,9 +3563,9 @@ function vet({ hub, mode = "transition" }) {
   const records = /* @__PURE__ */ new Map();
   const versions = /* @__PURE__ */ new Map();
   let digests = 0;
-  for (const tool of dirs(join9(hub, "catalog"))) {
-    const rel = join9("catalog", tool, "index.json");
-    const path2 = join9(hub, rel);
+  for (const tool of dirs(join10(hub, "catalog"))) {
+    const rel = join10("catalog", tool, "index.json");
+    const path2 = join10(hub, rel);
     if (!existsSync6(path2)) continue;
     const rec = readJSON2(path2, problems);
     if (!rec) continue;
@@ -3500,13 +3588,13 @@ ${err.replace(/^/gm, "    ")}`);
       continue;
     }
     if (rec.thumb === "thumb.png") {
-      const bad = thumbProblem(join9(hub, "catalog", tool, "thumb.png"));
+      const bad = thumbProblem(join10(hub, "catalog", tool, "thumb.png"));
       if (bad) problems.push(`catalog/${tool}/thumb.png: ${bad}; the card names it`);
     }
     counts[rec.profile]++;
     records.set(tool, rec);
   }
-  const plugins = dirs(join9(hub, "plugins"));
+  const plugins = dirs(join10(hub, "plugins"));
   const bundles = readBundles(hub, problems);
   for (const name of bundles.keys()) {
     if (!plugins.includes(name)) problems.push(`plugins/${name}: missing; hugs.json declares the bundle ${name}: commit what hugs bundle --mode write builds with the declaration`);
@@ -3514,12 +3602,12 @@ ${err.replace(/^/gm, "    ")}`);
   const descriptions = /* @__PURE__ */ new Map();
   const skillNames = /* @__PURE__ */ new Map();
   for (const tool of plugins) {
-    const base = join9("plugins", tool);
+    const base = join10("plugins", tool);
     if (bundles.has(tool)) {
-      checkBundle(hub, tool, bundles.get(tool), bundles, marketOwner(hub), problems, warnings);
+      checkBundle(hub, tool, bundles.get(tool), bundles, marketOwner(hub), problems, warnings, mode);
       continue;
     }
-    const provPath = join9(hub, base, "provenance.json");
+    const provPath = join10(hub, base, "provenance.json");
     const prov = existsSync6(provPath) ? readJSON2(provPath, problems) : null;
     if (!prov) {
       if (existsSync6(provPath)) continue;
@@ -3541,12 +3629,16 @@ ${err.replace(/^/gm, "    ")}`);
     }
     skillNames.set(tool, provSkills);
     descriptions.set(tool, agentDescription(hub, tool, provSkills[0], problems));
-    digests += checkDigests(hub, tool, prov, problems);
-    versions.set(tool, prov.version);
     const rec = records.get(tool);
+    const requireNative = mode === "strict" || dualWriter(prov.publisher, 7) || rec?.profile === "published" && dualWriter(rec.written_by, 7);
+    const { plugin: pj, native } = manifests(hub, base, requireNative, problems, !rec);
+    digests += checkDigests(hub, tool, prov, problems, native);
+    versions.set(tool, prov.version);
+    const pjRel = join10(base, CLAUDE);
+    const pjPath = join10(hub, pjRel);
     if (!rec) {
-      if (mode === "strict") problems.push(`${base}: no card catalog/${tool}/index.json; describe in the showcase writes a derived one`);
-      else if (!existsSync6(join9(hub, "catalog", tool, "index.json"))) warnings.push(`${base}: no card yet; describe in the showcase writes a derived one`);
+      if (native || mode === "strict") problems.push(`${base}: no card catalog/${tool}/index.json; describe in the showcase writes a derived one`);
+      else if (!existsSync6(join10(hub, "catalog", tool, "index.json"))) warnings.push(`${base}: no card yet; describe in the showcase writes a derived one`);
       continue;
     }
     const stale = [];
@@ -3561,13 +3653,6 @@ ${err.replace(/^/gm, "    ")}`);
     if (!stale.length && recSkills.join(" ") !== provSkills.join(" ")) {
       problems.push(`catalog/${tool}/index.json: skills ${recSkills.join(", ")}, provenance.json ${provSkills.join(", ")}`);
     }
-    const pjRel = join9(base, ".claude-plugin", "plugin.json");
-    const pjPath = join9(hub, pjRel);
-    if (!existsSync6(pjPath)) {
-      problems.push(`${pjRel}: missing`);
-      continue;
-    }
-    const pj = readJSON2(pjPath, problems);
     if (!pj) continue;
     const offRule = [];
     const pjErr = vetInventory("#Plugin", pjPath);
@@ -3596,13 +3681,13 @@ ${pjErr.replace(/^/gm, "    ")}`);
     }
     const identity = [];
     if (pj.name !== tool) identity.push(`name is ${JSON.stringify(pj.name)}, not ${tool}`);
-    const repoOK = typeof pj.repository === "string" && (mode === "strict" ? pj.repository === `https://github.com/${rec.repository}` : [rec.repository, prov.source.repository].some((r) => `https://github.com/${r}`.toLowerCase() === pj.repository.toLowerCase()));
+    const repoOK = typeof pj.repository === "string" && (native || mode === "strict" ? pj.repository === `https://github.com/${rec.repository}` : [rec.repository, prov.source.repository].some((r) => `https://github.com/${r}`.toLowerCase() === pj.repository.toLowerCase()));
     if (!repoOK) {
-      const want2 = mode === "strict" ? `https://github.com/${rec.repository}` : "the one of the card or provenance.json";
+      const want2 = native || mode === "strict" ? `https://github.com/${rec.repository}` : "the one of the card or provenance.json";
       identity.push(`repository is ${JSON.stringify(pj.repository)}, not ${want2}`);
     }
     for (const o of identity) problems.push(`${pjRel}: ${o}`);
-    if (offRule.length && mode === "transition" && rec.profile === "derived") {
+    if (!native && offRule.length && mode === "transition" && rec.profile === "derived") {
       for (const o of offRule) warnings.push(`${pjRel}: ${o}; the next publication of ${tool} (publish again) restores the rule`);
     } else {
       for (const o of offRule) problems.push(`${pjRel}: ${o}`);
@@ -3611,8 +3696,8 @@ ${pjErr.replace(/^/gm, "    ")}`);
   for (const tool of records.keys()) {
     if (!plugins.includes(tool)) problems.push(`catalog/${tool}/index.json: no plugins/${tool}/`);
   }
-  const mRel = join9(".claude-plugin", "marketplace.json");
-  const mPath = join9(hub, mRel);
+  const mRel = join10(".claude-plugin", "marketplace.json");
+  const mPath = join10(hub, mRel);
   let entries = 0;
   if (!existsSync6(mPath)) problems.push(`${mRel}: missing`);
   else {
@@ -3830,7 +3915,7 @@ async function describeTool(tool, { hub, sourceFor, links, git, publisher, log, 
     const skills = [];
     let range = null;
     for (const [i, name] of ordered.entries()) {
-      const meta = skillMeta(readTree(join10(hub.root, PLUGINS, tool, "skills", name)), i);
+      const meta = skillMeta(readTree(join11(hub.root, PLUGINS, tool, "skills", name)), i);
       warnings.push(...meta.warnings);
       skills.push({ name, summary: meta.summary, platforms: meta.platforms });
       if (i === 0) range = meta.range;
@@ -3974,7 +4059,7 @@ ${changes.size} file(s) changed
 Described-by: ${publisher}`;
 function writeChanges(dir, changes) {
   for (const [p, b] of changes) {
-    const file2 = join10(dir, ...p.split("/"));
+    const file2 = join11(dir, ...p.split("/"));
     if (b === null) rmSync4(file2, { force: true });
     else {
       mkdirSync4(dirname4(file2), { recursive: true });
@@ -4023,7 +4108,7 @@ function parseArgs2(args) {
     else if (a === "--out") opts.out = resolve3(value());
     else if (a === "--offline") opts.offline = resolve3(value());
     else if (a === "--links") {
-      const file2 = JSON.parse(readFileSync9(value(), "utf8"));
+      const file2 = JSON.parse(readFileSync10(value(), "utf8"));
       if (!file2 || typeof file2 !== "object" || Array.isArray(file2)) throw new Error(`describe: --links ${args[i]}: not a JSON object of repository ids and links`);
       opts.links.push(file2);
     } else if (a.startsWith("--")) throw new Error(`describe: unknown option ${a}`);
@@ -4031,7 +4116,7 @@ function parseArgs2(args) {
     else throw new Error(`describe: one hub checkout, not ${a}`);
   }
   opts.root ??= resolve3(".");
-  if (!existsSync7(join10(opts.root, PLUGINS))) throw new Error(`describe: ${opts.root} has no ${PLUGINS}/`);
+  if (!existsSync7(join11(opts.root, PLUGINS))) throw new Error(`describe: ${opts.root} has no ${PLUGINS}/`);
   opts.repository ??= originOf(opts.root);
   if (!opts.repository) throw new Error("describe: the checkout has no origin on GitHub; name the showcase with --repository owner/name");
   return opts;
@@ -4066,7 +4151,7 @@ if (isMain(import.meta.url)) main5();
 
 // scripts/claude-validate.mjs
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 var EMPTY = "Marketplace has no plugins defined";
 function findings(report2) {
   const out = [];
@@ -4101,7 +4186,7 @@ function run2(target) {
 }
 function main6() {
   const root = process.cwd();
-  const emptyCatalog = readJSON(join11(root, MARKETPLACE)).plugins.length === 0;
+  const emptyCatalog = readJSON(join12(root, MARKETPLACE)).plugins.length === 0;
   const targets = [".", ...published(root).map((name) => `plugins/${name}`)];
   let failed = false;
   for (const target of targets) {
@@ -4116,19 +4201,19 @@ function main6() {
 if (isMain(import.meta.url)) main6();
 
 // scripts/inspect.mjs
-import { appendFileSync as appendFileSync4, existsSync as existsSync8, lstatSync as lstatSync5, readdirSync as readdirSync7 } from "node:fs";
-import { join as join12 } from "node:path";
+import { appendFileSync as appendFileSync4, existsSync as existsSync8, lstatSync as lstatSync6, readdirSync as readdirSync7, readFileSync as readFileSync11 } from "node:fs";
+import { join as join13 } from "node:path";
 function inspect(root, tool) {
   if (!isSkillName(tool)) return { errors: [`${JSON.stringify(tool)} is not a tool name`] };
   const at = `${PLUGINS}/${tool}`;
-  const base = join12(root, PLUGINS, tool);
-  if (!existsSync8(join12(base, "provenance.json"))) return { errors: [`${at}/provenance.json: missing; ${tool} is not published here`] };
-  for (const [path2, name] of [[join12(root, PLUGINS), PLUGINS], ...["", "/provenance.json", "/skills"].map((rel) => [base + rel, at + rel])]) {
-    if (existsSync8(path2) && lstatSync5(path2).isSymbolicLink()) return { errors: [`${name}: a symbolic link, not read`] };
+  const base = join13(root, PLUGINS, tool);
+  if (!existsSync8(join13(base, "provenance.json"))) return { errors: [`${at}/provenance.json: missing; ${tool} is not published here`] };
+  for (const [path2, name] of [[join13(root, PLUGINS), PLUGINS], ...["", "/provenance.json", "/skills"].map((rel) => [base + rel, at + rel])]) {
+    if (existsSync8(path2) && lstatSync6(path2).isSymbolicLink()) return { errors: [`${name}: a symbolic link, not read`] };
   }
   let prov;
   try {
-    prov = readJSON(join12(base, "provenance.json"));
+    prov = readJSON(join13(base, "provenance.json"));
   } catch (err) {
     return { errors: [`${at}/provenance.json: ${err.message}`] };
   }
@@ -4150,7 +4235,7 @@ function inspect(root, tool) {
   if (source.tag !== `v${version}`) errors.push(`${where}: source.tag must be v${version}`);
   if (typeof source.commit !== "string" || !/^[0-9a-f]{40}$/.test(source.commit)) errors.push(`${where}: source.commit must be a full SHA`);
   if (prov.digest?.algorithm !== DIGEST_ALGORITHM) errors.push(`${where}: digest.algorithm must be ${DIGEST_ALGORITHM}`);
-  const dir = join12(base, "skills");
+  const dir = join13(base, "skills");
   const entries = existsSync8(dir) ? readdirSync7(dir, { withFileTypes: true }) : [];
   const recorded = new Set(list.map(([n]) => n));
   for (const e of entries) {
@@ -4158,6 +4243,7 @@ function inspect(root, tool) {
     else if (!recorded.has(e.name)) errors.push(`${at}/skills/${e.name}: not listed in provenance.json`);
   }
   const present = new Set(entries.filter((e) => e.isDirectory()).map((e) => e.name));
+  const payloads = /* @__PURE__ */ new Map();
   for (const [name, { digest }] of list) {
     if (!present.has(name)) {
       errors.push(`${at}/skills/${name}: missing; provenance.json lists it`);
@@ -4165,12 +4251,25 @@ function inspect(root, tool) {
     }
     let actual;
     try {
-      actual = digestDir(join12(dir, name));
+      actual = digestDir(join13(dir, name));
+      payloads.set(name, readFileSync11(join13(dir, name, "SKILL.md")));
     } catch (err) {
       errors.push(`${at}/skills/${name}/${err.message}`);
       continue;
     }
     if (actual !== digest) errors.push(`${at}/skills/${name}: files hash to ${actual}, provenance.json records ${digest}`);
+  }
+  if (errors.length) return { errors };
+  try {
+    const primaryDescription = () => parseFrontmatter(payloads.get(list[0][0]).toString("utf8")).data.description;
+    if (checkRelease(root, at, prov, primaryDescription, errors)) {
+      for (const [name, bytes] of payloads) {
+        const problem = bodyProblem(bytes);
+        if (problem) errors.push(`${at}/skills/${name}/SKILL.md: ${problem}`);
+      }
+    }
+  } catch (err) {
+    errors.push(`${at}: ${err.message}`);
   }
   if (errors.length) return { errors };
   return {
@@ -4213,20 +4312,20 @@ function main7() {
 if (isMain(import.meta.url)) main7();
 
 // scripts/discovery.mjs
-import { existsSync as existsSync9, readdirSync as readdirSync8, readFileSync as readFileSync10 } from "node:fs";
-import { join as join13, resolve as resolve4 } from "node:path";
-var readJSON4 = (path2) => JSON.parse(readFileSync10(path2, "utf8"));
+import { existsSync as existsSync9, readdirSync as readdirSync8, readFileSync as readFileSync12 } from "node:fs";
+import { join as join14, resolve as resolve4 } from "node:path";
+var readJSON4 = (path2) => JSON.parse(readFileSync12(path2, "utf8"));
 function publishedSkills(hub) {
   const out = /* @__PURE__ */ new Map();
-  const dir = join13(hub, PLUGINS);
+  const dir = join14(hub, PLUGINS);
   const tools = existsSync9(dir) ? readdirSync8(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
   for (const tool of tools) {
-    const prov = join13(dir, tool, "provenance.json");
+    const prov = join14(dir, tool, "provenance.json");
     if (!existsSync9(prov)) continue;
     for (const [name] of recordedSkills(readJSON4(prov), tool)) out.set(`${tool}/${name}`, { tool, name, path: `${PLUGINS}/${tool}/skills/${name}` });
   }
   for (const [bundle, { skills }] of declaredBundles(hub)) {
-    if (!tools.includes(bundle) || existsSync9(join13(dir, bundle, "provenance.json"))) continue;
+    if (!tools.includes(bundle) || existsSync9(join14(dir, bundle, "provenance.json"))) continue;
     out.set(`${bundle}/${bundle}`, { tool: bundle, name: bundle, path: `${PLUGINS}/${bundle}/skills/${bundle}`, bundle });
     for (const [name, from] of skills) out.set(`${bundle}/${name}`, { tool: bundle, name, path: `${PLUGINS}/${bundle}/skills/${name}`, bundle, from });
   }
@@ -4269,7 +4368,7 @@ function discovery({ hub, listing }) {
   }
   let market = /* @__PURE__ */ new Map();
   try {
-    market = new Map(readJSON4(join13(hub, MARKETPLACE)).plugins.map((p) => [p.name, p.source]));
+    market = new Map(readJSON4(join14(hub, MARKETPLACE)).plugins.map((p) => [p.name, p.source]));
   } catch {
     problems.push(`${MARKETPLACE}: missing or not JSON`);
   }

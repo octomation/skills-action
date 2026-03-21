@@ -2,7 +2,7 @@
 // card catalog/<tool>/index.json (#SkillsRecord), the file of a version
 // history/<tool>/<tag>.json (#SkillsVersion) and the links of the other
 // channels it keeps (neighbors); and the files of the inventory the rule
-// derives from the card: plugins/<tool>/.claude-plugin/plugin.json and the
+// derives from the card: both plugin.json manifests and the
 // tool's entry of .claude-plugin/marketplace.json (docs/content/record.md).
 // The core comes from scripts/core.mjs; this module adds the fields of the
 // channel and the profile.
@@ -132,7 +132,18 @@ export function parseInputs(tool, inputs) {
       binary = tool
     }
   }
-  return { names, platforms, surface: { embedded, binary, mcp }, guide, warnings, errors }
+  const surface = { embedded, binary, mcp }
+  const agents = inputs.binaryAgents ?? ''
+  if (typeof agents !== 'string') errors.push('binary-agents: expected a space-separated list')
+  else if (agents.trim()) {
+    const list = agents.trim().split(/\s+/)
+    if (!embedded) errors.push('binary-agents requires embedded: true')
+    else if (warnings.some((w) => w.field === 'surface.binary')) errors.push('binary-agents requires a valid binary')
+    else if (list.some((a) => !['antigravity', 'codex', 'claude-code'].includes(a)) || new Set(list).size !== list.length) {
+      errors.push('binary-agents: list antigravity, codex or claude-code at most once each')
+    } else surface.agents = list
+  }
+  return { names, platforms, surface, guide, warnings, errors }
 }
 
 // #URL of schema/inventory.cue.

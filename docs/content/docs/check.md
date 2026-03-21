@@ -38,7 +38,7 @@ jobs:
       # hub:check:skills v1
       - name: Check skills
         if: ${{ !cancelled() }}
-        uses: octomation/skills-action@v0.6.1
+        uses: octomation/skills-action@v0.7.0
         with:
           command: check
           event-file: ${{ github.event_path }}
@@ -65,7 +65,7 @@ failed first.
 | `event-file` | | path to a GitHub Actions event payload JSON file containing `.repository` (e.g. `${{ github.event_path }}`); mutually exclusive with `repository-file`, one required |
 | `repository-file` | | path to a bare GitHub repository JSON object file (e.g. `gh api repos/<owner>/<repo>`, or `-` for stdin in the CLI); mutually exclusive with `event-file`, one required |
 | `tool` | | the tool, as for `publish`; required |
-| `skills`, `platforms`, `embedded`, `binary`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
+| `skills`, `platforms`, `embedded`, `binary`, `binary-agents`, `mcp`, `guide` | | as for [`publish`](/publish/#inputs) |
 | `path` | `.` | the working copy |
 | `tag` | | the tag to come, `vX.Y.Z`: `metadata.version` must match it. Empty: the pushed tag on a tag push, else none |
 
@@ -135,6 +135,8 @@ check: OK
   `metadata.tool`, `metadata.version` (and the tag to come),
   `metadata.tool-version-range`, a string for every `metadata` value, links
   that leave the folder or are broken;
+- a `SKILL.md` body over 24,000 UTF-8 bytes after frontmatter and trimming outer Unicode whitespace. Internal CRLF counts as two bytes. Move details to a linked reference before releasing the skill.
+- `binary-agents` without `embedded: true`, or with a repeated or unknown agent.
 - `metadata.summary` that is not one line of at most 160 characters, or
   `metadata.platforms` outside `macos`, `linux`, `windows`;
 - the inputs: `platforms` outside its list, `guide` not an https URL,
@@ -194,8 +196,8 @@ check: 1 refusal(s)
 From a clone of the action, with Node.js 22 or later:
 
 ```bash
-d="${TMPDIR:-/tmp}/skills-action-0.6.1"
-[ -d "$d" ] || git clone --depth 1 --branch v0.6.1 https://github.com/octomation/skills-action "$d"
+d="${TMPDIR:-/tmp}/skills-action-0.7.0"
+[ -d "$d" ] || git clone --depth 1 --branch v0.7.0 https://github.com/octomation/skills-action "$d"
 gh api repos/acme/rocket | node "$d/bin/octolab-skills.mjs" check --tool rocket --path . --tag v1.3.0 --repository-file -
 ```
 
@@ -207,7 +209,7 @@ gh api repos/acme/rocket | node "$d/bin/octolab-skills.mjs" check --tool rocket 
 | `--path <dir>` | the working copy, `.` by default |
 | `--tag vX.Y.Z` | the tag to come |
 | `--repository owner/name` | optional repository identity cross-check against `.full_name` |
-| `--skills`, `--platforms`, `--embedded`, `--binary`, `--mcp`, `--guide` | the channel inputs |
+| `--skills`, `--platforms`, `--embedded`, `--binary`, `--binary-agents`, `--mcp`, `--guide` | the channel inputs |
 
 `check` makes zero network calls and never reads `GITHUB_TOKEN`,
 `GITHUB_EVENT_PATH`, or `git remote`. Passing `--hub`, `--catalog`,

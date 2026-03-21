@@ -2,6 +2,8 @@
 // schema so that schema/vet.mjs runs from a copy of this folder alone; the
 // rest of the package imports it through scripts/lib.mjs.
 
+import { isUtf8 } from 'node:buffer'
+
 // parseFrontmatter reads the YAML subset SKILL.md may use and rejects the rest
 // instead of guessing:
 //
@@ -102,6 +104,18 @@ export function parseFrontmatter(text) {
 
   entries(0, data, '')
   return { data, body: lines.slice(end + 1).join('\n') }
+}
+
+// agy 1.6.5 trims Unicode White_Space, preserving inner CRLF. The body
+// returned by parseFrontmatter normalizes newlines, so count the source.
+export function bodyProblem(source) {
+  if (Buffer.isBuffer(source) && !isUtf8(source)) return 'invalid UTF-8'
+  const text = source.toString('utf8')
+  const end = /\n---(?:\r?\n|$)/.exec(text)
+  if (!end || !/^---\r?\n/.test(text)) return 'missing frontmatter delimiters'
+  const body = text.slice(end.index + end[0].length)
+  const size = Buffer.byteLength(body.match(/\P{White_Space}(?:.*\P{White_Space})?/su)?.[0] ?? '')
+  return size > 24000 ? `Antigravity loads only 24000 UTF-8 bytes of the ${size}-byte body; move details to a linked reference` : null
 }
 
 // fieldSpan reads a top-level field of the frontmatter of SKILL.md as

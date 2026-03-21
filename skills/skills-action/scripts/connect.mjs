@@ -24,7 +24,7 @@
 // the job added at the end of jobs:.
 //
 //   node connect.mjs [--repo <dir>] [--tool <name>] [--skills "<a b>"]
-//     [--platforms "<macos linux>"] [--embedded true] [--binary <name>]
+//     [--platforms "<macos linux>"] [--embedded true [--binary <name>] [--binary-agents "codex claude-code"]]
 //     [--mcp true] [--guide <https URL>] --hub owner/name [--dry-run]
 
 import { execFileSync } from 'node:child_process'
@@ -83,7 +83,7 @@ export const blocks = () => ({
 
 // The inputs of the channel each area carries, in this order; link takes
 // the ones that change the link: the names of the skills.
-const INPUTS = ['tool', 'skills', 'platforms', 'embedded', 'binary', 'mcp', 'guide']
+const INPUTS = ['tool', 'skills', 'platforms', 'embedded', 'binary', 'binary-agents', 'mcp', 'guide']
 const LINK_INPUTS = ['tool', 'skills']
 
 // yamlValue writes a value of an input: true and false quoted (inputs are
@@ -179,6 +179,13 @@ export function checkInputs(inputs) {
   if (inputs.platforms && !/^(macos|linux|windows)( (macos|linux|windows))*$/.test(inputs.platforms)) bad.push(`--platforms: macos, linux or windows, separated by spaces`)
   for (const k of ['embedded', 'mcp']) if (inputs[k] && !['true', 'false'].includes(inputs[k])) bad.push(`--${k}: true or false`)
   if (inputs.binary && !isSkillName(inputs.binary)) bad.push(`--binary: a command name`)
+  if (inputs['binary-agents']) {
+    const agents = inputs['binary-agents'].split(' ')
+    if (inputs.embedded !== 'true') bad.push('--binary-agents requires --embedded true')
+    if (agents.some((a) => !['antigravity', 'codex', 'claude-code'].includes(a)) || new Set(agents).size !== agents.length) {
+      bad.push('--binary-agents: list antigravity, codex or claude-code at most once each')
+    }
+  }
   if (inputs.guide && !/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]*)?$/.test(inputs.guide)) bad.push(`--guide: an https URL`)
   if (bad.length) throw new Error(bad.join('; '))
 }
@@ -359,6 +366,7 @@ export function checkCommand({ repo, inputs, repository = null }) {
     platforms: (v) => `"${v}"`,
     embedded: (v) => v,
     binary: (v) => v,
+    'binary-agents': (v) => `"${v}"`,
     mcp: (v) => v,
     guide: (v) => `'${v}'`,
   }
@@ -376,6 +384,7 @@ const FLAGS = {
   '--platforms': 'platforms',
   '--embedded': 'embedded',
   '--binary': 'binary',
+  '--binary-agents': 'binaryAgents',
   '--mcp': 'mcp',
   '--guide': 'guide',
   '--hub': 'hub',
@@ -429,7 +438,7 @@ export function run(opts, write = (s) => process.stdout.write(s)) {
   if (!opts.hub) throw new Error('--hub: name the hub, owner/name of the showcase repository the skills are published to')
   if (!isRepository(opts.hub)) throw new Error(`--hub: ${opts.hub} is not owner/name`)
   if (repository && !isRepository(repository)) throw new Error(`repository: ${repository} is not owner/name`)
-  const inputs = { tool, skills: skills.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, mcp: opts.mcp, guide: opts.guide }
+  const inputs = { tool, skills: skills.join(' '), platforms: opts.platforms, embedded: opts.embedded, binary: opts.binary, 'binary-agents': opts.binaryAgents, mcp: opts.mcp, guide: opts.guide }
   for (const k of Object.keys(inputs)) if (typeof inputs[k] === 'string') inputs[k] = inputs[k].trim().replace(/\s+/g, ' ')
   if (inputs.embedded === 'false') delete inputs.embedded
   if (inputs.mcp === 'false') delete inputs.mcp

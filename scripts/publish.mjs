@@ -10,7 +10,7 @@
 // writes the field as null (surface: its defaults) with a warning.
 //
 // The action runs it from the tool's release workflow. Environment:
-//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, MCP, GUIDE   inputs of the channel
+//   TOOL, SKILLS, PLATFORMS, EMBEDDED, BINARY, BINARY_AGENTS, MCP, GUIDE   inputs of the channel
 //   SOURCE_TAG                  the released tag (input tag); empty: the newest stable release
 //   LINKS                       the links of the other channels, a JSON array (input links)
 //   DRY_RUN                     true: everything but the writes to the hub
@@ -29,6 +29,7 @@
 // so the tests run it without network (tests/e2e.test.mjs).
 
 import { appendFileSync } from 'node:fs'
+import { CLAUDE, NATIVE, checkRelease } from '../schema/manifests.mjs'
 
 import { CueRunError, showcaseProblem, vetValue } from './contract.mjs'
 import { warning } from './attention.mjs'
@@ -226,9 +227,21 @@ async function verifyPublication(hub, ref, release) {
   if (names(recorded.keys()) !== names(skills.map((k) => k.name))) {
     return `${ref} publishes the skills [${names(recorded.keys())}], not [${names(skills.map((k) => k.name))}]`
   }
+  const base = `${PLUGINS}/${tool}`
+  const files = await hub.dir(base, ref)
+  const problems = []
+  checkRelease(files, base, record, () => skills[0].meta.description, problems)
+  if (problems.length) return `${ref}: ${problems.join('; ')}`
+  const payloads = new Map(skills.map(({ name }) => [name, new Map()]))
+  for (const [path, bytes] of files) {
+    if (!path.startsWith('skills/')) continue
+    const [, name, ...parts] = path.split('/')
+    if (!payloads.has(name) || !parts.length) return `${ref}: unexpected ${base}/${path}`
+    payloads.get(name).set(parts.join('/'), bytes)
+  }
   for (const { name, digest } of skills) {
     if (recorded.get(name).digest !== digest) return `${ref} records ${name} as ${recorded.get(name).digest}, not ${digest}`
-    const held = digestFiles(await hub.dir(`${PLUGINS}/${tool}/skills/${name}`, ref))
+    const held = digestFiles(payloads.get(name))
     if (held !== digest) return `the files of ${name} at ${ref} hash to ${held}, not ${digest}`
   }
   return null
@@ -276,7 +289,7 @@ const contractOf = (cue) => {
 }
 
 // publish runs one publication. inputs: { tool, skills, platforms,
-// embedded, binary, mcp, guide, tag, sha, links, catalog, callerId, dryRun };
+// embedded, binary, binaryAgents, mcp, guide, tag, sha, links, catalog, callerId, dryRun };
 // source reads the tool repository, hub the showcase; cue gives the path of
 // cue v0.18.0 (ensureCue by default). With dryRun it reads all and checks
 // all, prints what it would commit and tag, and writes nothing.
@@ -440,13 +453,15 @@ export async function publish(inputs, { source, hub, log = console.log, wait = s
   // empty when it made none (nothing changed, or a dry run).
   const committed = (oid) => (oid && oid !== DRY ? oid : '')
   // The files of the record a publication of the current version rewrites:
-  // the record and its picture, plugin.json and the tool's entry of
+  // the record and its picture, both manifests and the tool's entry of
   // marketplace.json after the rule, the history file. The artifact stays.
   const recordFiles = async (market, state, listedAt) => {
     const changes = new Map()
     const root = `${PLUGINS}/${tool}`
     const description = skills[0].meta.description
-    changes.set(`${root}/.claude-plugin/plugin.json`, Buffer.from(formatJSON(pluginJSON({ tool, version, description, record, topics: repo.topics }))))
+    const manifest = Buffer.from(formatJSON(pluginJSON({ tool, version, description, record, topics: repo.topics })))
+    changes.set(`${root}/${NATIVE}`, manifest)
+    changes.set(`${root}/${CLAUDE}`, manifest)
     changes.set(MARKETPLACE, Buffer.from(formatJSON(marketplaceWith(market, tool, description))))
     changes.set(`catalog/${tool}/index.json`, Buffer.from(formatRecord(record)))
     if (record.thumb) changes.set(`catalog/${tool}/thumb.png`, thumbBytes)
@@ -577,6 +592,7 @@ export function inputsFromEnv(env) {
     platforms: env.PLATFORMS,
     embedded: env.EMBEDDED,
     binary: env.BINARY,
+    binaryAgents: env.BINARY_AGENTS,
     mcp: env.MCP,
     guide: env.GUIDE,
     tag: env.SOURCE_TAG,

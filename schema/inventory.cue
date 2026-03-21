@@ -57,7 +57,7 @@ import "strings"
 	}
 }
 
-// plugins/<bundle>/.claude-plugin/plugin.json, as hugs bundle writes it:
+// Both .antigravity-plugin/plugin.json and .claude-plugin/plugin.json under a bundle:
 // the name and the description of the bundle, and the owner of the
 // marketplace as its author when the marketplace has one. No version: a
 // client follows the commit of the marketplace. Nothing else, so that it
@@ -71,7 +71,7 @@ import "strings"
 	}
 }
 
-// plugins/<tool>/.claude-plugin/plugin.json: the action writes it whole.
+// Both manifests under a tool, written from one release record.
 #Plugin: {
 	name!:        #SkillName
 	version!:     =~"^\\d+\\.\\d+\\.\\d+$"

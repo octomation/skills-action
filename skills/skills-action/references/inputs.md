@@ -12,6 +12,7 @@ its release and the files at the tag, never from an input.
 | `tool` | check, publish, link, inspect | the plugin name used by every skill in `metadata.tool` |
 | `skills` | check, publish, link | all skill folder names separated by spaces or new lines, primary first. Omit for a single skill named after `tool` |
 | `platforms` | check, publish | `macos`, `linux`, `windows`, separated by spaces |
+| `binary-agents` | check, publish | With `embedded: true`, agents confirmed by the installer (space-separated `antigravity`, `codex`, `claude-code`). Omit when unknown or until publisher and showcase read `surface.agents`. |
 | `embedded`, `binary` | check, publish | `true` when the tool's binary installs the skills itself; `binary` is that binary, the tool name by default |
 | `mcp` | check, publish | `true` when the tool serves MCP tools |
 | `guide` | check, publish | https page about using the tool with agents |

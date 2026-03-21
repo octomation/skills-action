@@ -6,6 +6,7 @@ them with a project card in a skills showcase such as
 
 Before the tag, `check` previews the card. On release, `publish` copies the
 skills and the card to the showcase in one signed commit with its own tag.
+The release supplies one skill tree for native Antigravity plugins, Codex, Claude Code and `npx skills`. Reinstall the plugin to update it.
 Hugs builds pages and install commands from the cards and version records.
 Its contract is in `dist/schema/hugs/`.
 
@@ -46,7 +47,7 @@ job `links` and a publish job per hub. The job of this hub, for indexit:
           owner: octolab
           repositories: skills
       - name: Publish skills
-        uses: octomation/skills-action@v0.6.1
+        uses: octomation/skills-action@v0.7.0
         with:
           command: publish
           tag: ${{ needs.tag.outputs.tag }}
@@ -68,6 +69,8 @@ version the hub never published is refused. Either may also write the
 repository's line for the plugin name in the hub's `ownership.yml`.
 
 Use the same `tool` and ordered `skills` in check, link and publish. For example, `tool: maintainer` with `skills: cli review release contribute` publishes `maintainer:cli` first. When moving to v0.6.1, replace `extra-skills` with the full list including the former primary, as in `skills: reminders sync`.
+
+Keep each `SKILL.md` body within 24,000 UTF-8 bytes after frontmatter and trimming outer whitespace. Move details into linked references. See [migration to v0.7.0](https://skills-action.octolab.org/docs/migrate/) for existing showcases.
 
 Before the first release:
 
@@ -106,6 +109,7 @@ The `guide` input still sets the separate URL for the skills channel.
 | `platforms` | | `macos`, `linux`, `windows`, separated by spaces; empty: not declared |
 | `embedded` | `false` | `true` when the tool's binary installs these skills itself; declared, not verified |
 | `binary` | the tool | the binary that installs them, when `embedded` is `true` |
+| `binary-agents` | | With `embedded: true`, the verified targets of the binary (space-separated `antigravity`, `codex`, `claude-code`). Omit when unknown or until publisher and showcase read `surface.agents`. |
 | `mcp` | `false` | `true` when the tool serves MCP tools; declared, not verified |
 | `guide` | | https URL of the page about agents on the project's site |
 | `catalog-repository` | | the showcase, `owner/name`; required by `publish` and `link`, no default; rejected by `check`. `publish` reads its `hugs.json` first and refuses a showcase without one, of another type or of a contract older than 1 |
@@ -201,7 +205,7 @@ version.
 
 ```yaml
 - name: Check the showcase
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: vet
     mode: transition # or strict, once every tool has published with this version
@@ -211,6 +215,8 @@ version.
 |:------|:--------|:--|
 | `path` | `.` | showcase checkout |
 | `mode` | `transition` | `transition` accepts, under a derived card, the `plugin.json` and the marketplace entry an old pin wrote, as warnings; `strict` the rule only |
+
+In transition, only legacy plugins may omit `.antigravity-plugin/plugin.json`. When present, it must match `.claude-plugin/plugin.json`. In strict mode every plugin needs both. Bundles remain versionless.
 
 ### ownership.yml
 
@@ -232,7 +238,7 @@ that save the listing are on the
 
 ```yaml
 - name: Compare it with the published skills
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: discovery
     listing: ${{ runner.temp }}/skills-listing.json
@@ -246,7 +252,7 @@ tag, offline, so a workflow never parses `provenance.json` itself:
 ```yaml
 - name: Read the published skills
   id: published
-  uses: octomation/skills-action@v0.6.1
+  uses: octomation/skills-action@v0.7.0
   with:
     command: inspect
     tool: maintainer
@@ -275,11 +281,16 @@ GitHub App and the admission of the repository in `PUB_SKILLS`) and runs
 `check`. Its
 `revoke.mjs` takes tools off the hub. Both name the showcase, `--hub` and
 `--hub-repository`: the skill knows none of its own. This repository
-publishes the skill itself; install it from the showcase, or copy it from the
-release tag:
+publishes the skill itself. Install it directly in Antigravity and repeat the command to update.
+
+```sh
+agy plugin install https://github.com/octolab/skills/tree/main/plugins/skills-action
+```
+
+For Claude Code you can also copy it from the release tag.
 
 ```bash
-mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.6.1.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.6.1/skills/skills-action
+mkdir -p ~/.claude/skills && curl -sSfL https://github.com/octomation/skills-action/archive/refs/tags/v0.7.0.tar.gz | tar -xz -C ~/.claude/skills --strip-components=2 skills-action-0.7.0/skills/skills-action
 ```
 
 ## 🧭 Coming from v0.3.4

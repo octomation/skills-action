@@ -41,7 +41,7 @@ As rocket v1.2.0 of the synthetic family of the contract is published:
   "links": {
     "release": "https://github.com/acme/rocket/releases/tag/v1.2.0"
   },
-  "written_by": "octomation/skills-action@v0.6.1",
+  "written_by": "octomation/skills-action@v0.7.0",
   "project": {
     "name": "rocket",
     "title": "Rocket",
@@ -155,7 +155,7 @@ with `icon` is invalid.
 | `skills[].platforms` | `metadata.platforms` of the skill's `SKILL.md`, or `null` | the same, from the copy in the showcase |
 | `tool_version_range` | `metadata.tool-version-range` of the main `SKILL.md` | the same, from the copy in the showcase |
 | `platforms` | the input `platforms`; empty: `null` | `null` |
-| `surface` | the inputs `embedded`, `binary`, `mcp`; `binary` is `null` exactly when `embedded` is `false` | `null` |
+| `surface` | `embedded`, `binary` and `mcp`. Optional `agents` lists the `binary-agents` targets confirmed by the installer when `embedded` is `true`. `binary` is `null` exactly when `embedded` is `false` | `null` |
 | `guide` | the input `guide`, an https URL; empty: `null` | `null` |
 | `digest` | the digest of the main skill, `digest.value` of `provenance.json` (`octolab-skill-sha256-v1`) | the same, from `provenance.json` in the showcase |
 
@@ -228,7 +228,7 @@ the package. As rocket v1.2.0 was published:
     "url": "https://rocket.acme.example/changelog/v1.2.0/",
     "slogan": "Launch from anywhere"
   },
-  "written_by": "octomation/skills-action@v0.6.1",
+  "written_by": "octomation/skills-action@v0.7.0",
   "ref": "rocket--v1.2.0",
   "skills": [
     "rocket"
@@ -264,9 +264,7 @@ the card's version agrees with the card.
 
 ## plugin.json and the marketplace entry
 
-`publish` writes `plugins/<tool>/.claude-plugin/plugin.json` by this rule, on
-a new version and on a publication again, which also brings back to the rule
-what an old pin wrote:
+`publish` generates `plugins/<tool>/.antigravity-plugin/plugin.json` and `plugins/<tool>/.claude-plugin/plugin.json` from one release. Both use the same `skills/` tree. Republishing a current release refreshes both manifests on main and preserves the tagged tree.
 
 | Field | Value |
 | :-- | :-- |

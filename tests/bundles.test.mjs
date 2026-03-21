@@ -49,12 +49,22 @@ function showcase({ odd = false, forms = false } = {}) {
   return root
 }
 
+// Work on copies of the historical fixtures. A strict showcase has both manifests.
+function nativeShowcase(opts) {
+  const root = showcase(opts)
+  for (const tool of [...TOOLS, 'crew']) {
+    const dir = join(root, 'plugins', tool)
+    cpSync(join(dir, '.claude-plugin'), join(dir, '.antigravity-plugin'), { recursive: true })
+  }
+  return root
+}
+
 const crew = (root, ...rel) => join(root, 'plugins', 'crew', ...rel)
 const problems = (root, mode = 'transition') => vet({ hub: root, mode }).problems
 
 test('vet: a showcase with a bundle passes in both modes', () => {
   for (const mode of ['transition', 'strict']) {
-    const res = vet({ hub: showcase(), mode })
+    const res = vet({ hub: nativeShowcase(), mode })
     assert.deepEqual(res.problems, [], mode)
     assert.deepEqual(res.warnings.filter((w) => !w.startsWith('tags: not checked')), [], mode)
     // a copy is no second skill of its name
@@ -63,9 +73,55 @@ test('vet: a showcase with a bundle passes in both modes', () => {
   }
 })
 
+test('vet: legacy plugins migrate individually and a new writer cannot omit a native manifest', () => {
+  const root = showcase()
+  assert.deepEqual(problems(root), [])
+  const missing = (tool) => `plugins/${tool}/.antigravity-plugin/plugin.json: missing or not a regular file`
+  assert.deepEqual(problems(root, 'strict'), ['crew', ...TOOLS].map(missing))
+  const bundle = crew(root, 'bundle.json')
+  put(bundle, { ...json(bundle), builder: 'octolab/hugs@v0.4.0' })
+  const prov = join(root, 'plugins', 'indexit', 'provenance.json')
+  put(prov, { ...json(prov), publisher: 'octomation/skills-action@v0.7.0' })
+  // Replaying a current release updates only its card's writer and the matching history.
+  for (const rel of ['catalog/maintainer/index.json', 'history/maintainer/v0.6.2.json']) {
+    const file = join(root, rel)
+    put(file, { ...json(file), written_by: 'octomation/skills-action@v1.0.0' })
+  }
+  assert.deepEqual(problems(root), ['crew', 'indexit', 'maintainer'].map(missing))
+})
+
+test('vet: native manifests cannot drift, hide duplicate keys, add a version to a bundle or use symlinks', () => {
+  const root = nativeShowcase()
+  const manifest = (tool) => join(root, 'plugins', tool, '.antigravity-plugin', 'plugin.json')
+  const pj = manifest('maintainer')
+  const plugin = json(pj)
+  put(pj, { ...plugin, keywords: [] })
+  put(manifest('crew'), { ...json(manifest('crew')), version: '1.0.0' })
+  const drift = problems(root)
+  assert.deepEqual(drift, ['crew', 'maintainer'].map((tool) => `plugins/${tool}/.antigravity-plugin/plugin.json: differs from .claude-plugin/plugin.json`))
+  writeFileSync(pj, JSON.stringify(plugin).replace('{', '{"name":"spoof",'))
+  assert.match(problems(root).join('\n'), /maintainer\/\.antigravity-plugin\/plugin.json: the key "name" twice/)
+  for (const malformed of ['{', 'null', 'false', '0', '""', '[]']) {
+    writeFileSync(pj, malformed)
+    assert.match(problems(root).join('\n'), /maintainer\/\.antigravity-plugin\/plugin.json:/)
+  }
+  rmSync(pj)
+  assert.match(problems(root).join('\n'), /maintainer\/\.antigravity-plugin\/plugin.json: missing/)
+  symlinkSync(join(root, 'plugins', 'maintainer', '.claude-plugin', 'plugin.json'), pj)
+  assert.match(problems(root).join('\n'), /maintainer\/\.antigravity-plugin\/plugin.json: .*not a regular file/)
+})
+
+test('vet: native bodies fit in full for extra skills, bundle copies and the generated index', () => {
+  const root = nativeShowcase()
+  const paths = ['maintainer/skills/review', 'crew/skills/review', 'crew/skills/crew']
+  for (const path of paths) writeFileSync(join(root, 'plugins', path, 'SKILL.md'), 'é'.repeat(12001), { flag: 'a' })
+  const errors = problems(root)
+  for (const path of paths) assert.ok(errors.some((e) => e.startsWith(`plugins/${path}/SKILL.md: Antigravity loads only 24000`)))
+})
+
 test('vet: a source published after the bundle, or gone, is a warning in both modes', () => {
   // reminders publishes again: sync has another digest, the bundle is behind.
-  const root = showcase()
+  const root = nativeShowcase()
   const dir = join(root, 'plugins', 'reminders', 'skills', 'sync')
   writeFileSync(join(dir, 'SKILL.md'), readFileSync(join(dir, 'SKILL.md'), 'utf8') + '\nOne more line.\n')
   const prov = json(join(root, 'plugins', 'reminders', 'provenance.json'))
@@ -80,7 +136,7 @@ test('vet: a source published after the bundle, or gone, is a warning in both mo
 
   // maintainer is revoked, as the skill revoke removes it: crew keeps its
   // copy of review, and revoke, which runs vet before its commit, passes.
-  const gone = showcase()
+  const gone = nativeShowcase()
   const git = (...a) => execFileSync('git', ['-C', gone, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
   git('init', '-q')
   git('add', '-A')
@@ -102,7 +158,7 @@ test('vet: a copy is what bundle.json records, and the source renamed, or it is 
   assert.equal(problems(edited).length, 1)
 
   // An edited copy with its digest recorded again: no longer the source renamed.
-  const forged = showcase()
+  const forged = nativeShowcase()
   const skill = crew(forged, 'skills', 'telegram', 'SKILL.md')
   writeFileSync(skill, readFileSync(skill, 'utf8').replace('name: "telegram"', 'name: telegram'))
   const b = json(crew(forged, 'bundle.json'))
@@ -198,14 +254,14 @@ test('vet: bundle.json and the folders follow hugs.json', () => {
   assert.deepEqual(problems(unowned), ['plugins/crew: the bundle crew has no line in ownership.yml; a maintainer adds one for the showcase, so that no tool takes the name'])
 })
 
-test('vet: a copy built by Hugs from a source with trailing white space after its name and bytes that are no UTF-8 passes', () => {
+test('vet: legacy copies with invalid UTF-8 pass in transition, native copies refuse them', () => {
   // tests/fixtures/bundles/odd: reminders:sync so, copied as tasks.
   const root = showcase({ odd: true })
   assert.ok(readFileSync(crew(root, 'skills', 'tasks', 'SKILL.md')).includes(Buffer.from('name: "tasks"  \t\n')))
+  assert.deepEqual(problems(root), [])
+  const native = nativeShowcase({ odd: true })
   for (const mode of ['transition', 'strict']) {
-    const res = vet({ hub: root, mode })
-    assert.deepEqual(res.problems, [], mode)
-    assert.deepEqual(res.warnings.filter((w) => !w.startsWith('tags: not checked')), [], mode)
+    assert.ok(problems(native, mode).includes('plugins/crew/skills/tasks/SKILL.md: invalid UTF-8'))
   }
 })
 
@@ -229,7 +285,7 @@ test('vet: every form of a name that Hugs renames, its copy built by Hugs passes
 
 test('vet: a copy under the name of its source is a byte copy, and every copy names itself by its key', () => {
   // the source published again, the copy edited and its digest recorded again
-  const root = showcase()
+  const root = nativeShowcase()
   const dir = join(root, 'plugins', 'reminders', 'skills', 'sync')
   writeFileSync(join(dir, 'SKILL.md'), readFileSync(join(dir, 'SKILL.md'), 'utf8') + '\nOne more line.\n')
   const prov = json(join(root, 'plugins', 'reminders', 'provenance.json'))
@@ -343,7 +399,7 @@ test('vet: a file name that is no UTF-8 is refused, in a tool and in a bundle', 
 })
 
 test('vet: a bundle has no tag', () => {
-  const root = showcase()
+  const root = nativeShowcase()
   const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...a], { encoding: 'utf8' })
   git('init', '-q')
   git('add', '-A')

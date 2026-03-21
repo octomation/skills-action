@@ -521,6 +521,22 @@ test('the inputs of the channel go into the files only as plain values', () => {
   assert.throws(() => run({ ...base, binary: 'a b' }, () => {}), /--binary/)
 })
 
+test('connect writes only declared binary agents, in check and publish but never link', () => {
+  const repo = repoWith({ 'AGENTS.md': '# G\n', '.github/workflows/cd.yml': RELEASE, '.github/workflows/ci.yml': CI })
+  const opts = { embedded: 'true', binaryAgents: 'codex claude-code' }
+  const text = connectOnce(repo, opts)
+  assert.match(text, /--binary-agents "codex claude-code"/)
+  assert.match(wfText(repo, 'ci.yml'), /binary-agents: codex claude-code/)
+  const hub = wfText(repo, 'cd.hub.yml')
+  assert.match(hub.split('# hub:publish:skills v1')[1], /binary-agents: codex claude-code/)
+  assert.doesNotMatch(hub.split('# hub:publish:skills v1')[0], /binary-agents/)
+  assert.match(connectOnce(repo, opts), /nothing to change/)
+  assert.throws(() => connectOnce(repo, { binaryAgents: 'codex' }), /requires --embedded/)
+  for (const binaryAgents of ['codex codex', 'bad', 'codex $(id)']) {
+    assert.throws(() => connectOnce(repo, { ...opts, binaryAgents }), /--binary-agents/)
+  }
+})
+
 test('the workflow reader: triggers in list form, quoted keys, run blocks', () => {
   assert.deepEqual(parseWorkflow('"on": [push, pull_request]\njobs: {}\n').on, ['push', 'pull_request'])
   const w = parseWorkflow('on: push\njobs:\n  r:\n    runs-on: x\n    steps:\n      - run: |\n          gh release create "$T"\n')

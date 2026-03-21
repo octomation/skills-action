@@ -13,6 +13,15 @@ and the files of versions of contract 1 of Hugs and keeps no backward
 compatibility: what v0.3.3 and earlier wrote is not read as a card, and a
 tool publishes again with this version to get one.
 
+## v0.7.0 native Antigravity plugins
+
+1. Check all published skill bodies. Move content over 24,000 UTF-8 bytes into references and release changed skills under new tags. Update any oversized bundle sources before enabling the new bundle builder.
+2. Upgrade the showcase validator first. Pin the reviewed commit intended for v0.7.0 and run `vet` in `transition` mode before tagging the action. Its release publishes its own skill. Upgrade all Hugs readers before rebuilding bundles with Hugs v0.4.0 or later.
+3. Update check, link and publish pins together. Rerun the connection skill to refresh `hub:skills v1`. Enable `binary-agents` only after the publisher and showcase both accept `surface.agents`.
+4. Run each tool's Hubs workflow for its current release to add the native manifest on main. Republish with the original skill names and order. Rebuild bundles. Check native installs from main, a new tag and an older Claude-only tag. Use `vet --mode strict` after all current entries have both manifests and the checkout has all tags.
+
+Existing tags keep their original manifests and payloads. Antigravity can import older Claude-only plugins by conversion. Reinstall to update.
+
 ## v0.6.1 breaking patch
 
 Replace `extra-skills` with `skills` and include the primary name first. For Reminders, change `extra-skills: sync` to `skills: reminders sync` and keep `tool: reminders`. Changing just the key would publish only `sync`.
